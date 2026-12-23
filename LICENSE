@@ -24,6 +24,9 @@ in source or compiled form, with their shaders, tests and design documents,
 and including the code that exists for them in files shared with the rest of
 the Software. A missing mark does not take a) out of this definition.
 
+PROPRIETARY.md lists every proprietary file and, for the files shared with the
+rest of the Software, the exact regions that are proprietary.
+
 "Open Components" means the rest of the Software.
 
 "Game" means a game, film, simulation or other finished work made with
@@ -75,6 +78,14 @@ take away, or the rights that a hosting service's terms give its users.
 part 2. They come back if you correct the breach within 30 days of learning of
 it, the first time only. When they end, stop using and distributing the
 Proprietary Components. Players who already received a Game may keep running it.
+
+2.5 Normal use is not modification. Using the normal features of SolciteEngine
+is not a modification of the Proprietary Components. This includes its
+settings, custom shaders and scripts, and Compile with its trimming or
+ahead-of-time (AOT) compilation.
+
+2.6 Released Games. A Game released under a version of this license keeps the
+rights of that version for good, updates of the Game included.
 
 
 3. CONTRIBUTIONS

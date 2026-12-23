@@ -316,7 +316,7 @@ The [reference](docs/REFERENCE.md) covers [projects](docs/REFERENCE.md#projects)
 
 ## License
 
-SolciteEngine is released under the [SolciteEngine License](LICENSE), which is not an open source license as a whole:
+SolciteEngine is source-available, under the [SolciteEngine License](LICENSE):
 
 - **SAAIL, ASAIL, SAOS and everything else marked Proprietary** ([list](PROPRIETARY.md)): use them inside SolciteEngine and ship
   them in your games, free or paid. You cannot copy them, change them or reuse them in another engine or project.
