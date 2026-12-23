@@ -37,9 +37,15 @@ Real-time bounced light, all around the camera, down to where things touch.
 
 **One checkbox · Nothing to bake · No box to place**
 
+[![A modern villa with a pool at sunset, warm light filling its open rooms](docs/villa.jpg)](Screenshots/villa-saail.png)
+
+<sub>A villa at sunset with SAAIL. Everything in it is made in code.</sub>
+
+### See the difference
+
 | Without | SAAIL | ASAIL |
 |:---:|:---:|:---:|
-| ![A room with sun on the floor and flat, blue shadows](docs/light-off.jpg) | ![The same room, filled with warm light bouncing off the floor](docs/light-saail.jpg) | ![The same room with ASAIL: smoother light and more exact shading](docs/light-asail.jpg) |
+| ![A room with sun on the floor and flat, blue shadows](Screenshots/room-without.png) | ![The same room, filled with warm light bouncing off the floor](Screenshots/room-saail.png) | ![The same room with ASAIL: smoother light and more exact shading](Screenshots/room-asail.png) |
 
 <sub>Same room, same sun, no lamps. Straight from the engine, with SSAO, SSGI and the other lighting effects off, and Distance at 60 m.<br>Look around the table: SAAIL can leak a little light near corners, ASAIL holds it back.</sub>
 
@@ -206,6 +212,15 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 Features merged recently may reach the downloadable release slightly after the source.
 
 ## Highlights
+
+<div align="center">
+
+[![A stream through a misty fir forest in the rain, with a lantern glowing on a mossy stump](docs/forest.jpg)](Screenshots/forest-saail.png)
+
+<sub>Rain, fog, water and foliage, with SAAIL lighting the scene. Models and textures from
+[Poly Haven](https://polyhaven.com) (CC0), [adapted](Screenshots/CREDITS.md). Click a picture to see it in full quality.</sub>
+
+</div>
 
 - **[SAAIL](#saail) indirect lighting.** Light bounces through the scene in real time, with nothing to bake.
 - **[ASAIL](#asail), its advanced mode.** Rays through the scene's real triangles, without ray tracing hardware.
