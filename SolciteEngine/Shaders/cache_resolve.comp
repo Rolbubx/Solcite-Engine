@@ -1,0 +1,47 @@
+// Proprietary (SAAIL). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// Turns the sums of cache_surfaces.frag into what the surfaces of a brick of SAAIL's lighting cache look like
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;   // one work group per brick (LightingCache.Side)
+#define SUM_INTS 11
+
+struct Brick
+{
+    ivec4 at;      // the probe it is around; w = level
+    ivec4 place;   // where it is in the textures, in bricks
+};
+
+layout(std430, binding = 0) readonly buffer Sums { int sums[]; };
+layout(std430, binding = 1) readonly buffer Bricks { Brick bricks[]; };
+layout(rgba8, binding = 0) writeonly uniform image3D uAlbedo;
+layout(r11f_g11f_b10f, binding = 1) writeonly uniform image3D uEmission;
+layout(rgba8_snorm, binding = 2) writeonly uniform image3D uSurface;
+uniform ivec3 uCacheCounts;
+
+void main()
+{
+    Brick brick = bricks[gl_WorkGroupID.x];
+    ivec3 inside = ivec3(gl_LocalInvocationID);
+    ivec3 at = brick.place.xyz * 4 + inside + ivec3(0, brick.at.w * uCacheCounts.y * 4, 0);
+    int first = ((int(gl_WorkGroupID.x) * 4 + inside.z) * 4 + inside.y) * 4 + inside.x;
+    for (int face = 0; face < 6; ++face)
+    {
+        int s = (first * 6 + face) * SUM_INTS;
+        ivec3 texel = at + ivec3(0, 0, face * uCacheCounts.z * 4);
+        float w = float(sums[s]);
+        if (w <= 0.0)
+        {
+            imageStore(uAlbedo, texel, vec4(0.0));
+            continue;
+        }
+        vec3 color = vec3(sums[s + 1], sums[s + 2], sums[s + 3]) / w;
+        vec3 emission = vec3(sums[s + 4], sums[s + 5], sums[s + 6]) / w;
+        vec3 n = vec3(sums[s + 7], sums[s + 8], sums[s + 9]);
+        vec3 axis = vec3(0.0);
+        axis[face / 2] = (face & 1) == 0 ? 1.0 : -1.0;
+        n = dot(n, axis) > 0.0 ? normalize(n) : axis;
+        // Its two other parts are enough to tell a normal whose third part has a known sign
+        vec2 rest = face < 2 ? n.yz : face < 4 ? n.xz : n.xy;
+        imageStore(uAlbedo, texel, vec4(sqrt(clamp(color, 0.0, 1.0)), 1.0));
+        imageStore(uEmission, texel, vec4(emission, 0.0));
+        imageStore(uSurface, texel, vec4(rest, clamp(float(sums[s + 10]) / w * 2.0, -1.0, 1.0), 0.0));
+    }
+}

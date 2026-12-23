@@ -1,0 +1,23 @@
+// Proprietary (SAAIL). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// Tells SAAIL's probes how far they have come in, or that they are not done yet (Core/ProbeTracer.cs). Where they stand,
+// and whether they are shut in, is for saail_trace.comp to say.
+layout(local_size_x = 1) in;
+
+struct Job
+{
+    ivec4 at;
+    vec4 point;    // w = 0..1 how far it has come in, below 0 = not done yet
+};
+
+layout(std430, binding = 1) readonly buffer Jobs { Job jobs[]; };
+layout(rgba16f, binding = 0) uniform image3D uProbes;
+uniform int uShiftLayer;
+
+void main()
+{
+    Job job = jobs[gl_WorkGroupID.x];
+    ivec3 at = ivec3(job.at.xy, job.at.z + uShiftLayer);
+    vec4 shift = imageLoad(uProbes, at);
+    if (job.point.w >= 0.0 && shift.w == 0.0) return;   // shut in
+    imageStore(uProbes, at, vec4(shift.xyz, job.point.w));
+}

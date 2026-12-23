@@ -1,0 +1,165 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using SolciteEngine.Editor.Collab;
+
+namespace SolciteEngine.Tests;
+
+public class CollabNetTests
+{
+    private static NetItem Next(CollabNet net, int timeoutMs = 5000)
+    {
+        var clock = Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < timeoutMs)
+        {
+            if (net.TryDequeue(out var item)) return item;
+            Thread.Sleep(5);
+        }
+        throw new TimeoutException("nothing arrived");
+    }
+
+    [Fact]
+    public void GuestWithTheRightCode_IsHeardByTheHost_AndHearsItBack()
+    {
+        using var host = CollabNet.StartHost(0, "ABC234");
+        using var guest = CollabNet.Join("127.0.0.1", host.Port, "ABC234", "Ada");
+
+        var hello = Next(host);
+        Assert.Equal(NetEventKind.Message, hello.Kind);
+        Assert.Equal("hello", hello.Body!["t"]!.GetValue<string>());
+        Assert.Equal("Ada", hello.Body["name"]!.GetValue<string>());
+
+        host.Send(hello.From, new JsonObject { ["t"] = "welcome", ["id"] = hello.From });
+        var welcome = Next(guest);
+        Assert.Equal("welcome", welcome.Body!["t"]!.GetValue<string>());
+
+        guest.Broadcast(new JsonObject { ["t"] = "set", ["nid"] = "x" });
+        var set = Next(host);
+        Assert.Equal(hello.From, set.From);
+        Assert.Equal("x", set.Body!["nid"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void WrongCode_IsRejected_AndNothingReachesTheEditor()
+    {
+        using var host = CollabNet.StartHost(0, "ABC234");
+        using var guest = CollabNet.Join("127.0.0.1", host.Port, "WRONG1", "Mallory");
+
+        var answer = Next(guest);
+        Assert.Equal("reject", answer.Body!["t"]!.GetValue<string>());
+        Assert.False(host.TryDequeue(out _));   // the host's editor never saw the hello
+        Assert.Equal(0, host.GuestCount);
+    }
+
+    [Fact]
+    public void HostBroadcast_ReachesEveryGuest_ExceptTheOneLeftOut()
+    {
+        using var host = CollabNet.StartHost(0, "ABC234");
+        using var a = CollabNet.Join("127.0.0.1", host.Port, "ABC234", "A");
+        using var b = CollabNet.Join("127.0.0.1", host.Port, "ABC234", "B");
+        // Whichever hello comes first, the guest it came from is left out of the broadcast.
+        var firstHello = Next(host);
+        Next(host);
+        int first = firstHello.From;
+        bool firstIsA = firstHello.Body!["name"]!.GetValue<string>() == "A";
+        var left = firstIsA ? a : b;
+        var heard = firstIsA ? b : a;
+
+        host.Broadcast(new JsonObject { ["t"] = "set", ["n"] = 1 }, except: first);
+        Assert.Equal(1, Next(heard).Body!["n"]!.GetValue<int>());
+        Thread.Sleep(150);
+        Assert.False(left.TryDequeue(out _));
+    }
+
+    [Fact]
+    public void GuestLeaving_IsReportedToTheHost()
+    {
+        using var host = CollabNet.StartHost(0, "ABC234");
+        var guest = CollabNet.Join("127.0.0.1", host.Port, "ABC234", "Ada");
+        int id = Next(host).From;
+
+        guest.Dispose();
+        var left = Next(host);
+        Assert.Equal(NetEventKind.Closed, left.Kind);
+        Assert.Equal(id, left.From);
+    }
+
+    [Fact]
+    public void ConnectingToNothing_ReportsAnError()
+    {
+        using var guest = CollabNet.Join("127.0.0.1", 1, "ABC234", "Ada");
+        var item = Next(guest, 10_000);
+        Assert.Equal(NetEventKind.Closed, item.Kind);
+        Assert.StartsWith("Could not connect", item.Reason);
+    }
+
+    [Fact]
+    public void NewCode_HasSixUnambiguousCharacters()
+    {
+        string code = CollabNet.NewCode();
+        Assert.Equal(6, code.Length);
+        Assert.DoesNotContain(code, c => "01OIL".Contains(c));
+    }
+}
+
+public class CollabAccessTests
+{
+    private static NetItem Next(CollabNet net, int timeoutMs = 5000)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < timeoutMs)
+        {
+            if (net.TryDequeue(out var item)) return item;
+            Thread.Sleep(5);
+        }
+        throw new TimeoutException("nothing arrived");
+    }
+
+    [Fact]
+    public void Secret_IgnoresTheCaseOfTheId_ButNotThePasskey()
+    {
+        Assert.Equal(CollabNet.Secret("ab12-Ada", "1234"), CollabNet.Secret(" AB12-ada ", "1234"));
+        Assert.NotEqual(CollabNet.Secret("AB12-ada", "1234"), CollabNet.Secret("AB12-ada", "1235"));
+    }
+
+    [Fact]
+    public void AGuestWithTheIdAndPasskey_GetsIn_AWrongPasskeyDoesNot()
+    {
+        using var host = CollabNet.StartHost(0, CollabNet.Secret("AB12-Ada", "4821"));
+
+        using var bad = CollabNet.Join("127.0.0.1", host.Port, CollabNet.Secret("AB12-Ada", "0000"), "Eve");
+        Assert.Equal("reject", Next(bad).Body!["t"]!.GetValue<string>());
+
+        using var good = CollabNet.Join("127.0.0.1", host.Port, CollabNet.Secret("ab12-ada", "4821"), "Ada");
+        Assert.Equal("hello", Next(host).Body!["t"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AfterTooManyWrongPasskeys_EvenTheRightOneWaits()
+    {
+        using var host = CollabNet.StartHost(0, CollabNet.Secret("AB12-Ada", "4821"));
+        for (int i = 0; i < 6; i++)
+        {
+            using var bad = CollabNet.Join("127.0.0.1", host.Port, CollabNet.Secret("AB12-Ada", i.ToString("D4")), "Eve");
+            Assert.Equal("reject", Next(bad).Body!["t"]!.GetValue<string>());
+        }
+
+        using var right = CollabNet.Join("127.0.0.1", host.Port, CollabNet.Secret("AB12-Ada", "4821"), "Ada");
+        var answer = Next(right);
+        Assert.Equal("reject", answer.Body!["t"]!.GetValue<string>());
+        Assert.Contains("Too many", answer.Body["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task TheHostIsFoundByItsId_AndOnlyByItsId()
+    {
+        const int port = 48778;   // not the default, so a running editor does not interfere
+        using var responder = CollabDiscovery.StartResponder("AB12-Ada", 8777, port);
+        Assert.NotNull(responder);
+
+        var found = await CollabDiscovery.FindAsync("ab12-ADA", 2000, port);
+        Assert.NotNull(found);
+        Assert.Equal(8777, found!.Value.port);
+
+        Assert.Null(await CollabDiscovery.FindAsync("ZZZZ-nobody", 600, port));
+    }
+}

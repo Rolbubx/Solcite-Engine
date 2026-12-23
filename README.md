@@ -1,1 +1,311 @@
-# Solcite-Engine
+<div align="center">
+
+# SolciteEngine
+
+**A 3D game engine and map editor for C#, built on .NET 8 and OpenGL.**
+
+Sculpt a world, script it, press Play and ship it.
+
+### Lit in real time by [SAAIL](#saail) and [ASAIL](#asail), light that bounces with nothing to bake
+
+### Optimized by [SAOS](#saos), heavy meshes at the detail you can see
+
+### Textured by [SATS](#sats), a quarter of the video memory
+
+[![CI](https://github.com/Rolbubx/Solcite-Engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Rolbubx/Solcite-Engine/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Rolbubx/Solcite-Engine)](https://github.com/Rolbubx/Solcite-Engine/releases/latest)
+![.NET 8](https://img.shields.io/badge/.NET-8-512BD4)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-informational)
+
+[![A sailboat gliding past a lighthouse at sunset, made with SolciteEngine](docs/hero.jpg)](https://github.com/Rolbubx/Solcite-Engine/releases/latest)
+
+**[Windows installer](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteEngine-Editor-win-x64.msi)** ·
+**[Linux](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteEngine-Editor-linux-x64.zip)** ·
+**[Documentation](docs/REFERENCE.md)**
+
+</div>
+
+<div align="center">
+
+# SAAIL
+
+### Solcite Adaptive Approximate Indirect Lighting
+
+**Open a window and the whole room lights up.**
+
+Real-time bounced light, all around the camera, down to where things touch.
+
+**One checkbox · Nothing to bake · No box to place**
+
+| Without | SAAIL | ASAIL |
+|:---:|:---:|:---:|
+| ![A room with sun on the floor and flat, blue shadows](docs/light-off.jpg) | ![The same room, filled with warm light bouncing off the floor](docs/light-saail.jpg) | ![The same room with ASAIL: smoother light and more exact shading](docs/light-asail.jpg) |
+
+<sub>Same room, same sun, no lamps. Straight from the engine, with SSAO, SSGI and the other lighting effects off, and Distance at 60 m.<br>Look around the table: SAAIL can leak a little light near corners, ASAIL holds it back.</sub>
+
+</div>
+
+The classic way is to light a scene, bake it, wait, move one wall and bake again. Here you tick **SAAIL** in the scene's Volume and
+keep working: the light is simply there, and it follows everything you do.
+
+### What it feels like
+
+- **Rooms light themselves.** Sun through a window hits the floor, bounces to the ceiling and fills the room. No fake lamps
+  to hide in the corners.
+- **Colours rub off.** A red wall warms the floor next to it. Light picks up the colour of everything it touches, bounce
+  after bounce, from the sun, the sky, lamps and glowing surfaces.
+- **Objects sit in the world.** It gets dark under a table, and a glowing box lights the ground it stands on. That is real
+  indirect light, not a darkening painted on top.
+- **Change anything, live.** Knock down a wall, open a roof, drag the sun to sunset: the light adapts over the next frames,
+  and stays steady when nothing moves.
+- **It goes where you go.** The light follows the camera and reaches from 20 to 1000 m, finest close to you. Objects,
+  animated models, terrain, grass and water all receive it.
+
+### Make it yours
+
+| Setting | What it changes |
+|---|---|
+| **Mode** | Standard, or Advanced for [ASAIL](#asail). |
+| **Quality** | Low, Medium or High: more probes and more rays, for about 1, 2 or 4 ms of probe work per frame. |
+| **Distance** | How far it reaches. Shorter also means finer light. |
+| **Intensity** | How bright the indirect light is. |
+| **Detail** | The light and shade where things touch, on or off. |
+
+It is off by default. From a script, it is one line:
+
+```csharp
+Game.Saail.Enabled = true;
+```
+
+Settings are saved with the scene and work with undo, live collaboration, exported games and MCP.
+
+<details>
+<summary><b>How it works</b></summary>
+
+1. **Probes around the camera.** Three nested grids of probes gather the light, each 4 times as wide as the last and blended
+   where they meet. Probes stay put in the world, so moving the camera only computes the new ones.
+2. **Rays through a distance field.** The engine measures how far every point is from the closest surface, so rays cross the
+   scene in a few large steps. It is built in the background from your meshes and terrain, cached on disk and
+   shipped with your game.
+3. **A cache of the light.** The light leaving each surface is kept, even behind the camera, and separately for each
+   direction: a wall lit from outside stays dark inside.
+4. **Short rays from the screen.** They add the detail that is too fine for probes, where things touch.
+5. **A time budget.** New and near probes go first, and less work is done while nothing changes.
+
+Four debug views show the indirect light alone, the probes, the distance field and the lighting cache. Steps 2 to 4 need
+OpenGL 4.3; on 4.1 the probes take small pictures of the scene instead, and follow changes more slowly.
+
+</details>
+
+<sub>See the [full reference](docs/REFERENCE.md#saail-real-time-indirect-light-everywhere).</sub>
+
+<div align="center">
+
+# ASAIL
+
+### Advanced Solcite Approximate Indirect Lighting
+
+**Rays through the real triangles of your scene. No ray tracing hardware.**
+
+**40 % less error than SAAIL · As bright as the reference · Only OpenGL 4.3**
+
+<sub>Measured on the indirect light of a sunlit test room, against a path traced reference.</sub>
+
+</div>
+
+ASAIL is SAAIL's advanced mode, for when you want the light to be *right*. Rays leave the points on screen and travel through
+your actual geometry, as far as they go, until they hit something. All of it runs in compute shaders.
+
+- **Light lands where it should.** Sun falling between slats *behind the camera* still lights the wall in front of you, from
+  the exact spot it hits, in the colours and textures it hits.
+- **Shadows with a true shape.** Soft shadows from the sky and from bounced light follow the real outline of things, and thin
+  walls hold the light back.
+- **Every bump counts.** Normal maps catch the indirect light too, so bricks and fabric keep their relief in the shade.
+- **It keeps to its budget.** ASAIL measures what its rays cost on *your* GPU and sends fewer when they take too long.
+
+### Which one should I use?
+
+| | SAAIL | ASAIL |
+|---|---|---|
+| **Best for** | Games that must run on many GPUs, large outdoor worlds | Interiors, close-ups, renders, stronger GPUs |
+| **Rays meet** | A distance field, slightly rounded | The real triangles |
+| **Time per frame** | About 1, 2 or 4 ms for the probes, plus Detail | Up to about 2.5, 5 or 10 ms for the rays, on top of the probes |
+| **Runs on** | OpenGL 4.1, best on 4.3 | OpenGL 4.3 |
+
+Start with SAAIL. To switch, set **Mode** to **Advanced**, or:
+
+```csharp
+Game.Saail.Mode = SaailMode.Advanced;
+```
+
+<sub>Water, grass and transparent objects keep SAAIL's light. [How it works and its limits](docs/REFERENCE.md#asail-rays-through-triangles).</sub>
+
+<div align="center">
+
+# SAOS
+
+### Solcite Advanced Optimization System
+
+**Drop in the heavy mesh. Pay for the detail you can see.**
+
+</div>
+
+SAOS cuts static meshes of 50,000 triangles or more into small clusters, and each picks its own level of detail: fine under
+your nose, coarse at the far end of the same mesh, without cracks.
+
+- **The GPU does the sorting.** The CPU does a few operations per copy, whatever the mesh's size, and copies of one
+  mesh are drawn in one call.
+- **What you can't see isn't drawn.** Clusters hidden behind something else, or facing away from the camera, are skipped.
+- **Far away gets really cheap.** Neighbouring clusters are grouped and simplified together, level after level.
+- **Tiny triangles skip the hardware rasterizer.** Triangles a few pixels large are drawn by compute shaders, the idea
+  behind Nanite, and lit once per pixel by the same shader as everything else.
+- **Geometry streaming.** Video memory holds the detail the views need, loaded as the camera moves. What is still on its way
+  shows coarser, never as a hole.
+- **Wait once, not every time.** For a test mesh of a million triangles, the levels took about 9 s to build and 0.1 s to
+  load again. They are kept on disk and shipped with your game.
+
+<sub>See the [full reference](docs/REFERENCE.md#performance).</sub>
+
+<div align="center">
+
+# SATS
+
+### Solcite Advanced Texture System
+
+**The same textures, in about a quarter of the video memory.**
+
+</div>
+
+There is nothing to set up. Import your textures, and SATS compresses them into formats the GPU reads directly.
+
+- **You never wait for it.** A texture appears at once, is encoded in the background, then swapped in.
+- **The right format for each texture.** BC7 for colour and data maps, BC5 for normal maps.
+- **Sharp where it matters.** Mipmaps are filtered in linear light, and surfaces seen at an angle stay crisp.
+- **Encoded once.** The result is kept on disk, and Compile finishes the textures of the scenes' materials and ships them with the game.
+
+<sub>Needs OpenGL 4.3. See the [full reference](docs/REFERENCE.md#performance).</sub>
+
+## What's new
+
+| Feature | Description |
+|---|---|
+| [SAAIL](docs/REFERENCE.md#saail-real-time-indirect-light-everywhere) | Real-time bounced light everywhere around the camera, down to where things touch: one checkbox, nothing to bake or place. [More above](#saail). |
+| [ASAIL](docs/REFERENCE.md#asail-rays-through-triangles) | SAAIL's advanced mode: rays through the real triangles of the scene, without ray tracing hardware. [More above](#asail). |
+| [SATS](docs/REFERENCE.md#performance) | Textures compressed to BC7 and BC5 in the background, kept on disk and shipped with exported games. [More above](#sats). |
+| [SAOS](docs/REFERENCE.md#performance) | A software rasterizer for tiny triangles, geometry streaming, GPU cluster selection, cluster occlusion and levels of detail kept on disk for heavy meshes. [More above](#saos). |
+| [Irradiance volumes](docs/REFERENCE.md#irradiance-volumes-real-time-global-illumination) | Real-time bounced light from a grid of probes, with less light leaking through walls and little work while nothing changes. |
+| [Cascaded sun shadows](docs/REFERENCE.md#the-sun) | Four shadow maps follow the camera: sharp nearby, still there far away. |
+| [GPU instancing](docs/REFERENCE.md#performance) | Opaque objects sharing geometry and material are drawn in one call, shadows included. |
+| [Automatic mesh LODs](docs/REFERENCE.md#performance) | Imported models get simpler versions generated at load time, including a dedicated method for leaves. |
+| [Dynamic foliage](docs/REFERENCE.md#dynamic-foliage-bones-that-sway) | Rigged trees and plants sway in the scene's wind. |
+| [Cluster level of detail](docs/REFERENCE.md#performance) | Static meshes of 50,000 triangles or more pick their detail per cluster, without cracks. |
+| [LUT colour grading](docs/REFERENCE.md#luts-colour-grading-tables) | Apply `.cube` or strip-image lookup tables, with three samples included. |
+| AgX tone mapping | A new tone mapping operator next to ACES and Reinhard. |
+| [Undo and redo](docs/REFERENCE.md#undo-and-redo) | Available throughout the map editor. |
+
+Features merged recently may reach the downloadable release slightly after the source.
+
+## Highlights
+
+- **[SAAIL](#saail) indirect lighting.** Light bounces through the scene in real time, with nothing to bake.
+- **[ASAIL](#asail), its advanced mode.** Rays through the scene's real triangles, without ray tracing hardware.
+- **[SAOS](#saos) optimization.** Heavy meshes are drawn at the detail you can see, with the work done on the GPU.
+- **[SATS](#sats) textures.** Compressed automatically, to fit far more in video memory.
+- **High-quality rendering by default.** Physically based materials and sky, volumetric clouds, FFT ocean, screen-space
+  global illumination and reflections, and a full post-processing stack.
+- **A complete editor.** Gizmos, undo and redo, terrain sculpting, prefabs, multiple scenes, a UI designer and live C#
+  compilation.
+- **Scales to dense scenes.** Automatic levels of detail, cluster-based detail for large meshes, instancing and
+  occlusion culling.
+- **Real-time collaboration.** Several people can edit the same scene at once.
+- **Video rendering.** Animate in code, press **Render** and get an `.mp4` (requires ffmpeg).
+- **Lean builds.** A shipped game contains the runtime it needs, never the editor. Native AOT is supported.
+
+## Features
+
+| Area | Included |
+|---|---|
+| **Rendering** | PBR materials, image-based lighting, reflection probes, real-time indirect light (SAAIL, ASAIL, irradiance volumes), cascaded, spot and contact shadows, water with buoyancy and wakes, puddles, rain, grass, volumetric fog and clouds, decals |
+| **Performance** | Mesh LODs, cluster LOD (SAOS), texture compression (SATS), instancing, frustum and Hi-Z occlusion culling, shader cache |
+| **Post-processing** | TAA, SSAO, SSGI, SSR, bloom, depth of field, motion blur, sun shafts, lens flare, ACES / AgX / Reinhard tone mapping, colour grading and LUTs, custom screen shaders |
+| **Physics** | BepuPhysics rigid bodies, joints, triggers, raycasts, mesh collision |
+| **Animation** | GPU skinning, cross-fades, animation events, wind-driven foliage |
+| **AI navigation** | Navmesh baking, A* pathfinding, `NavMeshAgent` |
+| **Assets** | FBX, glTF/GLB, OBJ, DAE, PNG, JPG, WAV, MP3, OGG, shareable packages (particles included) |
+| **Game systems** | C# scripting, HUDs and menus, positional audio, save data |
+
+## Getting started
+
+### Install the editor
+
+Download it from the [latest release](https://github.com/Rolbubx/Solcite-Engine/releases/latest). It requires the
+.NET 8 runtime or newer.
+
+### Build from source
+
+Building from source is required to build a finished game.
+
+```bash
+git clone https://github.com/Rolbubx/Solcite-Engine.git
+cd Solcite-Engine
+dotnet run --project SolciteEngine -c Editor
+```
+
+Requirements: the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and OpenGL 4.1 (4.3 is
+used where the driver has it). On Linux, also install `libglfw3` and `libassimp5`. Then create a project in the launcher.
+
+## Scripting
+
+Gameplay is written in plain C#:
+
+```csharp
+public class Beacon : Script
+{
+    public float DegreesPerSecond = 45f;   // editable in the Inspector
+
+    public override void OnUpdate(float dt) => Self.RotateY(DegreesPerSecond * dt);
+}
+```
+
+## Current limitations
+
+SolciteEngine is at an early stage (0.1):
+
+- **No gamepad support**: input is keyboard and mouse.
+- **No multiplayer for games**: live co-editing is for the editor only, and its traffic is not encrypted.
+- **No mobile, web or console builds**, and OpenGL only (no Vulkan, DirectX or Metal).
+- **No ready-made macOS download**: build from source.
+- **No root motion, inverse kinematics or blend shapes** in animation.
+- **No underwater view**.
+
+macOS has limitations as it doesn't support OpenGL 4.3, thanks Apple !
+
+## MCP server (experimental)
+
+The editor includes an MCP server that lets an AI client control it. It can run any C# code on your computer, so every
+request needs a secret token, and requests from web pages are refused. It is off unless you turn it on (the editor's MCP
+button, or `--mcp`).
+
+To connect Claude Code, open the editor's **MCP** menu, start the server, click **Copy command** and run that command in a
+terminal. It contains your token, so don't share it. If you added the server before the token existed, run
+`claude mcp remove solcite` first. Details are in the
+[reference](docs/REFERENCE.md#mcp-server-drive-the-editor-from-an-ai-client).
+
+## Documentation
+
+The [reference](docs/REFERENCE.md) covers [projects](docs/REFERENCE.md#projects), [scripting](docs/REFERENCE.md#scripts),
+[building and shipping](docs/REFERENCE.md#the-build-window),
+[collaboration](docs/REFERENCE.md#live-collaboration), [command line](docs/REFERENCE.md#command-line) and more. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+<sub>Built on [OpenTK](https://opentk.net/), [Silk.NET.Assimp](https://github.com/dotnet/Silk.NET), [BepuPhysics](https://github.com/bepu/bepuphysics2), [SkiaSharp](https://github.com/mono/SkiaSharp), [StbImageSharp](https://github.com/StbSharp/StbImageSharp), [NLayer](https://github.com/naudio/NLayer), [NVorbis](https://github.com/NVorbis/NVorbis), [meshoptimizer](https://github.com/zeux/meshoptimizer), [BCnEncoder.NET](https://github.com/Nominom/BCnEncoder.NET) and Roslyn. Fonts Inter and JetBrains Mono keep their own [licenses](SolciteEngine/Assets/Fonts/).</sub>
+
+## License
+
+SolciteEngine is released under the [SolciteEngine License](LICENSE), which is not an open source license as a whole:
+
+- **SAAIL, ASAIL, SAOS and everything else marked Proprietary** ([list](PROPRIETARY.md)): use them inside SolciteEngine and ship
+  them in your games, free or paid. You cannot copy them, change them or reuse them in another engine or project.
+- **The rest of the engine**: free to reuse, on MIT terms.
+- **Your games** are yours.
+
+Third-party libraries and fonts keep their own licenses.

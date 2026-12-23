@@ -1,0 +1,23 @@
+// Proprietary (ASAIL). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// ASAIL, step 0: the surface at every texel of the picture, for the rays (asail_rays.comp), which leave only some texels a frame.
+#include "saail_detail.glsl"
+#include "field.glsl"
+#include "cache.glsl"
+#define GI_FAST
+uniform vec3 uViewPos;
+#include "gi_probes.glsl"
+#include "saail_find.glsl"
+
+layout(rgba16f, binding = 0) uniform writeonly image2D uFound;
+layout(rgba16f, binding = 1) uniform writeonly image2D uSurfaces;   // normal, one over the depth, frames behind it (step 2)
+
+void main()
+{
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, textureSize(uDepth, 0)))) return;
+    float z = depthAt(at);
+    vec3 p, n;
+    bool known = z < 1e8 && surfaceAt(at, z, p, n);
+    imageStore(uSurfaces, at, known ? vec4(packNormal(n), 1.0 / z, 0.0) : vec4(0.0));
+    imageStore(uFound, at, vec4(0.0, 0.0, 0.0, -1.0));   // no ray yet
+}

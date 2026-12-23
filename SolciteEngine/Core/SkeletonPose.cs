@@ -1,0 +1,132 @@
+using OpenTK.Mathematics;
+
+namespace SolciteEngine.Core;
+
+/// <summary>
+/// The pose of one object using a skinned model: the local transform of every node, and from it the matrices the GPU skins
+/// with. Starts in the pose the model was made in; an <see cref="Scripting.Animator"/> moves it.
+/// </summary>
+public sealed class SkeletonPose
+{
+    private readonly Model _model;
+    private readonly Matrix4[] _local;
+    private readonly Matrix4[] _global;
+    private readonly float[]?[] _partBones;   // per model part: the bone matrices, 16 floats each (null for a part without a skin)
+    private bool _dirty = true;
+    private Matrix4[]? _sway;        // extra turn of each node about its own origin, in its parent's model-space axes
+    private bool[]? _swayed;
+    private Matrix4[]? _bindGlobal;
+
+    public SkeletonPose(Model model)
+    {
+        _model = model;
+        Skeleton = model.Skeleton ?? throw new ArgumentException("The model has no skeleton.", nameof(model));
+        _local = (Matrix4[])Skeleton.BindLocal.Clone();
+        _global = new Matrix4[Skeleton.Count];
+        _partBones = new float[model.Parts.Count][];
+        Update();
+    }
+
+    public Skeleton Skeleton { get; }
+
+    /// <summary>Puts every node back in the pose the model was made in.</summary>
+    public void Reset()
+    {
+        Array.Copy(Skeleton.BindLocal, _local, _local.Length);
+        _dirty = true;
+    }
+
+    /// <summary>Sets the transform of a node relative to its parent.</summary>
+    public void SetLocal(int node, Matrix4 local)
+    {
+        _local[node] = local;
+        _dirty = true;
+    }
+
+    public void SetLocal(int node, Vector3 position, Quaternion rotation, Vector3 scale) => SetLocal(node, Skeleton.Compose(position, rotation, scale));
+
+    /// <summary>
+    /// Turns a node about its own origin on top of whatever pose it has (the wind, see <see cref="FoliageSway"/>).
+    /// <paramref name="turn"/> is a rotation in model space; it stays until replaced or <see cref="ClearSway"/>.
+    /// </summary>
+    internal void SetSway(int node, Matrix4 turn)
+    {
+        _sway ??= new Matrix4[Skeleton.Count];
+        _swayed ??= new bool[Skeleton.Count];
+
+        // The node turns in its parent's space: express the model-space rotation there
+        int parent = Skeleton.Parents[node];
+        if (parent >= 0)
+        {
+            var frame = new Matrix4(new Matrix3(BindGlobal(parent)));
+            turn = frame * turn * Matrix4.Invert(frame);
+        }
+        _sway[node] = turn;
+        _swayed[node] = true;
+        _dirty = true;
+    }
+
+    /// <summary>Removes every turn set by <see cref="SetSway"/>.</summary>
+    internal void ClearSway()
+    {
+        if (_swayed == null) return;
+        _sway = null;
+        _swayed = null;
+        _dirty = true;
+    }
+
+    private Matrix4 BindGlobal(int node)
+    {
+        if (_bindGlobal == null)
+        {
+            _bindGlobal = new Matrix4[Skeleton.Count];
+            for (int i = 0; i < _bindGlobal.Length; i++)
+                _bindGlobal[i] = Skeleton.Parents[i] < 0 ? Skeleton.BindLocal[i] : Skeleton.BindLocal[i] * _bindGlobal[Skeleton.Parents[i]];
+        }
+        return _bindGlobal[node];
+    }
+
+    private Matrix4 Posed(int node)
+    {
+        var local = _local[node];
+        if (_swayed == null || !_swayed[node]) return local;
+        var origin = local.Row3;
+        local.Row3 = new Vector4(0f, 0f, 0f, 1f);
+        local *= _sway![node];
+        local.Row3 = origin;
+        return local;
+    }
+
+    /// <summary>Where a node is, relative to the model's origin (the pose as of the last <see cref="Update"/>).</summary>
+    public Matrix4 NodeMatrix(int node) => _global[node];
+
+    /// <summary>Recomputes the node and bone matrices after the local transforms changed (does nothing if they did not).</summary>
+    public void Update()
+    {
+        if (!_dirty) return;
+        _dirty = false;
+        var parents = Skeleton.Parents;
+        for (int i = 0; i < _local.Length; i++)
+            _global[i] = parents[i] < 0 ? Posed(i) : Posed(i) * _global[parents[i]];
+
+        var parts = _model.Parts;
+        for (int p = 0; p < parts.Count; p++)
+        {
+            var skin = parts[p].Mesh.Skin;
+            if (skin == null) continue;
+            var bones = _partBones[p] ??= new float[skin.BoneNodes.Length * 16];
+            for (int b = 0; b < skin.BoneNodes.Length; b++)
+            {
+                var m = skin.BoneOffsets[b] * _global[skin.BoneNodes[b]];
+                int o = b * 16;
+                bones[o] = m.M11; bones[o + 1] = m.M12; bones[o + 2] = m.M13; bones[o + 3] = m.M14;
+                bones[o + 4] = m.M21; bones[o + 5] = m.M22; bones[o + 6] = m.M23; bones[o + 7] = m.M24;
+                bones[o + 8] = m.M31; bones[o + 9] = m.M32; bones[o + 10] = m.M33; bones[o + 11] = m.M34;
+                bones[o + 12] = m.M41; bones[o + 13] = m.M42; bones[o + 14] = m.M43; bones[o + 15] = m.M44;
+            }
+        }
+    }
+
+    /// <summary>The bone matrices to upload for model part <paramref name="part"/> (null if it is not skinned).</summary>
+    internal float[]? BonesOf(int part) => _partBones[part];
+}

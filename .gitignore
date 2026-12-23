@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+SolciteEngine/Build/
+test-results/
+out/
+builds/
+SolciteEngine/Generated/

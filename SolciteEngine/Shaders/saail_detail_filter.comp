@@ -1,0 +1,110 @@
+// Proprietary (SAAIL). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// SAAIL's detail, step 4, run twice with a growing step: smooths what noise is left, within the same surface only. The second run
+// writes what lit.frag reads: the light, and in a second layer one over the depth it belongs to.
+#include "saail_detail.glsl"
+
+layout(rgba16f, binding = 0) uniform writeonly image2D uSmooth;
+layout(rgba16f, binding = 1) uniform writeonly image2DArray uResult;
+uniform sampler2D uRough;
+uniform sampler2D uSurfacesNow;
+uniform int uStep;
+uniform bool uLast;
+uniform float uWidest;    // in metres: more would wipe out the detail of what is far away
+#ifdef ASAIL
+layout(rgba16f, binding = 2) uniform writeonly image2D uSmoothTowards;
+uniform sampler2D uRoughTowards;   // where the light comes from; a = the variance of the brightness, but in the first run
+uniform sampler2D uVariance;       // has it (step 3)
+uniform bool uFirst;
+#endif
+
+#ifdef ASAIL
+// ASAIL's noise is stronger and reaches further, so it is smoothed in more runs, each wider than the last. How far the
+// brightness of two texels may be apart depends on how sure it is (as in SVGF, Schied et al. 2017): what many frames agree on
+// stays as sharp as it is. It is asked of both alike: most rays find little light and a few find much, so if the dark texels
+// left out the bright ones, but not the other way round, light would be lost. Neighbours that were smoothed share what they
+// were smoothed from, so each run makes them surer by less than if every texel were by itself.
+#define LOOSE 3.0         // standard deviations of the mean
+void smoothFar(ivec2 at, ivec2 size)
+{
+    vec4 surface = texelFetch(uSurfacesNow, at, 0);
+    vec4 here = texelFetch(uRough, at, 0), towards = texelFetch(uRoughTowards, at, 0);
+    if (surface.z > 0.0)
+    {
+        vec3 n = unpackNormal(surface.xy), p = rayThrough(at) / surface.z;
+        float bright = luminance(here.rgb), variance = uFirst ? texelFetch(uVariance, at, 0).r : towards.a;
+        vec4 sum = here, sumTowards = vec4(towards.rgb, variance);
+        float total = 1.0;
+        int reach = uFirst ? 2 : 1;
+        for (int y = -reach; y <= reach; ++y)
+            for (int x = -reach; x <= reach; ++x)
+            {
+                ivec2 o = at + ivec2(x, y) * uStep;
+                if ((x == 0 && y == 0) || any(lessThan(o, ivec2(0))) || any(greaterThanEqual(o, size))) continue;
+                vec4 s = texelFetch(uSurfacesNow, o, 0);
+                if (s.z <= 0.0) continue;
+                vec4 other = texelFetch(uRough, o, 0), otherTowards = texelFetch(uRoughTowards, o, 0);
+                vec3 to = rayThrough(o) / s.z - p;
+                float itsBright = luminance(other.rgb), itsVariance = uFirst ? texelFetch(uVariance, o, 0).r : otherTowards.a;
+                float allowed = LOOSE * sqrt(variance + itsVariance) + (bright + itsBright) * 0.005 + 1e-4;
+                float w = exp(-float(x * x + y * y) * (uFirst ? 0.25 : 0.5) - abs(dot(to, n)) * surface.z * 150.0
+                    - dot(to, to) / (uWidest * uWidest) - abs(itsBright - bright) / allowed);
+                w *= pow(max(dot(unpackNormal(s.xy), n), 0.0), 8.0);
+                sum += other * w;
+                sumTowards += vec4(otherTowards.rgb * w, itsVariance * w);
+                total += w;
+            }
+        here = sum / total;
+        towards = vec4(sumTowards.rgb / total, sumTowards.a / (total * sqrt(total)));
+    }
+    if (uLast)
+    {
+        imageStore(uResult, ivec3(at, 0), here);
+        imageStore(uResult, ivec3(at, 1), vec4(surface.z, 0.0, 0.0, 0.0));
+        imageStore(uResult, ivec3(at, 2), vec4(towards.rgb, 0.0));
+        return;
+    }
+    imageStore(uSmooth, at, here);
+    imageStore(uSmoothTowards, at, towards);
+}
+#endif
+
+void main()
+{
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy), size = textureSize(uSurfacesNow, 0);
+    if (any(greaterThanEqual(at, size))) return;
+#ifdef ASAIL
+    smoothFar(at, size);
+    return;
+#endif
+    vec4 surface = texelFetch(uSurfacesNow, at, 0);
+    vec4 sum = texelFetch(uRough, at, 0);
+    if (surface.z > 0.0)
+    {
+        vec3 n = unpackNormal(surface.xy), p = rayThrough(at) / surface.z;
+        int apart = uStep + (uLast && surface.w < 8.0 ? 1 : 0);   // little to go by yet: smoothed over more
+        float total = 1.0;
+        for (int y = -2; y <= 2; ++y)
+            for (int x = -2; x <= 2; ++x)
+            {
+                if (x == 0 && y == 0) continue;
+                ivec2 o = at + ivec2(x, y) * apart;
+                if (any(lessThan(o, ivec2(0))) || any(greaterThanEqual(o, size))) continue;
+                vec4 s = texelFetch(uSurfacesNow, o, 0);
+                if (s.z <= 0.0) continue;
+                vec3 to = rayThrough(o) / s.z - p;
+                float off = abs(dot(to, n)) * surface.z * 150.0;
+                float w = exp(-float(x * x + y * y) * 0.3 - off - dot(to, to) / (uWidest * uWidest));
+                w *= pow(max(dot(unpackNormal(s.xy), n), 0.0), 8.0) * min(s.w / max(surface.w, 1.0), 1.0);
+                sum += texelFetch(uRough, o, 0) * w;
+                total += w;
+            }
+        sum /= total;
+    }
+    if (!uLast)
+    {
+        imageStore(uSmooth, at, sum);
+        return;
+    }
+    imageStore(uResult, ivec3(at, 0), sum);
+    imageStore(uResult, ivec3(at, 1), vec4(surface.z, 0.0, 0.0, 0.0));
+}

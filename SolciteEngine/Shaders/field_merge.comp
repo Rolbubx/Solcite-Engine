@@ -1,0 +1,115 @@
+// Proprietary (SAAIL). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// Merges the distance fields of the meshes, and the terrains, into bricks of SAAIL's global one (Core/GlobalField.cs).
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 8) in;   // one work group per brick (FieldBricks.Side)
+
+struct Body
+{
+    vec4 toLocal[3];   // world to mesh, a row per axis
+    vec4 toWorld[3];   // the turning and scaling part of the way back; w of the first: the distance a texel of 1 stands for,
+                       // of the second: the scale along the axis it is smallest on
+    vec4 boxMin;       // the box its field covers, in the mesh's units
+    vec4 boxMax;
+    vec4 corner;       // where the field is in the atlas, in points
+    vec4 size;
+};
+
+struct Brick
+{
+    ivec4 at;      // the probe it is around; w = its first body in the list
+    ivec4 place;   // where it is in the texture, in bricks; w = how many bodies
+};
+
+layout(std430, binding = 0) readonly buffer Bodies { Body bodies[]; };
+layout(std430, binding = 1) readonly buffer Bricks { Brick bricks[]; };
+layout(std430, binding = 2) readonly buffer List { int list[]; };
+
+layout(r16f, binding = 0) uniform image3D uTarget;
+uniform sampler3D uAtlas;
+uniform sampler2D uHeights;
+uniform float uSpacing;       // metres between the probes: a brick's size, and where the distances end
+
+uniform bool uTerrain;        // adds a terrain to what is there, instead of the bodies
+uniform vec3 uTerrainOrigin;  // the middle of it, at height 0
+uniform vec2 uTerrainSize;
+uniform float uTerrainCells;  // per side
+
+float bodyDistance(Body b, vec3 p, float most)
+{
+    vec3 local = vec3(dot(b.toLocal[0], vec4(p, 1.0)), dot(b.toLocal[1], vec4(p, 1.0)), dot(b.toLocal[2], vec4(p, 1.0)));
+    mat3 toWorld = transpose(mat3(b.toWorld[0].xyz, b.toWorld[1].xyz, b.toWorld[2].xyz));
+    vec3 extent = b.boxMax.xyz - b.boxMin.xyz;
+    vec3 inset = extent * 0.5 / b.size.xyz;   // the outermost points: between them nothing of a neighbour in the atlas is read
+    vec3 q = clamp(local, b.boxMin.xyz + inset, b.boxMax.xyz - inset);
+    if (length(toWorld * (local - q)) >= most) return most;
+
+    vec3 atlas = vec3(textureSize(uAtlas, 0));
+    vec3 uvw = (b.corner.xyz + (q - b.boxMin.xyz) / extent * b.size.xyz) / atlas;
+    vec3 low = (b.corner.xyz + 0.5) / atlas, high = (b.corner.xyz + b.size.xyz - 0.5) / atlas, texel = 1.0 / atlas;
+    float range = b.toWorld[0].w;
+    float d = textureLod(uAtlas, uvw, 0.0).r * range;
+
+    // Inside, the closest face is the one across the thinnest side. Going by the way there instead would make a wall that is a
+    // stretched cube metres deep, and its surface bulge
+    if (local == q && d < 0.0) return d * b.toWorld[1].w;
+
+    // An object scaled more one way than another stretches its distances too. The way to the surface tells by how much.
+    vec3 away = vec3(0.0);
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        vec3 a = uvw, c = uvw;
+        a[axis] = max(a[axis] - texel[axis], low[axis]);
+        c[axis] = min(c[axis] + texel[axis], high[axis]);
+        float apart = (c[axis] - a[axis]) * atlas[axis] * extent[axis] / b.size[axis];
+        away[axis] = (textureLod(uAtlas, c, 0.0).r - textureLod(uAtlas, a, 0.0).r) * range / max(apart, 1e-9);
+    }
+    float steep = length(away);
+    away = steep > 1e-4 ? away / steep : vec3(0.577);
+    return length(toWorld * (local - q + away * d));
+}
+
+float groundAt(vec2 at)   // metres from the terrain's middle
+{
+    vec2 cell = (at / uTerrainSize + 0.5) * uTerrainCells;
+    return textureLod(uHeights, (clamp(cell, vec2(0.0), vec2(uTerrainCells)) + 0.5) / (uTerrainCells + 1.0), 0.0).r;
+}
+
+// The closest of some points of the ground around p. Solid all the way down.
+float terrainDistance(vec3 p)
+{
+    p -= uTerrainOrigin;
+    vec2 side = max(abs(p.xz) - uTerrainSize * 0.5, vec2(0.0));
+    float beside = length(side);
+    if (beside >= uSpacing) return uSpacing;
+    float above = p.y - groundAt(p.xz);
+    if (beside > 0.0) return length(vec2(beside, max(above, 0.0)));
+
+    float d = abs(above);
+    // The slope right here, then the ground further out, for what rises or drops beside it
+    float e = uSpacing / 8.0;
+    vec2 slope = vec2(groundAt(p.xz + vec2(e, 0.0)) - groundAt(p.xz - vec2(e, 0.0)),
+                      groundAt(p.xz + vec2(0.0, e)) - groundAt(p.xz - vec2(0.0, e))) / (2.0 * e);
+    d /= sqrt(1.0 + dot(slope, slope));
+    for (int ring = 1; ring <= 4; ++ring)
+        for (int i = 0; i < 8; ++i)
+        {
+            float angle = (float(i) + 0.5 * float(ring & 1)) * 0.785398;
+            float r = uSpacing * float(ring) * 0.25;
+            float there = p.y - groundAt(p.xz + vec2(cos(angle), sin(angle)) * r);
+            // On the other side of the ground there: the surface is no further than that
+            d = min(d, there * above <= 0.0 ? r : length(vec2(r, there)));
+        }
+    return above > 0.0 ? d : -d;
+}
+
+void main()
+{
+    Brick brick = bricks[gl_WorkGroupID.x];
+    vec3 p = (vec3(brick.at.xyz) - 0.5 + (vec3(gl_LocalInvocationID) + 0.5) / 8.0) * uSpacing;
+    ivec3 texel = brick.place.xyz * 8 + ivec3(gl_LocalInvocationID);
+
+    float d = uSpacing;
+    if (uTerrain) d = min(imageLoad(uTarget, texel).r, terrainDistance(p));
+    else
+        for (int i = 0; i < brick.place.w; ++i) d = min(d, bodyDistance(bodies[list[brick.at.w + i]], p, uSpacing));
+    imageStore(uTarget, texel, vec4(clamp(d, -uSpacing, uSpacing)));
+}

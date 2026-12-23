@@ -1,0 +1,130 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <RootNamespace>SolciteEngine</RootNamespace>
+        <!-- Compared with the tag of the latest GitHub release by the updater (Utils/Updater.cs) -->
+        <Version>0.1.0</Version>
+        <!-- Lets the app start on a newer installed runtime when .NET 8 is not present -->
+        <RollForward>Major</RollForward>
+        <!-- SolciteEngine.xml (the descriptions of the scripting API) is written next to the exe; the editor's API reference reads it -->
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <NoWarn>$(NoWarn);1591;1573;1587;1570;1572;1574;1584;1658</NoWarn>
+        <!-- Editor = opens the map editor (debug build); Game = runs the game (optimised). Debug/Release keep the
+             IsEditor default from Program.cs. The editor / game command-line options still override all of them. -->
+        <Configurations>Debug;Release;Editor;Game</Configurations>
+    </PropertyGroup>
+
+    <!-- A generated game builds this project as its runtime library (EmbedGeneratedGame=false, Game configuration): no editor,
+         no Roslyn, no game of the engine's own and none of the engine's sample assets. It gets its own output folders so it
+         never overwrites the sandbox's build. -->
+    <PropertyGroup Condition="'$(EmbedGeneratedGame)' == 'false'">
+        <IntermediateOutputPath>obj\runtime\$(Configuration)\</IntermediateOutputPath>
+        <OutputPath>bin\runtime\$(Configuration)\</OutputPath>
+        <OutputType>Library</OutputType>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)' == 'Editor'">
+        <DefineConstants>$(DefineConstants);DEBUG;TRACE;EDITOR</DefineConstants>
+        <Optimize>false</Optimize>
+        <DebugSymbols>true</DebugSymbols>
+        <DebugType>portable</DebugType>
+    </PropertyGroup>
+
+    <!-- Game: the shipped game, without the editor. "dotnet publish -c Game -r win-x64" makes a Native AOT build:
+         one native exe (no .NET install needed, fast start) plus the native libraries, Shaders, Prefabs and Assets.
+         Native AOT needs the Visual Studio "Desktop development with C++" tools; without them add -p:GameAot=false
+         for a trimmed, precompiled (ReadyToRun) single-file exe that also runs without .NET installed. -->
+    <PropertyGroup Condition="'$(Configuration)' == 'Game'">
+        <DefineConstants>$(DefineConstants);TRACE;GAME</DefineConstants>
+        <Optimize>true</Optimize>
+        <DebugType>none</DebugType>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <GameAot Condition="'$(GameAot)' == ''">true</GameAot>
+        <PublishAot>$(GameAot)</PublishAot>
+        <OptimizationPreference>Speed</OptimizationPreference>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+        <GameExcludedAssets>Assets\Models\**</GameExcludedAssets>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)' == 'Game' And '$(GameAot)' != 'true'">
+        <SelfContained>true</SelfContained>
+        <PublishTrimmed>true</PublishTrimmed>
+        <PublishReadyToRun>true</PublishReadyToRun>
+        <PublishSingleFile>true</PublishSingleFile>
+        <!-- The native libraries stay beside the exe: Silk.NET looks for Assimp there, not in the single file -->
+        <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    </PropertyGroup>
+
+    <!-- Native libraries come with debug symbols (libSkiaSharp.pdb alone is 80 MB); the game does not need them -->
+    <Target Name="RemoveGamePdbs" AfterTargets="Publish" Condition="'$(Configuration)' == 'Game'">
+        <ItemGroup>
+            <GamePdb Include="$(PublishDir)**\*.pdb" />
+        </ItemGroup>
+        <Delete Files="@(GamePdb)" />
+    </Target>
+
+    <ItemGroup Condition="'$(Configuration)' == 'Game'">
+        <!-- Scripts, effects and settings are found by reflection (ParameterAccess, prefabs): keep all of SolciteEngine's own code -->
+        <TrimmerRootAssembly Include="SolciteEngine" />
+        <!-- BepuPhysics creates its constraint and shape processors with Activator.CreateInstance: trimmed, a Native AOT game
+             crashes on the first Rigidbody ("No parameterless constructor defined for BallSocketTypeProcessor") -->
+        <TrimmerRootAssembly Include="BepuPhysics" />
+        <TrimmerRootAssembly Include="BepuUtilities" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BCnEncoder.Net" Version="2.3.0" />
+        <PackageReference Include="BepuPhysics" Version="2.4.0" />
+        <PackageReference Include="Meshoptimizer.NET" Version="1.0.7" />
+        <PackageReference Include="NLayer" Version="3.0.0" />
+        <PackageReference Include="NVorbis" Version="0.10.5" />
+        <PackageReference Include="OpenTK" Version="4.9.4" />
+        <PackageReference Include="Silk.NET.Assimp" Version="2.22.0" />
+        <PackageReference Include="StbImageSharp" Version="2.30.15" />
+        <!-- Compiles the scripts in Scripts/*.cs while the editor runs (not used by the game itself) -->
+        <!-- Publish="true": dotnet publish leaves PrivateAssets="all" packages out, and the published editor then crashes
+             as soon as it opens a project (Microsoft.CodeAnalysis not found) -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" Publish="true" Condition="'$(Configuration)' != 'Game'" />
+        <!-- 2D vector graphics and real font rendering for the UI (the Linux native part is a separate package) -->
+        <PackageReference Include="SkiaSharp" Version="3.119.4" />
+        <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
+    </ItemGroup>
+
+    <!-- The game leaves the editor and the live script compiler out (the scripts in Scripts/ are compiled into it) -->
+    <ItemGroup Condition="'$(Configuration)' == 'Game'">
+        <Compile Remove="Editor\**" />
+        <Compile Remove="Scripting\ScriptCompiler*.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="Shaders\**\*.*" CopyToOutputDirectory="PreserveNewest" LinkBase="Shaders" />
+        <!-- The game loads its models from Assets/Game; Assets/Models is the editor's import folder, so it stays out of the game -->
+        <None Include="Assets\**\*.*" Exclude="$(GameExcludedAssets)" CopyToOutputDirectory="PreserveNewest" LinkBase="Assets" />
+        <!-- Prefabs saved in the editor (Prefabs/*.prefab); the game spawns them with Prefab.Spawn / Game.SpawnPrefab -->
+        <None Include="Prefabs\**\*.*" CopyToOutputDirectory="PreserveNewest" LinkBase="Prefabs" />
+    </ItemGroup>
+
+
+    <!-- The editor ships with its license -->
+    <ItemGroup Condition="'$(Configuration)' != 'Game'">
+        <None Include="..\LICENSE;..\PROPRIETARY.md" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <!-- Runtime library only: the shaders, the UI fonts and the native libraries. A game brings its own skybox, prefabs and assets. -->
+    <ItemGroup Condition="'$(EmbedGeneratedGame)' == 'false'">
+        <None Remove="Assets\Textures\**;Assets\Skybox\**;Assets\Models\**;Prefabs\**;Shaders\Custom\**" />
+        <Compile Remove="Program.cs" />   <!-- the game has its own entry point -->
+    </ItemGroup>
+    <!-- (kept last: a Remove only affects the items declared above it) -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SolciteEngine.Tests" />
+  </ItemGroup>
+
+</Project>

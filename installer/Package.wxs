@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The SolciteEngine editor as a Windows Installer package (see SolciteEngine.Installer.wixproj).
+     Per-user: installs into %LocalAppData%\Programs\SolciteEngine without admin rights, so the editor's own updater
+     (Utils/Updater.cs) can still replace its files. Start menu and desktop shortcuts, an entry in "Apps & features"
+     (uninstall, repair), and any newer or older SolciteEngine MSI replaces the installed one. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+    <Package Name="SolciteEngine"
+             Manufacturer="SolciteEngine"
+             Version="$(ProductVersion)"
+             UpgradeCode="5E0C7A31-6B2F-4C8D-9E1A-3F7B2D4C6A10"
+             Scope="perUser"
+             Compressed="yes">
+
+        <!-- Always replace whatever SolciteEngine is installed. Windows Installer ignores a 4th version field
+             (CI builds are 0.1.0.<run>), so versions cannot decide the order here. -->
+        <MajorUpgrade AllowDowngrades="yes" Schedule="afterInstallInitialize" />
+        <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+        <!-- The editor is framework-dependent: it needs the .NET runtime (8 or newer) -->
+        <Property Id="DOTNETRUNTIME">
+            <DirectorySearch Id="DotnetRuntimes" Path="[ProgramFiles64Folder]dotnet\shared\Microsoft.NETCore.App" Depth="0" />
+        </Property>
+        <Launch Condition="Installed OR DOTNETRUNTIME"
+                Message="SolciteEngine needs the .NET 8 runtime (or newer). Install it from https://dotnet.microsoft.com/download/dotnet/8.0, then run this installer again." />
+
+        <Property Id="ARPURLINFOABOUT" Value="https://github.com/Rolbubx/Solcite-Engine" />
+        <Property Id="ARPHELPLINK" Value="https://github.com/Rolbubx/Solcite-Engine" />
+
+        <StandardDirectory Id="LocalAppDataFolder">
+            <Directory Id="UserProgramsFolder" Name="Programs">
+                <Directory Id="INSTALLFOLDER" Name="SolciteEngine" />
+            </Directory>
+        </StandardDirectory>
+
+        <ComponentGroup Id="EditorFiles" Directory="INSTALLFOLDER">
+            <Component Id="EditorExe" Guid="B7D4E2A9-1C3F-4A6B-8D5E-9F0A1B2C3D41">
+                <File Id="EditorExe" Source="!(bindpath.Editor)\SolciteEngine.exe" KeyPath="yes" />
+            </Component>
+            <!-- Every other file of the published editor, folders included -->
+            <Files Include="!(bindpath.Editor)\**">
+                <Exclude Files="!(bindpath.Editor)\SolciteEngine.exe" />
+            </Files>
+        </ComponentGroup>
+
+        <StandardDirectory Id="ProgramMenuFolder">
+            <Component Id="StartMenuShortcut" Guid="C2A8F5D1-7E4B-4F9C-A3D6-1B8E2F4A6C52">
+                <Shortcut Id="StartMenuShortcut" Name="SolciteEngine" Description="SolciteEngine map editor"
+                          Target="[#EditorExe]" WorkingDirectory="INSTALLFOLDER" />
+                <RegistryValue Root="HKCU" Key="Software\SolciteEngine" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+            </Component>
+        </StandardDirectory>
+
+        <StandardDirectory Id="DesktopFolder">
+            <Component Id="DesktopShortcut" Guid="D9E3B6C4-2F1A-4B7D-8C5E-6A0F3D2B1E63">
+                <Shortcut Id="DesktopShortcut" Name="SolciteEngine" Description="SolciteEngine map editor"
+                          Target="[#EditorExe]" WorkingDirectory="INSTALLFOLDER" />
+                <RegistryValue Root="HKCU" Key="Software\SolciteEngine" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+            </Component>
+        </StandardDirectory>
+
+        <!-- The install folder, recorded so a repair or an upgrade finds it again -->
+        <Component Id="InstallFolderRecord" Directory="INSTALLFOLDER" Guid="E4F1C7A2-9B3D-4E6F-A1C8-5D2B7F3E9A74">
+            <RegistryValue Root="HKCU" Key="Software\SolciteEngine" Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+            <RemoveFolder Id="RemoveUserProgramsFolder" Directory="UserProgramsFolder" On="uninstall" />
+            <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        </Component>
+
+        <Feature Id="Editor" Title="SolciteEngine editor" Level="1">
+            <ComponentGroupRef Id="EditorFiles" />
+            <ComponentRef Id="StartMenuShortcut" />
+            <ComponentRef Id="DesktopShortcut" />
+            <ComponentRef Id="InstallFolderRecord" />
+        </Feature>
+
+        <!-- Install wizard: welcome, install folder, progress, finish (with "Start SolciteEngine"). No licence page. -->
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Start SolciteEngine" />
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+        <Property Id="WixShellExecTarget" Value="[#EditorExe]" />
+        <CustomAction Id="LaunchEditor" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Impersonate="yes" />
+
+        <UI>
+            <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+            <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2" />
+            <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" />
+            <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchEditor"
+                     Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+        </UI>
+    </Package>
+</Wix>

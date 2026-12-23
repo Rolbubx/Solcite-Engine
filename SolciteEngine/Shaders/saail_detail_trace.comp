@@ -1,0 +1,88 @@
+// Proprietary (SAAIL). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// SAAIL's detail, step 1: what lies between the probes. A few short rays leave every point of the picture, first through what is
+// on screen, then, where the screen does not know (behind something, past its edge), through the distance field. A ray that
+// meets a surface takes its light: the last frame's picture of it, or the lighting cache's. The light of the probes counts
+// for the others, so what comes out is the light found (rgb) and the share of the probes' light that is left (a).
+#include "saail_detail.glsl"
+#include "field.glsl"
+#include "cache.glsl"
+#define GI_FAST
+uniform vec3 uViewPos;
+#include "gi_probes.glsl"
+
+layout(rgba16f, binding = 0) uniform writeonly image2D uFound;
+layout(rgba16f, binding = 1) uniform writeonly image2D uSurfaces;   // normal, one over the depth, frames behind it (step 2)
+
+#include "saail_find.glsl"
+
+#define LEAST_TEXELS 4.0         // a reach that covers fewer texels than this is not worth it
+
+// Follows a ray for uReach metres. probes = how bright it is around here. a = 0: it met nothing.
+vec4 follow(vec3 p, vec3 n, vec3 d, float probes, float texel, float jitter)
+{
+    float clear;
+    vec4 seen;
+    int found = onScreen(p, n, d, texel, jitter, clear, seen);
+    if (found >= 0) return seen;
+
+    // Only the finest level is fine enough for so short a way: towards its edge, ever fewer rays go through it
+    vec3 world = uViewPos + p;
+    vec3 inside = min(world - uFieldMin[0], uFieldMax[0] - world) / uFieldSpacing[0];
+    if (min(inside.x, min(inside.y, inside.z)) - 0.5 < fract(jitter * 17.0) * 1.5) return vec4(0.0);
+    world += n * uFieldSpacing[0] / FIELD_BRICK * 0.5 + d * clear;
+    int level;
+    float t = fieldTrace(world, d, uReach - clear, level);
+    if (t < 0.0 || level != 0) return vec4(0.0);
+    // Next to a thin wall, a cell of the cache may hold its sunlit outside too. The probes around here would know of anything as bright.
+    vec4 light = cached(world + d * t - uViewPos, d);
+    float most = probes > 0.0 ? probes * 4.0 : MAX_LIGHT;
+    return vec4(light.rgb * min(1.0, min(most, MAX_LIGHT) / max(luminance(light.rgb), 1e-4)), light.a);
+}
+
+void main()
+{
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy), size = textureSize(uDepth, 0);
+    if (any(greaterThanEqual(at, size))) return;
+    float z = depthAt(at);
+    float texel = z * uTexelSize;
+    float amount = clamp((uReach / texel - LEAST_TEXELS) / LEAST_TEXELS, 0.0, 1.0);   // gone far away
+    if (z > 1e8 || amount <= 0.0)
+    {
+        imageStore(uFound, at, vec4(0.0, 0.0, 0.0, 1.0));
+        imageStore(uSurfaces, at, vec4(0.0));
+        return;
+    }
+
+    vec3 p, n;
+    if (!surfaceAt(at, z, p, n))
+    {
+        imageStore(uFound, at, vec4(0.0, 0.0, 0.0, 1.0));
+        imageStore(uSurfaces, at, vec4(0.0));
+        return;
+    }
+    imageStore(uSurfaces, at, vec4(packNormal(n), 1.0 / z, 0.0));
+
+    vec4 around = probeNear(uViewPos + p, n, fract(vec3(noise(vec2(at) + 13.1), noise(vec2(at) + 31.7), noise(vec2(at) + 67.9)) + float(uFrame) * vec3(0.8191725, 0.6710436, 0.5497005)));
+
+    vec3 t = normalize(abs(n.y) < 0.99 ? cross(vec3(0.0, 1.0, 0.0), n) : cross(vec3(1.0, 0.0, 0.0), n));
+    vec3 b = cross(n, t);
+    // Points of a sequence that fills the hemisphere evenly over the frames, begun elsewhere at each texel
+    vec2 start = vec2(noise(vec2(at)), noise(vec2(at.yx) + 47.3));
+    vec3 light = vec3(0.0);
+    float open = 0.0, all = 0.0;
+    for (int r = 0; r < uRays; ++r)
+    {
+        float index = float(uFrame * uRays + r);
+        vec2 u = fract(start + index * vec2(0.8191725, 0.6710436));
+        float side = sqrt(u.x), phi = 6.2831853 * u.y;
+        vec3 d = t * (cos(phi) * side) + b * (sin(phi) * side) + n * sqrt(max(1.0 - u.x, 1e-3));
+        vec4 found = follow(p, n, normalize(d), around.x * 0.282095, texel, fract(noise(vec2(at) + 91.7) + index * 0.5497005));
+        float probes = fromProbes(around, d);
+        all += probes;
+        if (found.a > 0.0) light += found.rgb;
+        else open += probes;
+    }
+    vec4 result = vec4(light / float(uRays), open / all);
+    if (any(isnan(result)) || any(isinf(result))) result = vec4(0.0, 0.0, 0.0, 1.0);
+    imageStore(uFound, at, mix(vec4(0.0, 0.0, 0.0, 1.0), result, amount));
+}

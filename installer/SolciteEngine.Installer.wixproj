@@ -1,0 +1,33 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+
+    <!-- SolciteEngine-Editor-win-x64.msi: the Windows installer of the editor (a real Windows Installer package).
+         It packs a published editor folder (framework-dependent, win-x64; default: out/editor), with -p:EditorDir
+         and -p:ProductVersion to override. installer/build-msi.ps1 publishes the editor and builds this project. Windows only (WiX v5). Not part of SolciteEngine.sln, so the Linux builds skip it. -->
+    <PropertyGroup>
+        <OutputName>SolciteEngine-Editor-win-x64</OutputName>
+        <InstallerPlatform>x64</InstallerPlatform>
+        <ProductVersion Condition="'$(ProductVersion)' == ''">0.1.0</ProductVersion>
+        <EditorDir Condition="'$(EditorDir)' == ''">..\out\editor</EditorDir>
+        <EditorDir>$([System.IO.Path]::GetFullPath('$(EditorDir)'))</EditorDir>
+        <DefineConstants>ProductVersion=$(ProductVersion)</DefineConstants>
+        <!-- ICE38/64/91: a per-user package installs into the user profile (these expect per-machine).
+             ICE60: versioned native DLLs without a language. ICE61: MajorUpgrade deliberately has no maximum version.
+             ICE69: the shortcuts point at the exe's component, which is in the same feature. -->
+        <SuppressIces>ICE38;ICE60;ICE61;ICE64;ICE69;ICE91</SuppressIces>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <BindPath Include="$(EditorDir)" BindName="Editor" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+        <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+    </ItemGroup>
+
+    <Target Name="CheckEditorDir" BeforeTargets="Build">
+        <Error Condition="!Exists('$(EditorDir)\SolciteEngine.exe')"
+               Text="No published editor in $(EditorDir). Publish it first (see the top of this file) or pass -p:EditorDir=&lt;folder&gt;." />
+    </Target>
+
+</Project>

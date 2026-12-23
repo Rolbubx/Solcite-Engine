@@ -1,0 +1,222 @@
+// Proprietary (SAAIL). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// Redoes some of SAAIL's probes (Core/ProbeTracer.cs) with rays through the distance field: the light where they end comes
+// from the lighting cache, or from the sky. The scheme is that of DDGI (Majercik et al. 2019), except that a probe's rays never
+// change their directions, and that what each one found is kept: a turn sends one group of them out again, and the probe
+// is the sum of all. So nothing flickers in a scene that stands still, and a ray that finds other light than the last
+// time tells that something changed.
+#define OCT 8                          // as in gi_probes.glsl: a ray of each group per direction of the distance map
+layout(local_size_x = 64) in;          // one work group per probe, one invocation per direction
+
+struct Job
+{
+    ivec4 at;      // the probe's texel; w = the group whose turn it is
+    vec4 point;    // its point of the grid; w = 0, or how far a new probe has come in
+};
+
+layout(std430, binding = 1) readonly buffer Jobs { Job jobs[]; };
+layout(std430, binding = 2) buffer Rays { uvec2 rays[]; };   // per probe, group and direction: light (or -1), distance
+layout(rgba16f, binding = 0) uniform image3D uProbes;        // Core/IrradianceMaps.cs
+uniform samplerCube uSky;
+uniform ivec3 uCounts;     // probes along each axis of a grid
+uniform int uGroups;
+uniform bool uEveryRay;    // all groups at once
+
+#include "field.glsl"
+#include "cache.glsl"
+
+#define PI 3.14159265
+#define SKY_MIP 2.0            // of the 32 px sky: 8 texels a side, about as many as there are rays
+#define MAX_RADIANCE 16.0      // as in irradiance_project.frag
+#define CLEAR 1.5              // wanted distance to the closest surface, in points of the field
+#define LEAST_CLEAR 0.3        // accepted when nothing better is around
+#define PLACES 78              // 26 directions, three distances
+#define MAX_SHIFT 0.45         // ProbePlacement.MaxShift
+#define CHANGED 0.15           // share of the light that must differ for all groups to go out at once
+#define SLOWEST 0.3            // share of the new light a probe takes in when hardly anything changed
+
+shared vec2 sPlaces[PLACES];   // how good a place is (less = better), how clear
+shared vec4 sPlace;            // the shift chosen; w = 0: shut in
+shared bool sStale;            // what the rays found was seen from elsewhere, or never
+shared vec2 sSeen[64];         // light that differs, light in all
+shared float sChange;
+shared vec4 sRed[64], sGreen[64], sBlue[64];
+shared float sWeight[64];
+shared vec2 sNear[64];
+
+// ---- where the probe stands ----------------------------------------------------------------------
+
+// Distance to the closest surface, in points of the finest level there: closer than one, rays cannot tell them apart
+float clearance(vec3 p)
+{
+    int level = fieldLevel(p);
+    return level < 0 ? 8.0 : fieldAt(level, p) / uFieldSpacing[level] * FIELD_BRICK;
+}
+
+vec3 placeStep(int i)
+{
+    int d = i % 26;
+    if (d >= 13) ++d;   // not the middle
+    return vec3(d % 3, d / 3 % 3, d / 9) - 1.0;
+}
+
+// Tries a place: the closest clear one wins, those on the camera's side first (out of a wall, into the room it is in)
+void tryPlace(int i, vec3 point, vec3 towards, float spacing)
+{
+    if (i >= PLACES) return;
+    vec3 d = placeStep(i) * float(i / 26 + 1) / 3.0;
+    float clear = clearance(point + d * towards * MAX_SHIFT * spacing);
+    bool away = any(lessThan(d, vec3(0.0)));
+    sPlaces[i] = vec2(length(d) + (away ? 10.0 : 0.0) + float(i) * 1e-4, clear);
+}
+
+vec4 choosePlace()
+{
+    int best = -1, clearest = 0;
+    for (int i = 0; i < PLACES; ++i)
+    {
+        if (sPlaces[i].y >= CLEAR && (best < 0 || sPlaces[i].x < sPlaces[best].x)) best = i;
+        if (sPlaces[i].y > sPlaces[clearest].y) clearest = i;
+    }
+    if (best < 0 && sPlaces[clearest].y > LEAST_CLEAR) best = clearest;
+    return best < 0 ? vec4(0.0) : vec4(placeStep(best) * float(best / 26 + 1) / 3.0 * MAX_SHIFT, 1.0);
+}
+
+// ---- rays ----------------------------------------------------------------------------------------
+
+// The direction of a ray, and the solid angle it stands for (w, up to a factor)
+vec4 rayDirection(int texel, int group)
+{
+    int g = group;
+    float bits = 0.0;
+    for (float f = 0.5; g > 0; g >>= 1, f *= 0.5) bits += float(g & 1) * f;
+    vec2 within = vec2((float(group) + 0.5) / float(uGroups), bits + 0.5 / float(uGroups));
+    vec2 f = (vec2(texel % OCT, texel / OCT) + within) / float(OCT) * 2.0 - 1.0;
+    vec3 d = vec3(f, 1.0 - abs(f.x) - abs(f.y));
+    if (d.z < 0.0) d.xy = (1.0 - abs(d.yx)) * vec2(d.x >= 0.0 ? 1.0 : -1.0, d.y >= 0.0 ? 1.0 : -1.0);
+    float len = length(d);
+    return vec4(d / len, 1.0 / (len * len * len));
+}
+
+// What a ray finds: its light (below 0 = a surface the cache does not know) and how far it got
+vec4 trace(vec3 from, vec3 d, float most)
+{
+    int level;
+    float t = fieldTrace(from, d, 1e6, level);
+    if (t < 0.0) return vec4(min(textureLod(uSky, d, SKY_MIP).rgb, vec3(MAX_RADIANCE)), most);
+    vec3 p = from + d * t;
+    vec3 n = fieldNormal(level, p);
+    // Seen from behind (sheets, edges): turned to the side the ray comes from, or a wall would show its other face
+    float away = dot(n, d);
+    if (away > 0.0) n = normalize(n - d * (away + 0.01));
+    vec4 light = cacheLight(level, p, n);
+    return vec4(light.a > 0.0 ? light.rgb : vec3(-1.0), min(t, most));
+}
+
+vec4 unpackRay(uvec2 ray) { return vec4(unpackHalf2x16(ray.x), unpackHalf2x16(ray.y)); }
+
+float luminance(vec3 c) { return dot(max(c, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722)); }
+
+vec2 sendRay(int slot, int group, int texel, vec3 from, float most)
+{
+    int at = (slot * uGroups + group) * 64 + texel;
+    vec4 ray = rayDirection(texel, group);
+    vec4 now = trace(from, ray.xyz, most);
+    vec4 before = unpackRay(rays[at]);
+    rays[at] = uvec2(packHalf2x16(now.xy), packHalf2x16(now.zw));
+    float a = luminance(before.rgb), b = luminance(now.rgb);
+    return vec2(abs(a - b), max(a, b)) * ray.w;
+}
+
+// ---- the probe's texels --------------------------------------------------------------------------
+
+void blendInto(ivec3 at, vec4 value, float share)
+{
+    if (share < 1.0) value = mix(imageLoad(uProbes, at), value, share);
+    imageStore(uProbes, at, value);
+}
+
+void main()
+{
+    Job job = jobs[gl_WorkGroupID.x];
+    int me = int(gl_LocalInvocationIndex);
+    ivec3 at = job.at.xyz;
+    int level = at.x / uCounts.x;
+    float spacing = uFieldSpacing[level];
+    int slot = at.x + uCounts.x * FIELD_LEVELS * (at.y + uCounts.y * at.z);
+    ivec3 shiftAt = ivec3(at.xy, at.z + (3 + OCT * OCT / 2) * uCounts.z);
+    vec3 middle = 0.5 * (uFieldMin[0] + uFieldMax[0]);   // about where the camera is
+    vec3 towards = mix(vec3(-1.0), vec3(1.0), lessThanEqual(job.point.xyz, middle));
+
+    tryPlace(me, job.point.xyz, towards, spacing);
+    tryPlace(me + 64, job.point.xyz, towards, spacing);
+    barrier();
+    if (me == 0)
+    {
+        vec4 before = imageLoad(uProbes, shiftAt);
+        bool fresh = job.point.w > 0.0;
+        // At its point if it can be, else where it stood, so that it does not change places as the camera goes around it
+        if (clearance(job.point.xyz) >= CLEAR) sPlace = vec4(0.0, 0.0, 0.0, 1.0);
+        else if (!fresh && before.w > 0.0 && clearance(job.point.xyz + before.xyz) >= CLEAR) sPlace = vec4(before.xyz, 1.0);
+        else
+        {
+            sPlace = choosePlace();
+            sPlace.xyz *= towards * spacing;
+        }
+        sStale = fresh || before.w <= 0.0 || distance(sPlace.xyz, before.xyz) > spacing * 0.01;
+        float state = sPlace.w == 0.0 ? 0.0 : fresh ? job.point.w : before.w > 0.0 ? before.w : 1.0;
+        imageStore(uProbes, shiftAt, vec4(sPlace.xyz, state));
+    }
+    barrier();
+    if (sPlace.w == 0.0) return;
+
+    vec3 from = job.point.xyz + sPlace.xyz;
+    float most = spacing * 1.7320508 * 1.5;   // nothing further matters to the probe's neighbours
+    int first = job.at.w % uGroups;
+    sSeen[me] = sendRay(slot, first, me, from, most);
+    barrier();
+    if (me == 0)
+    {
+        vec2 sum = vec2(0.0);
+        for (int i = 0; i < 64; ++i) sum += sSeen[i];
+        sChange = sStale ? 1.0 : sum.x / max(sum.y, 1e-5);
+    }
+    barrier();
+    if (uEveryRay || sChange > CHANGED)
+        for (int i = 1; i < uGroups; ++i) sendRay(slot, (first + i) % uGroups, me, from, most);
+
+    // Order 1 harmonics of the light, and one over the distances, as irradiance_project and irradiance_distance make them
+    sRed[me] = sGreen[me] = sBlue[me] = vec4(0.0);
+    sWeight[me] = 0.0;
+    sNear[me] = vec2(0.0);
+    for (int g = 0; g < uGroups; ++g)
+    {
+        vec4 ray = rayDirection(me, g);
+        vec4 found = unpackRay(rays[(slot * uGroups + g) * 64 + me]);
+        float near = 1.0 / max(found.w, 1e-3);
+        sNear[me] += vec2(near, near * near) / float(uGroups);
+        if (found.r < 0.0) continue;
+        vec4 basis = vec4(0.282095, 0.488603 * ray.yzx) * ray.w;
+        sRed[me] += basis * found.r;
+        sGreen[me] += basis * found.g;
+        sBlue[me] += basis * found.b;
+        sWeight[me] += ray.w;
+    }
+    barrier();
+
+    float share = sStale ? 1.0 : clamp(SLOWEST + 2.0 * sChange, SLOWEST, 0.9);
+    if (me < 32) blendInto(ivec3(at.xy, at.z + (3 + me) * uCounts.z), vec4(sNear[me * 2], sNear[me * 2 + 1]), share);
+    if (me > 0) return;
+    vec4 red = vec4(0.0), green = vec4(0.0), blue = vec4(0.0);
+    float total = 0.0;
+    for (int i = 0; i < 64; ++i)
+    {
+        red += sRed[i];
+        green += sGreen[i];
+        blue += sBlue[i];
+        total += sWeight[i];
+    }
+    float scale = 4.0 * PI / max(total, 1e-4);
+    blendInto(at, red * scale, share);
+    blendInto(at + ivec3(0, 0, uCounts.z), green * scale, share);
+    blendInto(at + ivec3(0, 0, 2 * uCounts.z), blue * scale, share);
+}

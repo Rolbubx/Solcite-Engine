@@ -1,0 +1,257 @@
+// Proprietary (SAOS). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// SAOS: picks, for every copy of a clustered mesh, the clusters to draw (ClusterCuller.cs). The test is the one of
+// ClusterLod.Select, and each cluster picked becomes one command of a glMultiDrawElementsIndirect.
+//
+// Occlusion takes two passes. The early one leaves aside the clusters hidden in last frame's Hi-Z pyramid and lists
+// them. The late one runs after the rest is drawn, over that list only: what this frame's pyramid does not hide is
+// drawn then. A wrong guess of the early pass therefore costs time, never a hole.
+//
+// Clusters whose triangles are only a few pixels large go on a list for the software rasterizer instead of becoming
+// commands (SoftwareRasterizer.cs). For a mesh that streams (ClusterStreamer.cs), only groups of clusters in video memory
+// are drawn; all that would be needed and are not there are asked for, and the coarser clusters made from them stay.
+layout(local_size_x = 64) in;
+
+const int Everything = 0, Early = 1, Late = 2;
+
+struct Cluster
+{
+    vec4 sphere;        // xyz = centre, w = radius: where its error is measured
+    vec4 parent;        // the same for its parent's error
+    vec4 bounds;        // of its own triangles, for culling
+    float error;
+    float parentError;
+    uint first;         // in the mesh's index buffer
+    uint count;
+    vec4 cone;          // xyz = axis of its triangles' normals, w = cutoff
+    uint group;         // what it is loaded with
+    uint finer;         // the group it was made from; NotLoaded = none
+    uint baseVertex;    // while streaming: vertices from the start of its group to the first one
+    float longestEdge;  // of its triangles
+};
+
+struct Instance
+{
+    vec4 eye;           // the camera in mesh space; w = the error allowed per unit of distance
+    vec4 planes[6];     // of the pass's view, in mesh space, unit normals
+    mat4 occlusion;     // mesh space to the clip space of the pyramid being tested against
+    vec4 facing;        // x = 1 unless the copy is mirrored, y = its largest scale
+    mat4 clip;          // mesh space to the clip space of the pass
+};
+
+layout(std430, binding = 0) readonly buffer Clusters { Cluster clusters[]; };
+layout(std430, binding = 1) readonly buffer Instances { Instance instances[]; };
+layout(std430, binding = 2) writeonly buffer Commands { uint commands[]; };   // five per command
+layout(std430, binding = 3) buffer Counters { uint drawCount; uint triangles; uint softwareTriangles; };
+layout(std430, binding = 4) buffer Rejected { uvec2 rejected[]; };            // cluster, copy
+// Per early draw: the late one's dispatch size (x, y, z), then how many it has rejected
+// Per software draw, further on: the rasterizer's dispatch size and how many clusters it was given; then the part of the
+// screen they are in (left, bottom, right, top, in pixels)
+layout(std430, binding = 5) buffer Entries { uvec4 entries[]; };
+layout(std430, binding = 6) writeonly buffer Records { uvec4 records[]; };    // first index, base vertex, copy, index count
+// Per group: its place in the pool; from uWantedFirst on: 0 = unused, 1 = used, else (as a float) how much it is missed
+layout(std430, binding = 7) buffer Groups { uint groups[]; };
+
+uniform int uMode;
+uniform int uClusterCount;
+uniform bool uCountTriangles;
+uniform bool uCones;            // leave out the clusters that only show their backs
+uniform int uEntry;             // this draw's place in entries
+uniform int uRejectedFirst;     // and where its list starts
+
+uniform sampler2D uHiZ;         // pyramid of the farthest depth (level 0 = half the screen)
+uniform vec2 uScreen;
+uniform vec2 uHiZSize0;
+uniform int uLevels;
+uniform bool uSoftware;
+uniform int uSoftwareEntry;     // its place in entries
+uniform int uRecordFirst;       // where its clusters go in records,
+uniform int uRecordRoom;        // and how many can
+uniform int uSoftwareCopy;      // the rasterizer's number of the first copy
+uniform float uSoftwareScale;   // pixels of one unit at a distance of one, over the longest edge it takes
+uniform float uSoftwareNear;
+uniform vec2 uSoftwareScreen;
+
+uniform bool uStreamed;
+uniform int uGroupFirst;
+uniform int uWantedFirst;
+
+uniform float uNear;
+uniform float uFar;
+
+const float Pad = 2.0;          // pixels
+const uint NotLoaded = 0xFFFFFFFFu;
+const uint VertexIndices = 20u; // 16-bit indices in the room of one vertex of the pool
+
+// Whether an error would not show. A cluster's parent test and the parent's own test must give the same answer to the
+// bit, or a crack would open between them: one function, and no reordering of its arithmetic.
+bool hidden(float error, vec4 sphere, vec4 eye)
+{
+    precise float allowed = eye.w * max(distance(eye.xyz, sphere.xyz) - sphere.w, 0.0);
+    return error <= allowed;
+}
+
+float linearDepth(float d)
+{
+    return 2.0 * uNear * uFar / (uFar + uNear - (d * 2.0 - 1.0) * (uFar - uNear));
+}
+
+// The test of occ_test.frag, for the box around a cluster's sphere
+bool occluded(mat4 toClip, vec4 bounds)
+{
+    vec2 mn = vec2(1e9), mx = vec2(-1e9);
+    float nearest = 1.0;
+    for (int i = 0; i < 8; i++)
+    {
+        vec3 corner = bounds.xyz + bounds.w * vec3((i & 1) != 0 ? 1.0 : -1.0, (i & 2) != 0 ? 1.0 : -1.0, (i & 4) != 0 ? 1.0 : -1.0);
+        vec4 clip = toClip * vec4(corner, 1.0);
+        if (clip.w <= uNear * 0.5) return false;   // reaches the camera
+        vec3 ndc = clip.xyz / clip.w;
+        mn = min(mn, (ndc.xy * 0.5 + 0.5) * uScreen);
+        mx = max(mx, (ndc.xy * 0.5 + 0.5) * uScreen);
+        nearest = min(nearest, ndc.z * 0.5 + 0.5);
+    }
+    mn = max(mn - Pad, vec2(0.0));
+    mx = min(mx + Pad, uScreen);
+    if (mx.x <= mn.x || mx.y <= mn.y) return false;   // off screen: nothing to compare with
+
+    vec2 a = mn * (uHiZSize0 / uScreen), b = mx * (uHiZSize0 / uScreen);
+    int level = clamp(int(ceil(log2(max(max(b.x - a.x, b.y - a.y) / 3.0, 1.0)))), 0, uLevels - 1);
+    ivec2 size = max(ivec2(uHiZSize0) >> level, ivec2(1));   // textureSize of a level that varies between invocations is wrong on some drivers
+    float texel = float(1 << level);
+    ivec2 p0 = clamp(ivec2(floor(a / texel)), ivec2(0), size - 1);
+    ivec2 p1 = clamp(ivec2(floor(b / texel)), ivec2(0), size - 1);
+
+    float farthest = 0.0;
+    for (int y = p0.y; y <= p1.y; y++)
+        for (int x = p0.x; x <= p1.x; x++)
+            farthest = max(farthest, texelFetch(uHiZ, ivec2(x, y), level).r);
+
+    float distance = linearDepth(clamp(nearest, 0.0, 1.0));
+    return distance > linearDepth(farthest) + 0.05 + 0.004 * distance;   // a margin against depth noise
+}
+
+// How much more than allowed an error is: how badly what would show less of it is missed
+void ask(uint group, float error, vec4 sphere, vec4 eye)
+{
+    float allowed = eye.w * max(distance(eye.xyz, sphere.xyz) - sphere.w, 0.0);
+    atomicMax(groups[uint(uWantedFirst + uGroupFirst) + group], floatBitsToUint(clamp(error / max(allowed, 1e-30), 1.0, 1e30)));
+}
+
+bool loaded(uint group)
+{
+    return groups[uint(uGroupFirst) + group] != NotLoaded;
+}
+
+// Whether every triangle is small on screen and wholly in front of the camera, which is all the software rasterizer can
+// do. It then goes on its list, if there is room
+bool software(Cluster cluster, uint copy, uint first, uint baseVertex)
+{
+    if (!uSoftware) return false;
+    mat4 clip = instances[copy].clip;
+    float scale = instances[copy].facing.y;
+    float nearest = (clip * vec4(cluster.bounds.xyz, 1.0)).w - cluster.bounds.w * scale;
+    if (nearest <= uSoftwareNear * 1.01 || cluster.longestEdge * scale * uSoftwareScale > nearest) return false;
+
+    uint n = atomicAdd(entries[uSoftwareEntry].w, 1u);
+    if (n >= uint(uRecordRoom)) return false;
+    records[uint(uRecordFirst) + n] = uvec4(first, baseVertex, uint(uSoftwareCopy) + copy, cluster.count);
+    atomicMax(entries[uSoftwareEntry].x, n + 1u);
+
+    vec2 mn = vec2(1e9), mx = vec2(-1e9);
+    for (int i = 0; i < 8; i++)
+    {
+        vec4 corner = clip * vec4(cluster.bounds.xyz + cluster.bounds.w * vec3((i & 1) != 0 ? 1.0 : -1.0, (i & 2) != 0 ? 1.0 : -1.0, (i & 4) != 0 ? 1.0 : -1.0), 1.0);
+        if (corner.w <= uSoftwareNear * 0.5) { mn = vec2(0.0); mx = uSoftwareScreen; break; }
+        vec2 p = (corner.xy / corner.w * 0.5 + 0.5) * uSoftwareScreen;
+        mn = min(mn, p);
+        mx = max(mx, p);
+    }
+    uvec2 low = uvec2(clamp(floor(mn - 1.0), vec2(0.0), uSoftwareScreen)), high = uvec2(clamp(ceil(mx + 1.0), vec2(0.0), uSoftwareScreen));
+    atomicMin(entries[uSoftwareEntry + 1].x, low.x);
+    atomicMin(entries[uSoftwareEntry + 1].y, low.y);
+    atomicMax(entries[uSoftwareEntry + 1].z, high.x);
+    atomicMax(entries[uSoftwareEntry + 1].w, high.y);
+    if (uCountTriangles) atomicAdd(softwareTriangles, cluster.count / 3u);
+    return true;
+}
+
+void draw(Cluster cluster, uint copy)
+{
+    uint first = cluster.first, baseVertex = 0u;
+    if (uStreamed)
+    {
+        uint address = groups[uint(uGroupFirst) + cluster.group];
+        first += address * VertexIndices;
+        baseVertex = address + cluster.baseVertex;
+    }
+    if (uCountTriangles) atomicAdd(triangles, cluster.count / 3u);
+    if (software(cluster, copy, first, baseVertex)) return;
+
+    uint at = atomicAdd(drawCount, 1u) * 5u;
+    commands[at] = cluster.count;
+    commands[at + 1u] = 1u;              // instances
+    commands[at + 2u] = first;
+    commands[at + 3u] = baseVertex;
+    commands[at + 4u] = copy;            // base instance: which copy's attributes it reads
+}
+
+void main()
+{
+    if (uMode == Late)
+    {
+        uint n = gl_GlobalInvocationID.x;
+        if (n >= entries[uEntry].w) return;
+        uvec2 item = rejected[uint(uRejectedFirst) + n];
+        Cluster cluster = clusters[item.x];
+        if (!occluded(instances[item.y].occlusion, cluster.bounds)) draw(cluster, item.y);
+        return;
+    }
+
+    uint c = gl_GlobalInvocationID.x, i = gl_GlobalInvocationID.y;
+    if (c >= uint(uClusterCount)) return;
+
+    Cluster cluster = clusters[c];
+    vec4 eye = instances[i].eye;
+    // Its own error does not show, and its parent's would
+    if (hidden(cluster.parentError, cluster.parent, eye)) return;
+    bool here = !uStreamed || loaded(cluster.group), missing = false;
+    if (here && !hidden(cluster.error, cluster.sphere, eye))
+    {
+        // It is not good enough, but stays as long as what it was made from is not there
+        missing = uStreamed && cluster.finer != NotLoaded && !loaded(cluster.finer);
+        if (!missing) return;
+    }
+
+    for (int p = 0; p < 6; p++)
+    {
+        vec4 plane = instances[i].planes[p];
+        if (dot(plane.xyz, cluster.bounds.xyz) + plane.w < -cluster.bounds.w) return;
+    }
+
+    if (uStreamed)
+    {
+        if (!here)
+        {
+            ask(cluster.group, cluster.parentError, cluster.parent, eye);
+            return;
+        }
+        atomicMax(groups[uint(uWantedFirst + uGroupFirst) + cluster.group], 1u);
+        if (missing) ask(cluster.finer, cluster.error, cluster.sphere, eye);
+    }
+
+    // ClusterLod.FacesAway
+    if (uCones && instances[i].facing.x > 0.5)
+    {
+        vec3 to = cluster.bounds.xyz - eye.xyz;
+        if (dot(to, cluster.cone.xyz) >= cluster.cone.w * length(to) + cluster.bounds.w * 1.01) return;
+    }
+
+    if (uMode == Early && occluded(instances[i].occlusion, cluster.bounds))
+    {
+        uint n = atomicAdd(entries[uEntry].w, 1u);
+        rejected[uint(uRejectedFirst) + n] = uvec2(c, i);
+        atomicMax(entries[uEntry].x, n / 64u + 1u);
+        return;
+    }
+    draw(cluster, i);
+}

@@ -1,0 +1,109 @@
+// The FFT ocean on the GPU (Core/GpuOceanWaves.cs; OpenGL 4.3). Four passes, each work group handling one row or column:
+// 0 = the spectrum at uTime, 1 = inverse FFT of the rows, 2 = of the columns, 3 = heights, slopes and foam into the textures.
+#define N 256
+#define HALF (N / 2)
+layout(local_size_x = N) in;
+
+// Per frequency: (h0(k), conj(h0(-k))), then (kx, kz, angular frequency, 0). After them, HALF twiddle factors (xy).
+layout(std430, binding = 0) readonly buffer Spectrum { vec4 spectrum[]; };
+
+// Three complex numbers per cell. The five wanted fields come out real, so two travel in one complex number (a + i b):
+// [2i] = height + i slopeX, slopeZ + i shiftX;  [2i + 1].xy = shiftZ
+layout(std430, binding = 1) buffer Fields { vec4 fields[]; };
+
+layout(std430, binding = 2) writeonly buffer Heights { float heights[]; };   // read back for floating objects
+layout(rgba16f, binding = 0) writeonly uniform image2D uDisplacement;         // height, shift x, shift z, foam
+layout(rg16f, binding = 1) writeonly uniform image2D uSlope;
+
+uniform int uPass;
+uniform float uTime;
+uniform float uScale;   // metres per unit of the spectrum
+uniform float uChop;
+uniform float uTexel;   // metres per cell
+
+shared vec4 lineA[N];
+shared vec2 lineB[N];
+
+vec2 mul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+
+void evolve(int i)
+{
+    vec4 h0 = spectrum[2 * i];
+    vec4 wave = spectrum[2 * i + 1];
+    float phase = mod(wave.z * uTime, 6.28318530718);
+    vec2 turn = vec2(cos(phase), sin(phase));
+    vec2 h = mul(h0.xy, turn) + mul(h0.zw, vec2(turn.x, -turn.y));
+    float k = length(wave.xy);
+    vec2 u = k > 1e-6 ? wave.xy / k : vec2(0.0);
+
+    // slope = i k h, shift = -i k/|k| h
+    fields[2 * i] = vec4(h * (1.0 - wave.x), mul(h, vec2(u.x, wave.y)));
+    fields[2 * i + 1] = vec4(u.y * h.y, -u.y * h.x, 0.0, 0.0);
+}
+
+// Radix-2 inverse FFT of one line; "stride" and "start" pick a row or a column
+void fft(int start, int stride)
+{
+    int me = int(gl_LocalInvocationID.x);
+    int from = start + int(bitfieldReverse(uint(me)) >> (32 - findMSB(N))) * stride;
+    lineA[me] = fields[2 * from];
+    lineB[me] = fields[2 * from + 1].xy;
+    memoryBarrierShared();
+    barrier();
+
+    for (int halfSize = 1; halfSize < N; halfSize *= 2)
+    {
+        if (me < HALF)
+        {
+            int k = me % halfSize;
+            int a = (me / halfSize) * halfSize * 2 + k, b = a + halfSize;
+            vec2 w = spectrum[2 * N * N + k * (HALF / halfSize)].xy;
+            vec4 ta = vec4(mul(lineA[b].xy, w), mul(lineA[b].zw, w));
+            vec2 tb = mul(lineB[b], w);
+            lineA[b] = lineA[a] - ta;
+            lineB[b] = lineB[a] - tb;
+            lineA[a] += ta;
+            lineB[a] += tb;
+        }
+        memoryBarrierShared();
+        barrier();
+    }
+
+    int to = start + me * stride;
+    fields[2 * to] = lineA[me];
+    fields[2 * to + 1] = vec4(lineB[me], 0.0, 0.0);
+}
+
+// The frequencies are stored with zero in the middle, which flips the sign of every other cell
+float cellSign(ivec2 p) { return ((p.x + p.y) & 1) == 0 ? uScale : -uScale; }
+
+vec2 shift(ivec2 p)
+{
+    p &= N - 1;   // the patch tiles
+    int i = p.y * N + p.x;
+    return vec2(fields[2 * i].w, fields[2 * i + 1].x) * cellSign(p) * uChop;
+}
+
+void store(ivec2 p)
+{
+    int i = p.y * N + p.x;
+    vec3 v = fields[2 * i].xyz * cellSign(p);
+
+    // Foam where the sideways shift folds the surface: its Jacobian, over the same distance as the CPU version
+    vec2 dx = (shift(p + ivec2(2, 0)) - shift(p - ivec2(2, 0))) / (4.0 * uTexel);
+    vec2 dz = (shift(p + ivec2(0, 2)) - shift(p - ivec2(0, 2))) / (4.0 * uTexel);
+    float jacobian = (1.0 + dx.x) * (1.0 + dz.y) - dz.x * dz.x;
+
+    heights[i] = v.x;
+    imageStore(uDisplacement, p, vec4(v.x, shift(p), clamp((0.75 - jacobian) * 2.5, 0.0, 1.0)));
+    imageStore(uSlope, p, vec4(v.yz, 0.0, 0.0));
+}
+
+void main()
+{
+    int line = int(gl_WorkGroupID.x), me = int(gl_LocalInvocationID.x);
+    if (uPass == 0) evolve(line * N + me);
+    else if (uPass == 1) fft(line * N, 1);
+    else if (uPass == 2) fft(line, N);
+    else store(ivec2(me, line));
+}

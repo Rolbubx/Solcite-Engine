@@ -1,0 +1,78 @@
+// Proprietary (SAAIL). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// SAAIL's detail, step 3: holds the long sum to what the last few frames found around here. Where the light changed (a lamp went out,
+// something moved away and took its shade along), the old light is dropped at once instead of trailing behind.
+#include "saail_detail.glsl"
+
+layout(rgba16f, binding = 0) uniform image2D uLong;
+layout(rgba16f, binding = 2) uniform image2D uSurfaces;
+uniform sampler2D uShort;
+uniform sampler2D uSurfacesNow;
+
+#define AROUND 3          // texels to each side
+#ifdef ASAIL
+layout(rgba16f, binding = 3) uniform image2D uLongTowards;
+layout(r16f, binding = 4) uniform writeonly image2D uVariance;   // of the brightness, for step 4
+uniform sampler2D uVaried;                                       // the same from step 2, each texel by itself
+#define NEW_FRAMES 8.0    // before that, a texel cannot know how much its light varies: that around it tells
+#define ALLOWED 4.0       // standard deviations: a few rays that go far find much light, most little; less would darken
+#else
+#define ALLOWED 1.0       // standard deviations
+#endif
+
+void main()
+{
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy), size = imageSize(uSurfaces);
+    if (any(greaterThanEqual(at, size))) return;
+    vec4 surface = imageLoad(uSurfaces, at);
+#ifdef ASAIL
+    imageStore(uVariance, at, vec4(0.0));
+    float varied = 0.0, bright = 0.0, square = 0.0;
+    if (surface.z <= 0.0) return;
+#else
+    if (surface.z <= 0.0 || surface.w < 2.0) return;
+#endif
+    vec3 n = unpackNormal(surface.xy), p = rayThrough(at) / surface.z;
+    vec4 sum = vec4(0.0), squares = vec4(0.0);
+    float total = 0.0;
+    for (int y = -AROUND; y <= AROUND; ++y)
+        for (int x = -AROUND; x <= AROUND; ++x)
+        {
+            ivec2 o = clamp(at + ivec2(x, y), ivec2(0), size - 1);
+            float inverse = texelFetch(uSurfacesNow, o, 0).z;
+            if (inverse <= 0.0 || abs(dot(rayThrough(o) / inverse - p, n)) * surface.z > 0.01) continue;
+            vec4 c = texelFetch(uShort, o, 0);
+            sum += c;
+            squares += c * c;
+            total += 1.0;
+#ifdef ASAIL
+            float l = luminance(c.rgb);
+            bright += l;
+            square += l * l;
+            varied += texelFetch(uVaried, o, 0).r;
+#endif
+        }
+#ifdef ASAIL
+    bright /= total;   // never 0: the texel itself
+    float isNew = clamp(1.0 - (surface.w - 1.0) / NEW_FRAMES, 0.0, 1.0);
+    float around = (max(square / total - bright * bright, 0.0) + bright * bright * 0.1) * min(surface.w, 4.0) / max(surface.w, 1.0);
+    imageStore(uVariance, at, vec4(min(max(varied / total, around * isNew), 6e4)));
+    if (surface.w < 2.0) return;
+#endif
+    if (total < 4.0) return;
+    vec4 mean = sum / total, spread = sqrt(max(squares / total - mean * mean, vec4(0.0))) * ALLOWED;
+    vec4 old = imageLoad(uLong, at);
+    vec4 held = clamp(old, mean - spread, mean + spread);
+    // What had to be corrected is not worth much: the next frames count for more
+    vec4 off = abs(old - held) / (abs(mean) + spread + 0.02);
+    float wrong = clamp(max(max(off.r, off.g), max(off.b, off.a)) * 2.0, 0.0, 1.0);
+    imageStore(uLong, at, held);
+#ifdef ASAIL
+    // How much the brightness varied stays as it was
+    vec4 towards = imageLoad(uLongTowards, at);
+    float was = luminance(old.rgb), is = luminance(held.rgb);
+    towards.a = max(towards.a + is * is - was * was, is * is);
+    towards.rgb *= min(is / max(was, 1e-6), 2.0);
+    imageStore(uLongTowards, at, towards);
+#endif
+    imageStore(uSurfaces, at, vec4(surface.xyz, mix(surface.w, min(surface.w, 4.0), wrong)));
+}

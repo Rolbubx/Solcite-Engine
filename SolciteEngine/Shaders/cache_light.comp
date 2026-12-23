@@ -1,0 +1,128 @@
+// Proprietary (SAAIL). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// Lights the surfaces in some bricks of SAAIL's lighting cache (Core/LightingCache.cs): the sun, the point and spot lights,
+// what they emit, and the light the probes gathered so far, which came from surfaces like these: one more bounce each time.
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;   // one work group per brick (LightingCache.Side)
+
+struct Brick
+{
+    ivec4 at;      // the probe it is around; w = level
+    ivec4 place;   // where it is in the textures, in bricks
+};
+
+layout(std430, binding = 1) readonly buffer Bricks { Brick bricks[]; };
+layout(rgba16f, binding = 0) writeonly uniform image3D uTarget;
+layout(rgba16f, binding = 1) writeonly uniform image3D uUnsunned;   // for ASAIL: the light that arrives, without the sun's
+uniform bool uKeepUnsunned;
+uniform sampler3D uAlbedo;     // square root of the colour; a = 0: no surface
+uniform sampler3D uEmission;
+uniform sampler3D uSurface;    // normal without its part along the face, distance from the middle (in half cells)
+
+uniform vec3 uAmbient;
+uniform bool uHasDirLight;
+uniform vec3 uSunDirection;    // the way its light goes
+uniform vec3 uSunColor;
+uniform bool uSunShadows;
+
+vec3 uViewPos;   // gi_probes.glsl looks up the light a little towards the viewer: here, straight off the surface
+
+#include "field.glsl"
+#include "cache.glsl"
+#include "sky_light.glsl"
+#include "lights.glsl"
+#include "sun_shadow.glsl"
+#include "spot_shadow.glsl"
+#include "cloud_field.glsl"
+#include "cloud_shadow.glsl"
+#include "gi_probes.glsl"
+
+// 1 = the sun reaches p. Asked of the distance field: the shadow maps only know what is around the view.
+float sunReaches(vec3 p, vec3 n, vec3 toSun)
+{
+    int level = fieldLevel(p);
+    if (level < 0) return 1.0;
+    // From far enough off the surface not to meet it again
+    vec3 from = p + n * uFieldSpacing[level] / FIELD_BRICK * 0.75;
+    return fieldTrace(from, toSun, 1e6, level) < 0.0 ? 1.0 : 0.0;
+}
+
+vec3 lightAt(vec3 p, vec3 n, out vec3 unsunned)
+{
+    uViewPos = p + n;
+    vec3 light = giAmbient(uIbl ? shLight(n, vec3(1.0, 0.6666667, 0.25)) * uIblDiffuse : uAmbient, p, n);
+    unsunned = light;
+
+    if (uHasDirLight)
+    {
+        vec3 l = -uSunDirection;
+        float nl = dot(n, l);
+        if (nl > 0.0)
+        {
+            float reaches = uSunShadows && uCloudStorm < 0.97 ? mix(sunReaches(p, n, l), 1.0, uCloudStorm) : 1.0;
+            if (reaches > 0.0 && uCloudShadows) reaches *= cloudShadowFactor(p, l);
+            light += uSunColor * nl * reaches;
+        }
+    }
+
+    // The same walk as in lit.frag
+    for (int i = 0; i < uLightTexels;)
+    {
+        vec4 a = lightTexel(i), b = lightTexel(i + 1);
+        if (b.w < 0.0)
+        {
+            bool inside = all(greaterThanEqual(p, a.xyz)) && all(lessThanEqual(p, b.xyz));
+            i = inside ? i + 2 : int(a.w);
+            continue;
+        }
+        int at = i;
+        i += b.w < 0.5 ? 2 : b.w < 1.5 ? 4 : 8;
+        vec3 toLight = a.xyz - p;
+        float dist = length(toLight);
+        if (dist >= a.w) continue;
+        vec3 l = toLight / max(dist, 1e-5);
+        float nl = dot(n, l);
+        if (nl <= 0.0) continue;
+        float strength = nl * rangeAttenuation(dist, a.w);
+        if (b.w > 0.5)
+        {
+            vec4 axis = lightTexel(at + 2), cone = lightTexel(at + 3);
+            strength *= clamp((dot(l, -axis.xyz) - axis.w) / max(cone.x - axis.w, 1e-4), 0.0, 1.0);
+            if (strength <= 0.0) continue;
+            if (b.w > 1.5)
+            {
+                mat4 lightSpace = mat4(lightTexel(at + 4), lightTexel(at + 5), lightTexel(at + 6), lightTexel(at + 7));
+                strength *= 1.0 - spotShadow(lightSpace, cone.yz, cone.w, a.w, p, n, l);
+            }
+        }
+        light += b.rgb * strength;
+        unsunned += b.rgb * strength;
+    }
+    return light;
+}
+
+void main()
+{
+    Brick brick = bricks[gl_WorkGroupID.x];
+    int level = brick.at.w;
+    ivec3 cell = brick.at.xyz * CACHE_SIDE + ivec3(gl_LocalInvocationID);
+    vec3 middle = cacheCentre(level, cell);
+    for (int face = 0; face < 6; ++face)
+    {
+        ivec3 texel = cacheTexel(level, cell, face);
+        vec4 albedo = texelFetch(uAlbedo, texel, 0);
+        if (albedo.a <= 0.0)
+        {
+            imageStore(uTarget, texel, vec4(0.0));
+            if (uKeepUnsunned) imageStore(uUnsunned, texel, vec4(0.0));
+            continue;
+        }
+        vec3 surface = texelFetch(uSurface, texel, 0).xyz;
+        float along = sqrt(max(1.0 - dot(surface.xy, surface.xy), 0.0)) * ((face & 1) == 0 ? 1.0 : -1.0);
+        vec3 n = normalize(face < 2 ? vec3(along, surface.xy) : face < 4 ? vec3(surface.x, along, surface.y) : vec3(surface.xy, along));
+        vec3 p = middle;
+        p[face / 2] += surface.z * 0.5 * cacheCell(level);
+        vec3 unsunned;
+        vec3 light = albedo.rgb * albedo.rgb * lightAt(p, n, unsunned) + texelFetch(uEmission, texel, 0).rgb;
+        imageStore(uTarget, texel, vec4(min(light, vec3(60000.0)), 1.0 + surface.z * 0.5));
+        if (uKeepUnsunned) imageStore(uUnsunned, texel, vec4(min(unsunned, vec3(60000.0)), 1.0 + surface.z * 0.5));
+    }
+}

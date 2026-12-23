@@ -1,0 +1,105 @@
+// Proprietary (SAOS). Copyright (c) 2026 Jibril El Kholti. Not open source: see LICENSE, part 2.
+// SAOS: the software rasterizer (SoftwareRasterizer.cs). Triangles of a few pixels cost a graphics card far more than the
+// pixels they cover: it sets each one up on its own and shades whole 2 x 2 blocks. Here a group of threads takes a cluster,
+// a thread a triangle, and finds the samples it covers itself. Nothing is shaded: what is kept for each sample is which
+// triangle is the nearest there, and software_surface.glsl shades that once.
+//
+// OpenGL 4.3 has no 64-bit atomics to keep a depth and a triangle together, so everything is drawn twice: first the
+// nearest depth, then the triangle that has it.
+layout(local_size_x = 128) in;   // the most triangles of a cluster
+
+layout(std430, binding = 0) readonly buffer Records { uvec4 records[]; };       // first index, base vertex, copy, index count
+struct Copy { mat4 model; vec4 normal[3]; };
+layout(std430, binding = 1) readonly buffer Copies { Copy copies[]; };
+layout(std430, binding = 2) readonly buffer Vertices { uint vertexData[]; };
+layout(std430, binding = 3) readonly buffer Indices { uint indexData[]; };
+layout(r32ui, binding = 0) uniform coherent uimage2D uTriangles;                // a cell of uGrid samples per pixel
+layout(r32ui, binding = 1) uniform coherent uimage2D uDepths;
+
+uniform bool uNames;           // the second time: write which triangle
+uniform int uRecordFirst;
+uniform bool uPacked;          // PackedVertex and 16-bit indices, else Vertex and 32-bit ones
+uniform bool uCull;            // leave out back faces
+uniform mat4 uView;
+uniform mat4 uProjection;
+uniform vec2 uScreen;
+uniform ivec2 uGrid;
+uniform int uSamples;
+uniform ivec2 uPlaces[8];      // of the samples in a pixel, in 1/256
+
+const float Fine = 256.0;      // parts of a pixel vertices are rounded to, as graphics cards do
+
+uint vertexOf(uint i)
+{
+    return uPacked ? (indexData[i >> 1] >> ((i & 1u) * 16u)) & 0xFFFFu : indexData[i];
+}
+
+// The same steps as lit.vert, for the same edges as the clusters next to it that the graphics card draws
+vec4 clipOf(uint v, mat4 model)
+{
+    uint at = v * (uPacked ? 10u : 15u);
+    vec3 position = uintBitsToFloat(uvec3(vertexData[at], vertexData[at + 1u], vertexData[at + 2u]));
+    precise vec3 world = (model * vec4(position, 1.0)).xyz;
+    precise vec4 clip = uProjection * uView * vec4(world, 1.0);
+    return clip;
+}
+
+int cross2(ivec2 a, ivec2 b) { return a.x * b.y - a.y * b.x; }
+
+void main()
+{
+    uint slot = uint(uRecordFirst) + gl_WorkGroupID.x;
+    uint t = gl_LocalInvocationIndex;
+    uvec4 record = records[slot];
+    if (t * 3u >= record.w) return;
+
+    mat4 model = copies[record.z].model;
+    vec4 clip[3];
+    for (uint k = 0u; k < 3u; k++) clip[k] = clipOf(vertexOf(record.x + t * 3u + k) + record.y, model);
+
+    ivec2 p[3];
+    precise float z[3];
+    for (int k = 0; k < 3; k++)
+    {
+        vec3 ndc = clip[k].xyz / clip[k].w;
+        p[k] = ivec2(floor((ndc.xy * 0.5 + 0.5) * uScreen * Fine + 0.5));
+        z[k] = ndc.z * 0.5 + 0.5;
+    }
+
+    int area = cross2(p[1] - p[0], p[2] - p[0]);
+    if (area == 0 || (uCull && area < 0)) return;
+    if (area < 0)   // seen from behind: turned round
+    {
+        ivec2 q = p[1]; p[1] = p[2]; p[2] = q;
+        float d = z[1]; z[1] = z[2]; z[2] = d;
+        area = -area;
+    }
+
+    // Every edge is moved out by 1/256 of a pixel. Graphics cards do not all round alike: without it, a sample on the edge
+    // to a cluster they draw could be left out by both. Between two triangles here, the nearest wins, as anywhere else
+    ivec2 e0 = p[2] - p[1], e1 = p[0] - p[2], e2 = p[1] - p[0];
+    int out0 = max(abs(e0.x), abs(e0.y)), out1 = max(abs(e1.x), abs(e1.y)), out2 = max(abs(e2.x), abs(e2.y));
+
+    ivec2 low = max((min(min(p[0], p[1]), p[2]) - 256) >> 8, ivec2(0));
+    ivec2 high = min((max(max(p[0], p[1]), p[2]) + 1) >> 8, ivec2(uScreen) - 1);
+    float nearest = min(min(z[0], z[1]), z[2]), farthest = max(max(z[0], z[1]), z[2]);
+    precise float scale = 1.0 / float(area);
+    uint name = slot << 7 | t;
+
+    for (int y = low.y; y <= high.y; y++)
+        for (int x = low.x; x <= high.x; x++)
+            for (int s = 0; s < uSamples; s++)
+            {
+                ivec2 q = ivec2(x, y) * 256 + uPlaces[s];
+                int w0 = cross2(e0, q - p[1]), w1 = cross2(e1, q - p[2]), w2 = cross2(e2, q - p[0]);
+                if (w0 < -out0 || w1 < -out1 || w2 < -out2) continue;
+
+                precise float depth = z[0] + (float(w1) * (z[1] - z[0]) + float(w2) * (z[2] - z[0])) * scale;
+                depth = clamp(depth, nearest, farthest);   // an edge moved out must not reach past the triangle
+                if (depth < 0.0 || depth > 1.0) continue;
+                uint bits = floatBitsToUint(depth);        // of positive numbers, in the same order
+                ivec2 at = ivec2(x, y) * uGrid + ivec2(s % uGrid.x, s / uGrid.x);
+                if (!uNames) imageAtomicMin(uDepths, at, bits);
+                else if (imageLoad(uDepths, at).r == bits) imageAtomicMin(uTriangles, at, name);
+            }
+}

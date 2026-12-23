@@ -1,0 +1,10 @@
+{
+  "ExternalEditor": "code",
+  "AutoCompile": true,
+  "LightMode": false,
+  "SnapEnabled": false,
+  "MoveSnap": 0.5,
+  "RotateSnap": 15,
+  "ScaleSnap": 0.1,
+  "debug_flag": true
+}
