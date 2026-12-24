@@ -533,17 +533,20 @@ public sealed class PhysicsWorld : IDisposable
             return;
         }
 
-        ref var mesh = ref Simulation.Shapes.GetShape<BepuMesh>(shape.Index);
-        for (int i = 0; i < tree.TriangleCount; i++)
+        var mesh = Simulation.Shapes.GetShape<BepuMesh>(shape.Index);   // a copy, but of what points to the triangles
+        var corners = tree.Corners;
+        TriangleBvh.InParallel(tree.TriangleCount, (first, end) =>
         {
-            var (a, b, c) = tree.Triangle(i);
-            NVec3 na = ToN(a), nb = ToN(b), nc = ToN(c);
-            mesh.Triangles[i] = new Triangle(na, nc, nb);   // clockwise, as in TryBuildMesh
-            var leaf = mesh.Tree.Leaves[i];
-            ref var child = ref Unsafe.Add(ref mesh.Tree.Nodes[leaf.NodeIndex].A, leaf.ChildIndex);
-            child.Min = NVec3.Min(na, NVec3.Min(nb, nc));
-            child.Max = NVec3.Max(na, NVec3.Max(nb, nc));
-        }
+            for (int i = first; i < end; i++)
+            {
+                NVec3 a = TriangleBvh.Fast(ref corners[i * 3]), b = TriangleBvh.Fast(ref corners[i * 3 + 1]), c = TriangleBvh.Fast(ref corners[i * 3 + 2]);
+                mesh.Triangles[i] = new Triangle(a, c, b);   // clockwise, as in TryBuildMesh
+                var leaf = mesh.Tree.Leaves[i];
+                ref var child = ref Unsafe.Add(ref mesh.Tree.Nodes[leaf.NodeIndex].A, leaf.ChildIndex);
+                child.Min = NVec3.Min(a, NVec3.Min(b, c));
+                child.Max = NVec3.Max(a, NVec3.Max(b, c));
+            }
+        });
         mesh.Tree.Refit();
         if (collider.IsStatic) Place(collider, shape, obj.Transform.WorldMatrix);
         else Simulation.Bodies.UpdateBounds(collider.BodyHandle);

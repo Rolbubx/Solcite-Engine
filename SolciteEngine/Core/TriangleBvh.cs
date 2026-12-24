@@ -1,5 +1,6 @@
-using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using OpenTK.Mathematics;
+using NVec3 = System.Numerics.Vector3;
 
 namespace SolciteEngine.Core;
 
@@ -21,7 +22,7 @@ internal sealed class TriangleBvh
 
     private readonly Vector3[] _vertices;   // 3 per triangle
     private readonly int[] _order;          // triangle indices, grouped by leaf
-    private readonly List<Node> _nodes = new();
+    private readonly Node[] _nodes;
 
     public int TriangleCount { get; }
 
@@ -30,7 +31,9 @@ internal sealed class TriangleBvh
         _vertices = vertices;
         TriangleCount = vertices.Length / 3;
         _order = Enumerable.Range(0, TriangleCount).ToArray();
-        if (TriangleCount > 0) Build(0, TriangleCount);
+        var nodes = new List<Node>();
+        if (TriangleCount > 0) Build(nodes, 0, TriangleCount);
+        _nodes = nodes.ToArray();
     }
 
     /// <summary>A copy of <paramref name="source"/> whose corners can move (<see cref="Corners"/>, then <see cref="Refit"/>).</summary>
@@ -38,38 +41,57 @@ internal sealed class TriangleBvh
     {
         _vertices = (Vector3[])source._vertices.Clone();
         _order = source._order;   // which triangle is in which leaf never changes
-        _nodes.AddRange(source._nodes);
+        _nodes = (Node[])source._nodes.Clone();
         TriangleCount = source.TriangleCount;
     }
 
     /// <summary>Three per triangle, in the order of the model's parts and indices.</summary>
-    public Span<Vector3> Corners => _vertices;
+    public Vector3[] Corners => _vertices;
 
     /// <summary>Fits the boxes to corners that moved: far cheaper than a new tree, and as good while neighbours stay neighbours.</summary>
     public void Refit()
     {
-        var nodes = CollectionsMarshal.AsSpan(_nodes);
-        for (int n = nodes.Length - 1; n >= 0; n--)   // children come after their parent
+        InParallel(_nodes.Length, (from, to) =>
         {
-            ref var node = ref nodes[n];
-            if (!node.IsLeaf)
+            for (int n = from; n < to; n++)
             {
-                node.Min = Vector3.ComponentMin(nodes[node.Left].Min, nodes[node.Right].Min);
-                node.Max = Vector3.ComponentMax(nodes[node.Left].Max, nodes[node.Right].Max);
-                continue;
-            }
-            Vector3 min = new(float.MaxValue), max = new(float.MinValue);
-            for (int i = 0; i < node.Right; i++)
-            {
-                int t = _order[node.Left + i] * 3;
-                for (int c = t; c < t + 3; c++)
+                ref var node = ref _nodes[n];
+                if (!node.IsLeaf) continue;
+                NVec3 min = new(float.MaxValue), max = new(float.MinValue);
+                for (int i = 0; i < node.Right; i++)
                 {
-                    min = Vector3.ComponentMin(min, _vertices[c]);
-                    max = Vector3.ComponentMax(max, _vertices[c]);
+                    int t = _order[node.Left + i] * 3;
+                    for (int c = t; c < t + 3; c++)
+                    {
+                        var at = Fast(ref _vertices[c]);
+                        min = NVec3.Min(min, at);
+                        max = NVec3.Max(max, at);
+                    }
                 }
+                Fast(ref node.Min) = min;
+                Fast(ref node.Max) = max;
             }
-            (node.Min, node.Max) = (min, max);
+        });
+        for (int n = _nodes.Length - 1; n >= 0; n--)   // children come after their parent
+        {
+            ref var node = ref _nodes[n];
+            if (node.IsLeaf) continue;
+            ref var left = ref _nodes[node.Left];
+            ref var right = ref _nodes[node.Right];
+            Fast(ref node.Min) = NVec3.Min(Fast(ref left.Min), Fast(ref right.Min));
+            Fast(ref node.Max) = NVec3.Max(Fast(ref left.Max), Fast(ref right.Max));
         }
+    }
+
+    /// <summary>The same three numbers, as the type the processor can work on at once.</summary>
+    internal static ref NVec3 Fast(ref Vector3 v) => ref Unsafe.As<Vector3, NVec3>(ref v);
+
+    /// <summary>Runs <paramref name="work"/> on all of 0..<paramref name="count"/>, cut into ranges for the CPU's cores when there is enough of it.</summary>
+    internal static void InParallel(int count, Action<int, int> work)
+    {
+        const int range = 4096;
+        if (count <= range) work(0, count);
+        else Parallel.For(0, (count + range - 1) / range, i => work(i * range, Math.Min(count, (i + 1) * range)));
     }
 
     public static TriangleBvh FromModel(Model model)
@@ -125,7 +147,7 @@ internal sealed class TriangleBvh
     /// <summary>Adds the indices of every triangle whose leaf box overlaps <paramref name="box"/>.</summary>
     public void Query(Aabb box, List<int> result)
     {
-        if (_nodes.Count == 0) return;
+        if (_nodes.Length == 0) return;
         Span<int> stack = stackalloc int[MaxStack];
         int count = 0;
         stack[count++] = 0;
@@ -160,7 +182,7 @@ internal sealed class TriangleBvh
     {
         distance = float.MaxValue;
         front = true;
-        if (_nodes.Count == 0) return false;
+        if (_nodes.Length == 0) return false;
 
         var inverse = new Vector3(
             MathF.Abs(direction.X) > 1e-12f ? 1f / direction.X : float.MaxValue,
@@ -208,7 +230,7 @@ internal sealed class TriangleBvh
     /// <summary>Distance from <paramref name="p"/> to the closest triangle, or <paramref name="most"/> if none is closer than that.</summary>
     public float Distance(Vector3 p, float most)
     {
-        if (_nodes.Count == 0) return most;
+        if (_nodes.Length == 0) return most;
         float best = most * most;
         Span<(int Node, float Distance)> stack = stackalloc (int, float)[MaxStack];
         int count = 0;
@@ -275,7 +297,7 @@ internal sealed class TriangleBvh
         return far >= MathF.Max(near, 0f) && near < maxDistance;
     }
 
-    private int Build(int start, int count)
+    private int Build(List<Node> nodes, int start, int count)
     {
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);
@@ -294,13 +316,13 @@ internal sealed class TriangleBvh
             centroidMax = Vector3.ComponentMax(centroidMax, centroid);
         }
 
-        int nodeIndex = _nodes.Count;
-        _nodes.Add(new Node { Min = min, Max = max });
+        int nodeIndex = nodes.Count;
+        nodes.Add(new Node { Min = min, Max = max });
 
         var extent = centroidMax - centroidMin;
         if (count <= LeafSize || extent.LengthSquared < 1e-12f)
         {
-            _nodes[nodeIndex] = new Node { Min = min, Max = max, Left = start, Right = count, IsLeaf = true };
+            nodes[nodeIndex] = new Node { Min = min, Max = max, Left = start, Right = count, IsLeaf = true };
             return nodeIndex;
         }
 
@@ -318,9 +340,9 @@ internal sealed class TriangleBvh
         Array.Copy(slice, 0, _order, start, count);
 
         int half = count / 2;
-        int left = Build(start, half);
-        int right = Build(start + half, count - half);
-        _nodes[nodeIndex] = new Node { Min = min, Max = max, Left = left, Right = right, IsLeaf = false };
+        int left = Build(nodes, start, half);
+        int right = Build(nodes, start + half, count - half);
+        nodes[nodeIndex] = new Node { Min = min, Max = max, Left = left, Right = right, IsLeaf = false };
         return nodeIndex;
     }
 }

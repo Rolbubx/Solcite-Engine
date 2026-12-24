@@ -408,7 +408,7 @@ internal sealed class PosedMesh
     }
 
     /// <summary>Puts every corner where the vertex shader would: blend shapes first, then the bones.</summary>
-    private void Move(Span<Vector3> corners)
+    private void Move(Vector3[] corners)
     {
         int corner = 0;
         for (int p = 0; p < _bones.Length; p++)
@@ -417,11 +417,7 @@ internal sealed class PosedMesh
             if (mesh.PrimitiveType != OpenTK.Graphics.OpenGL4.PrimitiveType.Triangles) continue;   // the tree has none of it
             var vertices = mesh.Vertices;
             if (_positions.Length < vertices.Length) _positions = new NVec3[vertices.Length];
-            for (int v = 0; v < vertices.Length; v++)
-            {
-                var at = vertices[v].Position;
-                _positions[v] = new NVec3(at.X, at.Y, at.Z);
-            }
+            for (int v = 0; v < vertices.Length; v++) _positions[v] = TriangleBvh.Fast(ref vertices[v].Position);
 
             if (_weights[p] is { } weights)
                 for (int s = 0; s < weights.Length; s++)
@@ -430,25 +426,29 @@ internal sealed class PosedMesh
             if (_bones[p] is { } bones)
             {
                 var skins = mesh.Skin!.Vertices;
-                for (int v = 0; v < skins.Length; v++)
+                TriangleBvh.InParallel(skins.Length, (first, end) =>
                 {
-                    ref readonly var skin = ref skins[v];
-                    var from = _positions[v];
-                    var to = NVec3.Transform(from, bones[(int)(skin.Bones.X + 0.5f)]) * skin.Weights.X;
-                    if (skin.Weights.Y != 0f) to += NVec3.Transform(from, bones[(int)(skin.Bones.Y + 0.5f)]) * skin.Weights.Y;
-                    if (skin.Weights.Z != 0f) to += NVec3.Transform(from, bones[(int)(skin.Bones.Z + 0.5f)]) * skin.Weights.Z;
-                    if (skin.Weights.W != 0f) to += NVec3.Transform(from, bones[(int)(skin.Bones.W + 0.5f)]) * skin.Weights.W;
-                    _positions[v] = to;
-                }
+                    for (int v = first; v < end; v++)
+                    {
+                        ref readonly var skin = ref skins[v];
+                        var from = _positions[v];
+                        var to = NVec3.Transform(from, bones[(int)(skin.Bones.X + 0.5f)]) * skin.Weights.X;
+                        if (skin.Weights.Y != 0f) to += NVec3.Transform(from, bones[(int)(skin.Bones.Y + 0.5f)]) * skin.Weights.Y;
+                        if (skin.Weights.Z != 0f) to += NVec3.Transform(from, bones[(int)(skin.Bones.Z + 0.5f)]) * skin.Weights.Z;
+                        if (skin.Weights.W != 0f) to += NVec3.Transform(from, bones[(int)(skin.Bones.W + 0.5f)]) * skin.Weights.W;
+                        _positions[v] = to;
+                    }
+                });
             }
 
             var indices = mesh.Indices;
             int count = indices.Length / 3 * 3;
-            for (int i = 0; i < count; i++)
+            int start = corner;
+            TriangleBvh.InParallel(count, (first, end) =>
             {
-                var at = _positions[indices[i]];
-                corners[corner++] = new Vector3(at.X, at.Y, at.Z);
-            }
+                for (int i = first; i < end; i++) TriangleBvh.Fast(ref corners[start + i]) = _positions[indices[i]];
+            });
+            corner += count;
         }
     }
 

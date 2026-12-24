@@ -1203,9 +1203,11 @@ public sealed class PhysicsTests
         scene.Update(Frame);
         var skin = new System.Diagnostics.Stopwatch();
         var all = new System.Diagnostics.Stopwatch();
-        for (int i = 0; i < 20; i++)
+        const int warm = 60, timed = 60;   // the runtime optimizes what runs often
+        for (int i = 0; i < warm + timed; i++)
         {
-            Turn(heavy, 2f + i);
+            if (i == warm) (skin, all) = (new(), new());
+            Turn(heavy, 2f + i % 20);
             all.Start();
             skin.Start();
             _ = heavy.SolidMesh;
@@ -1213,8 +1215,8 @@ public sealed class PhysicsTests
             scene.Update(Frame);
             all.Stop();
         }
-        Assert.Equal(20, scene.Physics!.PosesFollowed);   // the crate's body was not there yet in the very first frame
+        Assert.Equal(warm + timed, scene.Physics!.PosesFollowed);   // the crate's body was not there yet in the very first frame
         if (Environment.GetEnvironmentVariable("SOLCITE_TEST_TIMES") is { Length: > 0 } file)
-            File.WriteAllText(file, $"{heavy.SolidMesh.TriangleCount} triangles: tree {skin.Elapsed.TotalMilliseconds / 20:0.00} ms, with physics {all.Elapsed.TotalMilliseconds / 20:0.00} ms");
+            File.WriteAllText(file, $"{heavy.SolidMesh.TriangleCount} triangles: tree {skin.Elapsed.TotalMilliseconds / timed:0.00} ms, with physics {all.Elapsed.TotalMilliseconds / timed:0.00} ms");
     }
 }
