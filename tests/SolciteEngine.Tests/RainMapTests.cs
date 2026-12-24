@@ -17,6 +17,16 @@ public sealed class RainMapTests
     }
 
     [Fact]
+    public void AChangeFadesInOverTime()
+    {
+        Assert.Equal(0f, RainMap.Progress(10f, 10f));
+        Assert.Equal(0.5f, RainMap.Progress(10f, 10f + RainMap.FadeTime * 0.5f), 4);
+        Assert.Equal(1f, RainMap.Progress(10f, 100f));
+        Assert.Equal(1f, RainMap.Progress(float.NegativeInfinity, 0f));
+        Assert.Equal(1f, RainMap.Progress(10f, 1f));   // a clock that started again must not freeze it
+    }
+
+    [Fact]
     public void WhatIsHigherIsNearerInTheMap()
     {
         var middle = new Vector3(10f, 0f, -5f);

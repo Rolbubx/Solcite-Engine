@@ -33,8 +33,15 @@ public sealed partial class Renderer
         _rainMap ??= new RainMap();
         var middle = RainMap.Recentre(_rainMiddle, camera.Position);
         long now = Environment.TickCount64;
+        bool moved = middle != _rainMiddle;
+        // One change at a time: what happens during a fade is looked at when it is over
+        if (_rainMap.Drawn != 0 && !moved && _rainMap.Fading(scene.WeatherTime))
+        {
+            scene.RainMap = _rainMap;
+            return;
+        }
         // Offline renders (FillGeometry) look every frame
-        if (_rainMap.Drawn != 0 && middle == _rainMiddle && !FillGeometry && now - _rainChecked < RainMapInterval)
+        if (_rainMap.Drawn != 0 && !moved && !FillGeometry && now - _rainChecked < RainMapInterval)
         {
             scene.RainMap = _rainMap;
             return;
@@ -50,7 +57,7 @@ public sealed partial class Renderer
         ulong signature = SmlsCache.Signature(matrix, new SmlsTile(0, 0, RainMap.Resolution), _rainCasters, _rainInside);
         if (signature != _rainMap.Drawn)
         {
-            _rainMap.Begin(matrix, signature);
+            _rainMap.Begin(matrix, signature, scene.WeatherTime, fade: _rainMap.Drawn != 0 && !moved);
             GL.Disable(EnableCap.CullFace);
             GL.Disable(EnableCap.Blend);
             SetPolygonMode(false);

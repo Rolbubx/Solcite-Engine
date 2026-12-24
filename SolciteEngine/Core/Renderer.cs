@@ -2013,7 +2013,7 @@ public sealed partial class Renderer : IDisposable
         SetFogUniforms(shader, scene);
         shader.SetFloat("uCloudStorm", scene.Storm);
         shader.SetFloat("uWetness", scene.Wetness);
-        RainMap.SetLitUniforms(shader, scene.RainMap);
+        RainMap.SetLitUniforms(shader, scene.RainMap, scene.WeatherTime);
         SetPuddleUniforms(shader);
         SetDecalUniforms(shader);
         SetIrradianceUniforms(shader);

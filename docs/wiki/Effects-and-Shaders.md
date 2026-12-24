@@ -48,7 +48,7 @@ Effects before tone mapping (HDR):
 | `LensFlareEffect` | `Intensity Ghosts Dispersal Chroma Halo HaloRadius Streak Glow` |
 | `BloomEffect` | threshold, soft knee, intensity, radius, iterations |
 | `SunRaysEffect` | sun shafts and glare |
-| `RainEffect` | the rain you see; it thins out under roofs, where floors also stay dry (nothing to set up; on macOS floors still get wet) |
+| `RainEffect` | the rain you see; it thins out under roofs, where floors also stay dry, gradually when a roof moves (nothing to set up; on macOS floors still get wet) |
 | `ChromaticAberrationEffect` (off in the editor) | `Strength` |
 
 Effects after tone mapping (LDR):
