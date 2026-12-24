@@ -41,16 +41,17 @@ internal sealed class CloudPass : IDisposable
     public void Render(PhysicalSky sky, CloudLayer clouds, Camera camera, Sun? sun, int width, int height)
     {
         int w = Math.Max(width / 2, 1), h = Math.Max(height / 2, 1);
-        if (_current == null || _current.Width != w || _current.Height != h)
+        if (_current == null)
         {
-            _current?.Dispose();
-            _history[0]?.Dispose();
-            _history[1]?.Dispose();
             _current = Framebuffer.CreateColor(w, h, 0, hdr: true, DepthMode.None);
             _history[0] = Framebuffer.CreateColor(w, h, 0, hdr: true, DepthMode.None);
             _history[1] = Framebuffer.CreateColor(w, h, 0, hdr: true, DepthMode.None);
             _valid = false;
         }
+        // The size changes with the dynamic resolution. The last result is kept and read at its old size, so the clouds do
+        // not start over: each buffer is resized when it is next written.
+        _current.Resize(w, h);
+        _history[_write]!.Resize(w, h);
 
         // The history is stale after a pause (the clouds moved on) or a jump of the camera (another place, other clouds)
         double time = _clock.Elapsed.TotalSeconds;

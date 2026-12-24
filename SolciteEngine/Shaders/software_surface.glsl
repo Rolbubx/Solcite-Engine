@@ -180,7 +180,8 @@ bool softwareSurface()
     return true;
 }
 
-#define SURFACE_TEXTURE(map, uv) textureGrad(map, uv, softwareUvX, softwareUvY)
+uniform float uMipBias;   // as in lit.frag
+#define SURFACE_TEXTURE(map, uv) textureGrad(map, uv, softwareUvX * exp2(uMipBias), softwareUvY * exp2(uMipBias))
 #define SURFACE_FRONT softwareFront
 #define SURFACE_POSITION_X softwarePositionX
 #define SURFACE_POSITION_Y softwarePositionY

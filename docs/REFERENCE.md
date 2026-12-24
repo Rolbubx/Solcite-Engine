@@ -194,6 +194,7 @@ SolciteEngine/publish-game.ps1 -NoAot     # Windows: trimmed ReadyToRun single-f
 | `--view <name>` | start in a debug view: `Lighting`, `Indirect`, `Probes`, `DistanceField`, `LightingCache`, [`TriangleScene`](#asail-rays-through-triangles)... |
 | `--sea` | the new-project scene with a sea to the horizon, to look at the waves |
 | `--novsync` | uncap the frame rate |
+| `--renderscale 0.7` | draw the scene at this share of the width and height, scaled up by TAA |
 | `--nosplash` | game: start without the start-up screen |
 | `--build-game` | editor: build the game like the Build window's button, then close (exit code 0 or 1) |
 | `--debug` | enable the debug flag |
@@ -951,6 +952,16 @@ material, texture, custom shader, tag, collision and scripts (with their setting
 to the executable, and copies keep their link (`GameObject.PrefabName`) through Compile.
 
 ## Performance
+
+- **Dynamic resolution** (`renderer.Resolution`, on in games and the editor): when the GPU cannot hold `TargetFrameRate`
+  (60), the scene is drawn smaller, down to `MinScale` (0.6) of the width and height, and TAA scales it back up. The
+  interface and the effects after TAA stay at full size. The scale follows the GPU time of the last frames in steps of 5 %.
+  It does nothing while TAA is off, in debug views, renders and screenshots, and it cannot help a frame the CPU holds up.
+  "Automatic quality" only lowers the other settings once the resolution cannot help any more.
+  `--renderscale 0.7` keeps one scale; `--off DynamicResolution` turns it off.
+- **Staggered shadow cascades** (`renderer.StaggeredShadows`, on): the two far cascades of the sun are drawn every 2nd and
+  4th frame, never both in one. A cascade is drawn at once when the sun moves, something inside it moves or changes, or the
+  camera moves too far for what it holds. `--off Staggering` draws all four every frame.
 
 - **Level of detail**: imported models get up to five simpler versions of each mesh with 500 triangles or more, built by
   [meshoptimizer](https://github.com/zeux/meshoptimizer) while loading (each about half the triangles of the one before).

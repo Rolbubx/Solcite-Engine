@@ -35,7 +35,7 @@ bool sea = false, depthPrepass = false, saailFill = false;
 SaailQuality? saail = null;
 bool asail = false;
 var view = DebugView.Final;
-float? shadowSoftness = null;
+float? shadowSoftness = null, renderScale = null;
 bool noVsync = false, dry = false, noSplash = false, buildGame = false;
 var offList = new List<string>();
 string? playSound = null;
@@ -75,6 +75,7 @@ for (int i = 1; i < argv.Length; i++)
     if (argv[i] == "--nosky") noSky = true;
     if (argv[i] == "--noreflect") noReflect = true;
     if (argv[i] == "--noshadow") noShadow = true;
+    if (argv[i] == "--renderscale" && i + 1 < argv.Length) renderScale = ParseFloats(argv[i + 1])[0];   // keep the scene at this scale (0.25 .. 1), scaled up by TAA ("--off DynamicResolution": always full size)
     if (argv[i] == "--shadow-softness" && i + 1 < argv.Length) shadowSoftness = ParseFloats(argv[i + 1])[0];   // width of the sun shadows' edges, in metres
     if (argv[i] == "--generated") generated = true;
     if (argv[i] == "--editor") IsEditor = true;
@@ -209,6 +210,13 @@ window.Initialize = w =>
     if (noSky) w.Renderer.SkyboxEnabled = false;
     if (shadowSoftness is { } softness && w.Scene.Sun is { } softSun) softSun.ShadowSoftness = softness;
     if (noShadow) w.Renderer.ShadowsEnabled = false;
+    if (renderScale is { } fixedScale)
+    {
+        w.Renderer.FillGeometry = false;   // full-size screenshots otherwise
+        (w.Renderer.Resolution.MinScale, w.Renderer.Resolution.MaxScale) = (fixedScale, fixedScale);
+    }
+    if (offList.Contains("DynamicResolution")) w.Renderer.Resolution.Enabled = false;
+    if (offList.Contains("Staggering")) w.Renderer.StaggeredShadows = false;
 };
 window.Run();
 return Environment.ExitCode;   // 0, or 1 when --build-game failed

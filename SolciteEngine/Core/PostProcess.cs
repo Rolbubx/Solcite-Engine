@@ -21,7 +21,7 @@ public sealed class PostProcess : IDisposable
     private readonly List<PostEffect> _effects = new();
     private readonly List<PostEffect> _hdrRun = new();
     private readonly List<PostEffect> _ldrRun = new();
-    private readonly Framebuffer?[] _hdrTargets = new Framebuffer?[2];
+    private readonly Framebuffer?[] _hdrTargets = new Framebuffer?[4];   // two at the scene's size, two at the picture's
     private readonly Framebuffer?[] _ldrTargets = new Framebuffer?[2];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private float _lastTime;
@@ -139,14 +139,19 @@ public sealed class PostProcess : IDisposable
     /// <summary>When set, the finished image is drawn into this target instead of the window (the offline render of an Animation).</summary>
     public Framebuffer? FinalTarget { get; set; }
 
+    /// <param name="renderSize">The size of the scene's textures when it is not that of the picture (<paramref name="width"/>
+    /// by <paramref name="height"/>).</param>
     public void Render(Shader toneMapShader, int sceneTexture, int depthTexture, Camera camera, Scene scene,
-        int width, int height, Vector2i outputOffset = default)
+        int width, int height, Vector2i outputOffset = default, Vector2i? renderSize = null)
     {
+        var drawn = renderSize ?? new Vector2i(width, height);
         _context.OutputOffset = outputOffset;
         _context.FinalTarget = FinalTarget;
         float now = (float)_clock.Elapsed.TotalSeconds;
         _context.Width = width;
         _context.Height = height;
+        _context.RenderWidth = drawn.X;
+        _context.RenderHeight = drawn.Y;
         _context.DepthTexture = depthTexture;
         _context.Camera = camera;
         _context.Scene = scene;
@@ -187,12 +192,19 @@ public sealed class PostProcess : IDisposable
         int texture = sceneTexture;
         int pingPong = 0;
 
+        // The effects before the one that scales up work at the scene's size
+        bool small = drawn != new Vector2i(width, height) && _hdrRun.Exists(e => e.Upscales);
         foreach (var effect in _hdrRun)
         {
-            var target = GetTarget(_hdrTargets, pingPong, width, height, hdr: true);
+            if (effect.Upscales) small = false;
+            _context.Width = small ? drawn.X : width;
+            _context.Height = small ? drawn.Y : height;
+            var target = GetTarget(_hdrTargets, (small ? 0 : 2) + pingPong, _context.Width, _context.Height, hdr: true);
             texture = RunEffect(effect, target, texture);
             pingPong ^= 1;
         }
+        _context.Width = width;
+        _context.Height = height;
 
         if (_ldrRun.Count == 0)
         {

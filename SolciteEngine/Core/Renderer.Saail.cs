@@ -261,7 +261,7 @@ public sealed partial class Renderer
             ? _detail.PickRays(SaailDetail.FarRaysFor(Post.Saail.Quality), SaailDetail.FarBudgetFor(Post.Saail.Quality) / (1 + Quality))
             : Math.Max(SaailDetail.RaysFor(Post.Saail.Quality) >> (Quality / 2), 1);
         var drawn = OcclusionCulling && !Wireframe ? _opaque.Where(o => !_occlusion.IsHidden(o, camera.Position, camera.Near)) : _opaque;
-        _detail.Update(camera, _width, _height, drawn, Depth, Instancing ? _batcher : null, _saail, _field!, _lightingCache!,
+        _detail.Update(camera, _outputWidth, _outputHeight, drawn, Depth, Instancing ? _batcher : null, _saail, _field!, _lightingCache!,
             SetIrradianceUniforms, MathF.Max(Post.Saail.Intensity, 0f), rays, FillSaail, _triangles, SetSun, _saailSky?.Capture ?? 0);
 
         void SetSun(Shader shader)

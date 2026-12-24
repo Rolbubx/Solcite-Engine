@@ -20,6 +20,7 @@ public static class GamePostProcessing
         post.Add(new ContactShadowsEffect());
         post.Add(new VolumetricFogEffect());
         post.Add(new TaaEffect());   // replaces FXAA below while it is on (both together soften the image)
+        window.Renderer.Resolution.Enabled = true;   // 60 fps: a smaller scene, scaled up by TAA, when the GPU is too slow
         post.Add(new MotionBlurEffect { Enabled = !editor });
         post.Add(new DepthOfFieldEffect { FocusDistance = 14f, FocusRange = 12f, MaxBlur = 6f, Enabled = !editor });
         post.Add(new LensFlareEffect());   // before the bloom, which softens it

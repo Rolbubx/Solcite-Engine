@@ -33,6 +33,9 @@ public abstract class PostEffect : IDisposable
     /// <summary>Shaders owned by this effect (included in F5 hot reload).</summary>
     public IReadOnlyList<Shader> Shaders => _shaders;
 
+    /// <summary>Takes the scene at the size it was drawn and gives it at the picture's size (temporal anti-aliasing).</summary>
+    internal virtual bool Upscales => false;
+
     /// <summary>Return false to skip the effect this frame (e.g. the sun is behind the camera).</summary>
     public virtual bool ShouldRun(PostContext context) => true;
 

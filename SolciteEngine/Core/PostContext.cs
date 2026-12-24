@@ -14,9 +14,16 @@ public sealed class PostContext
         _quad = quad;
     }
 
-    /// <summary>Size of the full-resolution render target in pixels.</summary>
+    /// <summary>
+    /// Size in pixels of what this effect draws into: with <see cref="DynamicResolution"/>, that of the scene up to
+    /// temporal anti-aliasing, that of the picture from there on.
+    /// </summary>
     public int Width { get; internal set; }
     public int Height { get; internal set; }
+
+    /// <summary>Size the scene and its depth were drawn at.</summary>
+    public int RenderWidth { get; internal set; }
+    public int RenderHeight { get; internal set; }
 
     /// <summary>Resolved scene depth (non-linear, 1.0 where nothing was drawn, e.g. the sky).</summary>
     public int DepthTexture { get; internal set; }

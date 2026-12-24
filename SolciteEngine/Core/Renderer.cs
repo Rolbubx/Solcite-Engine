@@ -96,7 +96,8 @@ public sealed partial class Renderer : IDisposable
     /// <summary>Turns the puddle mirror pass off (puddles then reflect a plain sky colour).</summary>
     public bool ReflectionsEnabled { get; set; } = true;
     private readonly List<Water> _activeWaters = new();
-    private int _width, _height;
+    private int _width, _height;              // of the scene
+    private int _outputWidth, _outputHeight;  // of the picture: larger while the resolution is lowered
 
     public Shader Lit { get; }
     public Shader Sky { get; }
@@ -123,6 +124,9 @@ public sealed partial class Renderer : IDisposable
         AverageFrameTime += (dt - AverageFrameTime) * 0.04f;
         _sinceQualityChange += dt;
         if (!AdaptiveQuality || _sinceQualityChange < 0f) return;
+        // While the GPU is over its time and the resolution can still go down, that goes first
+        if (_scaling && Resolution.Scale > Resolution.MinScale && Resolution.GpuMilliseconds > Resolution.BudgetMilliseconds)
+            _sinceQualityChange = MathF.Min(_sinceQualityChange, 0f);
 
         if (AverageFrameTime > 0.024f && _sinceQualityChange > 1.5f && Quality < 3)
         {
@@ -137,6 +141,19 @@ public sealed partial class Renderer : IDisposable
             Log.Info($"Frame rate fine ({1f / AverageFrameTime:0} fps): quality raised to {Quality}.");
         }
     }
+
+    /// <summary>
+    /// Draws the scene smaller when the GPU cannot hold the target frame rate, and scales it up with temporal
+    /// anti-aliasing. Off unless <see cref="DynamicResolution.Enabled"/> (games and the editor turn it on), and while TAA is
+    /// off.
+    /// </summary>
+    public DynamicResolution Resolution { get; } = new();
+
+    /// <summary>The scale the last frame's scene was drawn at (1 = the picture's size).</summary>
+    public float RenderScale { get; private set; } = 1f;
+
+    private GpuFrameTimer? _frameTimer;
+    private bool _scaling;
 
     private float CloudQuality => Quality switch { 0 => 1f, 1 => 0.75f, 2 => 0.55f, _ => 0.4f };
 
@@ -332,8 +349,8 @@ public sealed partial class Renderer : IDisposable
         GL.BindBuffer(BufferTarget.UniformBuffer, 0);
         _cloudPass = new CloudPass(shaderDirectory);
 
-        _width = Math.Max(1, width);
-        _height = Math.Max(1, height);
+        _width = _outputWidth = Math.Max(1, width);
+        _height = _outputHeight = Math.Max(1, height);
         CreateSceneBuffers(requestedSamples: 4);
     }
 
@@ -415,8 +432,18 @@ public sealed partial class Renderer : IDisposable
 
     public void Resize(int width, int height)
     {
-        _width = Math.Max(1, width);
-        _height = Math.Max(1, height);
+        _outputWidth = Math.Max(1, width);
+        _outputHeight = Math.Max(1, height);
+        SetRenderSize(RenderScale);
+    }
+
+    private void SetRenderSize(float scale)
+    {
+        RenderScale = scale;
+        int width = Math.Max(1, (int)MathF.Round(_outputWidth * scale)), height = Math.Max(1, (int)MathF.Round(_outputHeight * scale));
+        if (width == _width && height == _height) return;
+        _width = width;
+        _height = height;
         _sceneBuffer.Resize(_width, _height);
         _resolveBuffer?.Resize(_width, _height);
         _refractionBuffer?.Resize(_width, _height);
@@ -424,6 +451,17 @@ public sealed partial class Renderer : IDisposable
 
     public void Render(Scene scene, Camera camera)
     {
+        // The size of this frame's scene: only TAA can scale it up, and renders and screenshots are drawn in full
+        var taa = Post.Get<Effects.TaaEffect>() is { Enabled: true } enabled ? enabled : null;
+        _scaling = Resolution.Enabled && taa != null && View == DebugView.Final && !Wireframe && !FillGeometry;
+        if (_scaling)
+        {
+            _frameTimer ??= new GpuFrameTimer();
+            while (_frameTimer.TryRead(out float milliseconds, out int thousandths)) Resolution.Report(milliseconds, thousandths / 1000f);
+        }
+        SetRenderSize(_scaling ? Resolution.Scale : 1f);
+        if (_scaling) _frameTimer!.Begin((int)MathF.Round(RenderScale * 1000f));
+
         // The basic view colours each cluster, which needs the CPU's list of them
         ClusterCuller.Current = GpuClusters && View != DebugView.Basic ? _clusterCuller : null;
         if (ClusterCuller.Current is { } picking)
@@ -450,6 +488,8 @@ public sealed partial class Renderer : IDisposable
 
         bool basic = View == DebugView.Basic;   // one pass: no shadow map, no reflections
         bool shadows = !basic && ShadowsEnabled && scene.Sun is { CastShadow: true, IsEmitting: true };
+        _frame++;
+        ShadowCascadesDrawn = 0;
         if (shadows) RenderShadowPass(scene.Sun!, camera);
         RenderLightShadows(scene, camera);
         _lights.Update(scene, _lightShadows, camera.Position);
@@ -478,9 +518,9 @@ public sealed partial class Renderer : IDisposable
         UpdateSaail(scene, camera, shadows);
 
         // Temporal anti-aliasing: every frame the image is shifted by a fraction of a pixel (cleared again at the end)
-        if (Post.Get<Effects.TaaEffect>() is { Enabled: true } taa)
+        if (taa != null)
         {
-            var pixels = taa.NextJitter();
+            var pixels = taa.NextJitter(RenderScale);
             camera.Jitter = new Vector2(2f * pixels.X / _width, 2f * pixels.Y / _height);
         }
 
@@ -628,8 +668,10 @@ public sealed partial class Renderer : IDisposable
         Post.ProbeBox = _saailActive ? SaailReach(camera.Position) : _volume is { Ready: true } ? _volume.Reach : null;
         Post.HasProbeDetail = _detailMade;
         Post.ReflectionCasterTexture = !debug && Post.Get<SsrEffect>() is { Enabled: true } ? RenderReflectionCasters(camera) : 0;
-        Post.Render(PostShader, resolved.ColorTexture, resolved.DepthTexture, camera, scene, _width, _height, OutputOffset);
+        Post.Render(PostShader, resolved.ColorTexture, resolved.DepthTexture, camera, scene, _outputWidth, _outputHeight, OutputOffset,
+            new Vector2i(_width, _height));
         camera.Jitter = Vector2.Zero;
+        if (_scaling) _frameTimer!.End();
         if (_streaming) _streamer!.EndFrame();
         ClusterCuller.Current = null;
     }
@@ -695,6 +737,7 @@ public sealed partial class Renderer : IDisposable
         _layDepth.SetVector2("uScreenSize", new Vector2(_width, _height));
         _layDepth.SetFloat("uVertexSnap", VertexSnap(scene));
         _layDepth.SetInt("uDiffuseMap", 0);
+        _layDepth.SetFloat("uMipBias", MipBias);
         ClusterCuller.Current?.BeginKeeping(_keepBytes);
         GL.ColorMask(false, false, false, false);
         foreach (var obj in _opaque)
@@ -1051,29 +1094,46 @@ public sealed partial class Renderer : IDisposable
         sky.SetFloat("uOceanF0", sea.FresnelF0);
     }
 
+    private float MipBias => _width < _outputWidth ? MathF.Log2((float)_width / _outputWidth) : 0f;
+
     private static void SetPolygonMode(bool wireframe) =>
         GL.PolygonMode(TriangleFace.FrontAndBack, wireframe ? PolygonMode.Line : PolygonMode.Fill);
 
     private void RenderShadowPass(Sun sun, Camera camera)
     {
+        // After frames without shadows, the tiles hold another time's
+        if (_frame != _lastShadowFrame + 1) Shadow.Invalidate();
+        _lastShadowFrame = _frame;
         Shadow.Begin(sun, camera);
         GL.Disable(EnableCap.CullFace); // keeps thin geometry (planes) casting shadows
         SetPolygonMode(false);
 
         Depth.Use();
         _shadowCasters.Clear();
+        SmlsCache.Collect(_visible, _cascadeCasters);
         for (int cascade = 0; cascade < ShadowMap.Cascades; cascade++)
         {
-            Shadow.SelectCascade(cascade);
+            var tile = new SmlsTile(cascade % 2 * Shadow.TileSize, cascade / 2 * Shadow.TileSize, Shadow.TileSize);
+            // A far cascade out of its turn is kept while what is inside it stays as it was drawn (renders and
+            // screenshots draw them all)
+            bool redraw = !StaggeredShadows || FillGeometry || ShadowMap.IsDue(cascade, _frame) || Shadow.IsStale(cascade) ||
+                          SmlsCache.Signature(Shadow.Matrix(cascade), tile, _cascadeCasters, _cascadeInside) != _cascadeDrawn[cascade];
+            if (!redraw)
+            {
+                _shadowCasters.UnionWith(_cascadeInside);
+                continue;
+            }
+
+            Shadow.Redraw(cascade);
+            ShadowCascadesDrawn++;
             var matrix = Shadow.Matrix(cascade);
+            // Casters outside this cascade's box cannot cast into it: skip them (objects off screen still can).
+            _cascadeDrawn[cascade] = SmlsCache.Signature(matrix, tile, _cascadeCasters, _cascadeInside);
             Depth.SetMatrix4("uLightSpace", matrix);
             ClusterCuller.Current?.SetPass(matrix);
-            // Casters outside this cascade's box cannot cast into it: skip them (objects off screen still can).
-            var frustum = new Frustum(matrix);
-            foreach (var obj in _visible)
+            foreach (var obj in FrustumCulling ? _cascadeInside : _visible)
             {
                 if (!obj.CastShadow || !obj.Visible) continue;
-                if (FrustumCulling && !frustum.Intersects(obj.Bounds)) continue;
                 _shadowCasters.Add(obj);
                 if (!Instancing || !_batcher.AddDepth(obj, culling: false)) obj.DrawShadow(Depth);
             }
@@ -1087,6 +1147,19 @@ public sealed partial class Renderer : IDisposable
     }
 
     private readonly HashSet<GameObject> _shadowCasters = new();
+    private readonly List<SmlsCache.Caster> _cascadeCasters = new();
+    private readonly List<GameObject> _cascadeInside = new();
+    private readonly ulong[] _cascadeDrawn = new ulong[ShadowMap.Cascades];
+    private long _frame, _lastShadowFrame;
+
+    /// <summary>
+    /// Draw the two far sun cascades every 2nd and 4th frame only, unless the sun, the view or something inside them
+    /// moves. When false, all four are drawn every frame.
+    /// </summary>
+    public bool StaggeredShadows { get; set; } = true;
+
+    /// <summary>Sun cascades drawn this frame (of four).</summary>
+    public int ShadowCascadesDrawn { get; private set; }
 
     // ---- reflection probes ------------------------------------------------------------------------
 
@@ -1570,7 +1643,7 @@ public sealed partial class Renderer : IDisposable
     /// The error a cluster may show per unit of distance. An angle: the same in the mesh's units as in the world's,
     /// whatever the object's scale.
     /// </summary>
-    private float ClusterError(Camera camera) => LodPixelError * 2f / (camera.ProjectionMatrix.M22 * _height);
+    private float ClusterError(Camera camera) => LodPixelError * 2f / (camera.ProjectionMatrix.M22 * _outputHeight);
 
     /// <summary><see cref="LodPixelError"/> pixels at the nearest point of the object, in its model's units.</summary>
     private float LodErrorFor(GameObject obj, in Aabb bounds, Camera camera)
@@ -1578,7 +1651,7 @@ public sealed partial class Renderer : IDisposable
         float distance = (Vector3.ComponentMax(bounds.Min, Vector3.ComponentMin(camera.Position, bounds.Max)) - camera.Position).Length;
         var scale = obj.Transform.WorldMatrix.ExtractScale();
         float largest = MathF.Max(MathF.Abs(scale.X), MathF.Max(MathF.Abs(scale.Y), MathF.Abs(scale.Z)));
-        float pixel = 2f * distance / (camera.ProjectionMatrix.M22 * _height);   // one pixel's size out there
+        float pixel = 2f * distance / (camera.ProjectionMatrix.M22 * _outputHeight);   // one pixel's size out there
         return largest > 0f ? LodPixelError * pixel / largest : 0f;
     }
 
@@ -1854,6 +1927,7 @@ public sealed partial class Renderer : IDisposable
         shader.SetInt("uDebugView", _capturingProbe ? 0 : (int)View);   // a debug view must not get into the probes' light
         shader.SetFloat("uIblSpecular", scene.IblSpecular);
 
+        shader.SetFloat("uMipBias", _inMirror ? 0f : MipBias);
         shader.SetInt("uDiffuseMap", 0);
         shader.SetInt("uSpecularMap", 1);
         shader.SetInt("uNormalMap", 2);
@@ -1948,6 +2022,7 @@ public sealed partial class Renderer : IDisposable
     public void Dispose()
     {
         _occlusion.Dispose();
+        _frameTimer?.Dispose();
         _batcher.Dispose();
         _clusterCuller?.Dispose();
         _software?.Dispose();

@@ -487,6 +487,9 @@ public sealed class DebugUI : IDisposable
         g.Check("Automatic quality", renderer.AdaptiveQuality, v => renderer.AdaptiveQuality = v);
         g.Slider("Quality (0 best, 3 fastest)", renderer.Quality, 0f, 3f, v => renderer.Quality = (int)MathF.Round(v), "0");
         g.Check("Puddle reflections", renderer.ReflectionsEnabled, v => renderer.ReflectionsEnabled = v);
+        g.Check("Dynamic resolution (needs TAA)", renderer.Resolution.Enabled, v => renderer.Resolution.Enabled = v);
+        if (renderer.Resolution.Enabled)
+            g.TextDim($"scene at {renderer.RenderScale * 100f:0} %, GPU {renderer.Resolution.GpuMilliseconds:0.0} ms of {renderer.Resolution.BudgetMilliseconds:0.0}");
         g.TextDim($"{1f / MathF.Max(renderer.AverageFrameTime, 0.001f):0} fps, {renderer.AverageFrameTime * 1000f:0.0} ms per frame");
     }
 

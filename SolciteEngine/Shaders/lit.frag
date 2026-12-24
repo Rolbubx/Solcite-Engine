@@ -3,7 +3,8 @@
 #ifdef SOFTWARE_RASTER
 #include "software_surface.glsl"
 #else
-#define SURFACE_TEXTURE(map, uv) texture(map, uv)
+uniform float uMipBias;   // below 0 while the scene is drawn small, to be scaled up: as sharp textures as at full size
+#define SURFACE_TEXTURE(map, uv) texture(map, uv, uMipBias)
 #define SURFACE_FRONT gl_FrontFacing
 #define SURFACE_POSITION_X dFdx(fs.worldPos)
 #define SURFACE_POSITION_Y dFdy(fs.worldPos)

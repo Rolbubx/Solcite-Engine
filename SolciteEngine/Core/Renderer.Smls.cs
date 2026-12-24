@@ -28,7 +28,7 @@ public sealed partial class Renderer
         ShadowMapsDrawn = 0;
         if (!ShadowsEnabled) return;
 
-        float pixelsPerUnit = _height / (2f * MathF.Tan(camera.Fov * MathHelper.Pi / 360f));
+        float pixelsPerUnit = _outputHeight / (2f * MathF.Tan(camera.Fov * MathHelper.Pi / 360f));
         _smls.Plan(scene, camera.Position, pixelsPerUnit);
         if (_smls.Entries.Count == 0) return;
 
