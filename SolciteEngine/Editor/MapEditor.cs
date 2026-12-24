@@ -339,6 +339,12 @@ public sealed partial class MapEditor : IDisposable
 
         // Keys.Z and Keys.Y are places on a US keyboard: the letter printed on the key decides
         string letter = OpenTK.Windowing.GraphicsLibraryFramework.GLFW.GetKeyName(key, OpenTK.Windowing.GraphicsLibraryFramework.GLFW.GetKeyScancode(key))?.ToUpperInvariant() ?? key.ToString();
+        if (CodeMode)
+        {
+            // the scene is behind the file: only Ctrl+S, which saves the file in front
+            if (ctrl && letter == "S") SaveDocument(_activeDocument!);
+            return;
+        }
         if (ctrl && letter == "Z")
         {
             if (shift) Redo();
@@ -655,6 +661,11 @@ public sealed partial class MapEditor : IDisposable
     public void Play()
     {
         if (Playing) return;
+        // what is typed in the code editor is what runs
+        bool edited = _documents.Any(d => d.Buffer.IsModified && !d.IsShader);
+        if (!SaveDocuments()) return;
+        if (edited && Settings.AutoCompile && !CompileScripts(announceSuccess: true)) return;
+        Show(null);
         LeaveColliderEditing();
         CommitHistory();
         _snapshot.Clear();
@@ -729,6 +740,7 @@ public sealed partial class MapEditor : IDisposable
     {
         if (Playing) { Say("Stop playing before saving.", error: true); return false; }
         if (Paths == null) { Say("Project folder (SolciteEngine.csproj) not found.", error: true); return false; }
+        if (!SaveDocuments()) { Say("Not saved: a file in the code editor could not be written.", error: true); return false; }
 
         if (!CompileScripts(announceSuccess: true))
         {

@@ -43,6 +43,7 @@ public sealed partial class MapEditor
         }
         _window.DebugUI.Draw(deltaTime); // keeps the FPS smoothing running; the debug window itself stays hidden here
         WatchScripts();
+        WatchDocuments(deltaTime);
 
         var g = G;
         var size = g.DisplaySize;
@@ -63,7 +64,9 @@ public sealed partial class MapEditor
         var right = new UiRect(size.X - _rightWidth, bodyTop, _rightWidth, bodyHeight);
         var bottom = new UiRect(0f, size.Y - _bottomHeight, right.X, _bottomHeight);
         var left = new UiRect(0f, bodyTop, _leftWidth, bottom.Y - bodyTop);
-        _window.Viewport = new UiRect(left.Right, bodyTop, right.X - left.Right, left.Height);
+        var centre = new UiRect(left.Right, bodyTop, right.X - left.Right, left.Height);
+        float tabs = _documents.Count > 0 ? CodeTabsHeight : 0f;   // the tabs show once a file is open
+        _window.Viewport = new UiRect(centre.X, centre.Y + tabs, centre.Width, centre.Height - tabs);
 
         const WindowFlags dock = WindowFlags.Fixed | WindowFlags.Panel;
         if (g.Begin("Toolbar", new UiRect(0f, 0f, size.X, ToolbarHeight), dock | WindowFlags.NoScroll)) DrawToolbar();
@@ -88,17 +91,19 @@ public sealed partial class MapEditor
         g.End();
 
         DrawBottomPanel(bottom, dock);
+        if (_documents.Count > 0) DrawCodeTabs(centre.WithHeight(CodeTabsHeight));
+        DrawCodeEditor(_window.Viewport);   // over the 3D view while a file is in front
 
         g.Splitter("left", new UiRect(left.Right - SplitterThickness * 0.5f, bodyTop, SplitterThickness, left.Height), true, ref _leftWidth, 220f, size.X * 0.4f, 1f);
         g.Splitter("right", new UiRect(right.X - SplitterThickness * 0.5f, bodyTop, SplitterThickness, bodyHeight), true, ref _rightWidth, 260f, size.X * 0.45f, -1f);
         g.Splitter("bottom", new UiRect(bottom.X, bottom.Y - SplitterThickness * 0.5f, bottom.Width, SplitterThickness), false, ref _bottomHeight, 120f, size.Y * 0.6f, -1f);
 
-        DrawViewportOverlay();
+        if (!CodeMode) DrawViewportOverlay();
         _window.DebugUI.DrawTriangleReport();
         DrawCollabOverlay();
         DrawBuildWindow();
         DriveBuildAndExit();
-        DrawUiSelection();
+        if (!CodeMode) DrawUiSelection();
         HandlePaletteDrop();
     }
 
@@ -307,6 +312,7 @@ public sealed partial class MapEditor
     {
         try
         {
+            if (!ConfirmExit()) return;   // unsaved files: ask before a second editor is started
             string? exe = Environment.ProcessPath;
             if (exe == null) { Say("Could not restart the editor.", error: true); return; }
 
@@ -353,6 +359,9 @@ public sealed partial class MapEditor
         if (!g.BeginPopup("##settings", 340f)) return;
 
         g.Heading("Editor settings");
+        bool builtIn = Settings.BuiltInCodeEditor;
+        if (g.Checkbox("Built-in code editor", ref builtIn)) Settings.BuiltInCodeEditor = builtIn;
+        g.Tooltip("Open scripts and shaders in the editor itself. Off: in the program below.");
         string editor = Settings.ExternalEditor;
         if (g.InputText("Script editor", ref editor, "code")) Settings.ExternalEditor = editor;
         g.TextWrapped("The program that opens scripts: code (Visual Studio Code), rider, notepad... or default for the system's own choice.", dim: true);

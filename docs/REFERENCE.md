@@ -293,14 +293,28 @@ Game.Log(Game.SceneName);      // Game.SceneNames lists them all
 
 `dotnet run -c Game -- --scene "Level 2"` starts the compiled game in another scene, to test it.
 
-### Editing scripts in Visual Studio Code
+### The code editor
 
-The editor has no code editor of its own. **Open project in editor** and double-clicking a script open it in Visual Studio
-Code (`code`, which must be on the PATH, as the VS Code installer does by default). Save the file there and the editor
-recompiles the scripts automatically and swaps the new code onto every object (turn this off in the gear menu). Change
-the program in the gear menu: `rider`, `notepad`, ... or `default` for the system's own choice for `.cs` files; if the
-program is not found the system default is used. Settings are kept in `editor.settings.json` next to the project file.
-The check for saved files runs while the editor window is drawn, so it recompiles as soon as you switch back to it.
+Double-click a script or a shader in the Project panel to open it in a tab above the view, next to **Scene**. C# and the
+[shader language](../SolciteEngine/Shaders/SHADER_API.txt) are coloured, and errors are underlined on their line after the
+file is saved.
+
+| | |
+|---|---|
+| Save the file | `Ctrl+S` (Play and Save write every changed file too) |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Y` or `Ctrl+Shift+Z` |
+| Indent / outdent | `Tab` / `Shift+Tab` |
+| Comment the lines | `Ctrl+/` (`Ctrl+:` on AZERTY) |
+| Copy, cut, paste, select all | `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A` (copy or cut with nothing selected takes the line) |
+| Leave the text | `Esc` |
+
+A saved script is recompiled and the new code is swapped onto every object (turn this off in the gear menu); a saved
+shader reloads by itself. A file changed by another program is read again, or offers **Reload** if you have unsaved edits.
+
+There is no completion yet. For that, **External** opens the file in your own editor, and unticking **Built-in code
+editor** in the gear menu makes double-click do so too. The program is Visual Studio Code (`code`, which must be on the
+PATH) unless you name another in the gear menu: `rider`, `notepad`, ... or `default`. **Open project in editor** always
+uses it. Settings are kept in `editor.settings.json` next to the project file.
 
 ### Designing the game's UI
 

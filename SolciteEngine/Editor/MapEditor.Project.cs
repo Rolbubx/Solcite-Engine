@@ -442,6 +442,13 @@ public sealed partial class MapEditor
     private void OpenInEditor(string path)
     {
         if (Paths == null) return;
+        if (Settings.BuiltInCodeEditor && IsCodeFile(path) && File.Exists(path)) OpenDocument(path);
+        else OpenExternally(path);
+    }
+
+    private void OpenExternally(string path)
+    {
+        if (Paths == null) return;
         if (!ExternalEditor.Open(Settings.ExternalEditor, Paths.Root, path, out var message)) Say(message, error: true);
         else Say(message);
     }

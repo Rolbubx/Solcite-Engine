@@ -26,6 +26,9 @@ public sealed class UiFonts : IDisposable
     /// <summary>The font family of the game's UI (<c>UiCanvas</c>): Liberation Sans, TextMeshPro's default font.</summary>
     public const string GameFamily = "LiberationSans";
 
+    /// <summary>The fixed-width font family of the editor's code editor.</summary>
+    public const string MonoFamily = "JetBrainsMono";
+
     private readonly Dictionary<FontWeight, SKTypeface> _faces = new();
     private readonly Dictionary<(int size, FontWeight weight), SKFont> _fonts = new();
 

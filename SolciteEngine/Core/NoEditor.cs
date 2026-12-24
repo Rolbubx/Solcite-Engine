@@ -19,6 +19,7 @@ public sealed class MapEditor : IDisposable
     public void OnFileDrop(string[] files) { }
     public void OnMouseDown(MouseButtonEventArgs e) { }
     public void DrawInspectorExtras(GameObject obj) { }
+    public bool ConfirmExit() => true;
     public void Dispose() { }
 }
 #endif
