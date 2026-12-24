@@ -13,18 +13,18 @@ public sealed partial class Gui
     /// <summary>A drop-down list. Returns true when another entry was chosen.</summary>
     public bool Combo(string label, ref int index, IReadOnlyList<string> items)
     {
-        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 2f);
+        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 1f);
         int id = GetId(label);
         bool clicked = ButtonBehavior(id, field, out bool hovered, out _);
         bool open = IsPopupOpen("##combo" + label);
         float hv = Fade(id, hovered || open);
 
-        FillRect(Canvas, field, 5f, Lerp(Theme.Frame, Theme.FrameHover, hv));
-        StrokeRect(Canvas, field.Deflate(0.5f), 5f, open ? Theme.Accent : Lerp(Theme.Border, Theme.BorderHover, hv));
+        FillRect(Canvas, field, Theme.Rounding, Lerp(Theme.Frame, Theme.FrameHover, hv));
+        StrokeRect(Canvas, field.Deflate(0.5f), Theme.Rounding, open ? Theme.Accent : Lerp(Theme.Border, Theme.BorderHover, hv));
         string current = index >= 0 && index < items.Count ? items[index] : "";
         bool none = current.Length == 0;
         DrawText(Canvas, none ? "Choose..." : current, new UiRect(field.X + 8f, field.Y, field.Width - 28f, field.Height), none ? Theme.TextDisabled : Theme.Text, TextAlign.Left, Theme.FontSize);
-        Icons.Draw(Canvas, open ? IconKind.ChevronUp : IconKind.ChevronDown, new UiRect(field.Right - 20f, field.Y + 8f, 12f, field.Height - 16f), Theme.TextDim);
+        Icons.Draw(Canvas, open ? IconKind.ChevronUp : IconKind.ChevronDown, new UiRect(field.Right - 20f, field.CenterY - 3f, 12f, 6f), Theme.TextDim);
         if (clicked) TogglePopup("##combo" + label, field);
 
         bool changed = false;
@@ -67,17 +67,17 @@ public sealed partial class Gui
 
     private bool ColorEditCore(string label, ref Vector4 color, bool alpha)
     {
-        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 2f);
+        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 1f);
         int id = GetId(label);
         string popup = "##color" + label;
         bool clicked = ButtonBehavior(id, field, out bool hovered, out _);
         float hv = Fade(id, hovered || IsPopupOpen(popup));
 
-        FillRect(Canvas, field, 5f, Lerp(Theme.Frame, Theme.FrameHover, hv));
+        FillRect(Canvas, field, Theme.Rounding, Lerp(Theme.Frame, Theme.FrameHover, hv));
         var swatch = field.Deflate(3f);
-        FillRect(Canvas, swatch, 3f, new SKColor(ToByte(color.X), ToByte(color.Y), ToByte(color.Z)));
-        if (alpha && color.W < 1f) FillRect(Canvas, new UiRect(swatch.X, swatch.Y, swatch.Width * (1f - color.W), swatch.Height), 3f, new SKColor(40, 40, 46));
-        StrokeRect(Canvas, field.Deflate(0.5f), 5f, Lerp(Theme.Border, Theme.BorderHover, hv));
+        FillRect(Canvas, swatch, Theme.Rounding, new SKColor(ToByte(color.X), ToByte(color.Y), ToByte(color.Z)));
+        if (alpha && color.W < 1f) FillRect(Canvas, new UiRect(swatch.X, swatch.Y, swatch.Width * (1f - color.W), swatch.Height), Theme.Rounding, new SKColor(44, 44, 44));
+        StrokeRect(Canvas, field.Deflate(0.5f), Theme.Rounding, Lerp(Theme.Border, Theme.BorderHover, hv));
         if (clicked) TogglePopup(popup, field);
 
         bool changed = false;
@@ -106,7 +106,7 @@ public sealed partial class Gui
             changed = true;
         }
         Canvas.Save();
-        Canvas.ClipRoundRect(new SKRoundRect(sv.ToSk(), 5f, 5f), SKClipOperation.Intersect, true);
+        Canvas.ClipRoundRect(new SKRoundRect(sv.ToSk(), Theme.Rounding, Theme.Rounding), SKClipOperation.Intersect, true);
         var hueColor = Hsv2Rgb(h, 1f, 1f);
         _paint.Style = SKPaintStyle.Fill;
         _paint.Shader = SKShader.CreateLinearGradient(new SKPoint(sv.X, 0), new SKPoint(sv.Right, 0),
@@ -132,7 +132,7 @@ public sealed partial class Gui
             stops[i] = new SKColor(ToByte(c.X), ToByte(c.Y), ToByte(c.Z));
         }
         _paint.Shader = SKShader.CreateLinearGradient(new SKPoint(hb.X, 0), new SKPoint(hb.Right, 0), stops, null, SKShaderTileMode.Clamp);
-        Canvas.DrawRoundRect(hb.ToSk(), 4f, 4f, _paint);
+        Canvas.DrawRoundRect(hb.ToSk(), Theme.Rounding, Theme.Rounding, _paint);
         _paint.Shader = null;
         DrawHandle(new SKPoint(hb.X + h * hb.Width, hb.CenterY));
 
@@ -145,11 +145,11 @@ public sealed partial class Gui
                 a = p.X;
                 changed = true;
             }
-            FillRect(Canvas, ab, 4f, new SKColor(60, 64, 74));
+            FillRect(Canvas, ab, Theme.Rounding, new SKColor(72, 72, 72));
             _paint.Shader = SKShader.CreateLinearGradient(new SKPoint(ab.X, 0), new SKPoint(ab.Right, 0),
                 new[] { WithAlpha(new SKColor(ToByte(color.X), ToByte(color.Y), ToByte(color.Z)), 0), new SKColor(ToByte(color.X), ToByte(color.Y), ToByte(color.Z)) },
                 null, SKShaderTileMode.Clamp);
-            Canvas.DrawRoundRect(ab.ToSk(), 4f, 4f, _paint);
+            Canvas.DrawRoundRect(ab.ToSk(), Theme.Rounding, Theme.Rounding, _paint);
             _paint.Shader = null;
             DrawHandle(new SKPoint(ab.X + a * ab.Width, ab.CenterY));
         }
@@ -256,8 +256,8 @@ public sealed partial class Gui
         else if (LastItemDoubleClicked && !leaf) _open[id] = open = !open;
 
         float hv = Fade(id, hovered);
-        if (selected) FillRect(Canvas, rect, 4f, Theme.Selection);
-        else if (hv > 0f) FillRect(Canvas, rect, 4f, WithAlpha(Theme.Hover, (byte)(Theme.Hover.Alpha * hv)));
+        if (selected) FillRect(Canvas, rect, Theme.Rounding, Theme.Selection);
+        else if (hv > 0f) FillRect(Canvas, rect, Theme.Rounding, WithAlpha(Theme.Hover, (byte)(Theme.Hover.Alpha * hv)));
 
         float x = rect.X + 20f;
         if (!leaf) Icons.Draw(Canvas, open ? IconKind.ChevronDown : IconKind.ChevronRight, new UiRect(rect.X + 5f, rect.Y + 7f, 10f, rect.Height - 14f), Theme.TextDim);
@@ -282,22 +282,38 @@ public sealed partial class Gui
     public bool CollapsingHeader(string label, bool defaultOpen = true)
     {
         Spacing(2f);
-        var rect = AllocItem(0f, 28f);
+        var rect = AllocItem(0f, 24f);
+        var region = CurrentRegion;
+        rect = new UiRect(rect.X - region.Padding - region.Indent, rect.Y, rect.Width + region.Padding * 2f + region.Indent, rect.Height);
         int id = GetId(label);
         if (!_open.TryGetValue(id, out bool open)) _open[id] = open = defaultOpen;
         if (ButtonBehavior(id, rect, out bool hovered, out _)) _open[id] = open = !open;
 
         float hv = Fade(id, hovered);
-        FillRect(Canvas, rect, 6f, Lerp(Theme.Header, Theme.HeaderHover, hv));
-        Icons.Draw(Canvas, open ? IconKind.ChevronDown : IconKind.ChevronRight, new UiRect(rect.X + 9f, rect.Y + 9f, 10f, rect.Height - 18f), Theme.TextDim);
+        FillRect(Canvas, rect, 0f, Lerp(Theme.Header, Theme.HeaderHover, hv));
+        FillRect(Canvas, rect.WithHeight(1f), 0f, Theme.Separator);
+        Icons.Draw(Canvas, open ? IconKind.ChevronDown : IconKind.ChevronRight, new UiRect(rect.X + 9f, rect.CenterY - 5f, 10f, 10f), Theme.TextDim);
         DrawText(Canvas, Visible(label), new UiRect(rect.X + 28f, rect.Y, rect.Width - 34f, rect.Height), Theme.Text, TextAlign.Left, Theme.FontSize, FontWeight.SemiBold);
         return open;
     }
 
-    /// <summary>A row of tabs. Returns the (possibly new) selected index.</summary>
-    public int TabBar(string id, IReadOnlyList<string> labels, int selected, IReadOnlyList<IconKind>? icons = null, bool compact = false)
+    /// <summary>
+    /// A row of tabs. Returns the (possibly new) selected index. With <paramref name="flush"/> the strip covers the whole
+    /// top of a docked panel, padding included: it must then be the first item of the window.
+    /// </summary>
+    public int TabBar(string id, IReadOnlyList<string> labels, int selected, IReadOnlyList<IconKind>? icons = null, bool compact = false, bool flush = false)
     {
-        var bar = AllocItem(0f, 32f);
+        const float height = 26f;
+        UiRect bar;
+        if (flush)
+        {
+            var region = CurrentRegion;
+            bar = new UiRect(region.Left - region.Padding, region.CursorY - region.Padding, region.Right - region.Left + region.Padding * 2f, height);
+            region.CursorY = bar.Bottom + Theme.ItemSpacing;
+            region.MaxY = MathF.Max(region.MaxY, bar.Bottom);
+        }
+        else bar = AllocItem(0f, height);
+        FillRect(Canvas, bar, 0f, Theme.TitleBar);
         float x = bar.X;
         PushId(id);
         for (int i = 0; i < labels.Count; i++)
@@ -313,29 +329,29 @@ public sealed partial class Gui
             float hv = Fade(tid, hovered);
             bool active = i == selected;
             float t = Fade(HashCode.Combine(tid, 7), active);
+            if (active)
+            {
+                FillRect(Canvas, tab, 0f, Theme.Window);
+                FillRect(Canvas, tab.WithHeight(2f), 0f, Theme.Accent);
+            }
 
             var color = Lerp(Lerp(Theme.TextDim, Theme.Text, hv), Theme.TextStrong, t);
             float tx = iconOnly ? tab.X + 12f : tab.X + 12f;
             if (hasIcon)
             {
-                Icons.Draw(Canvas, icons![i], new UiRect(tx, tab.Y + 9f, 14f, tab.Height - 18f), active ? Theme.AccentHover : color);
+                Icons.Draw(Canvas, icons![i], new UiRect(tx, tab.CenterY - 7f, 14f, 14f), active ? Theme.AccentHover : color);
                 tx += 20f;
             }
             if (!iconOnly)
-                DrawText(Canvas, text, new UiRect(tx, tab.Y, tab.Right - tx - 8f, tab.Height - 2f), color, TextAlign.Left, Theme.FontSize, FontWeight.Medium);
+                DrawText(Canvas, text, new UiRect(tx, tab.Y, tab.Right - tx - 8f, tab.Height), color, TextAlign.Left, Theme.FontSize, FontWeight.Medium);
             else
             {
                 _lastItemRect = tab;
                 Tooltip(text);
             }
-            if (t > 0f) FillRect(Canvas, new UiRect(tab.X + 8f, tab.Bottom - 3f, (tab.Width - 16f) * t, 2f), 1f, Theme.Accent);
             x += w;
         }
         PopId();
-        _paint.Style = SKPaintStyle.Stroke;
-        _paint.StrokeWidth = 1f;
-        _paint.Color = Theme.Separator;
-        Canvas.DrawLine(bar.X, bar.Bottom - 0.5f, bar.Right, bar.Bottom - 0.5f, _paint);
         return selected;
     }
 
@@ -347,7 +363,7 @@ public sealed partial class Gui
         bool clicked = ButtonBehavior(id, rect, out bool hovered, out _);
         if (!enabled) clicked = false;
         float hv = Fade(id, hovered && enabled);
-        if (hv > 0f) FillRect(Canvas, rect, 4f, WithAlpha(Theme.Accent, (byte)(150 * hv)));
+        if (hv > 0f) FillRect(Canvas, rect, Theme.Rounding, WithAlpha(Theme.Selection, (byte)(Theme.Selection.Alpha * hv)));
 
         var color = enabled ? Theme.Text : Theme.TextDisabled;
         float x = rect.X + 8f;
@@ -372,7 +388,7 @@ public sealed partial class Gui
         bool clicked = ButtonBehavior(id, rect, out bool hovered, out _);
         bool open = IsPopupOpen(popup);
         float hv = Fade(id, hovered || open);
-        if (hv > 0f) FillRect(Canvas, rect, 5f, WithAlpha(Theme.ButtonHover, (byte)(255 * hv)));
+        if (hv > 0f) FillRect(Canvas, rect, Theme.Rounding, WithAlpha(Theme.ButtonHover, (byte)(255 * hv)));
         DrawText(Canvas, text, rect, Theme.Text, TextAlign.Center, Theme.FontSize, FontWeight.Medium);
         if (clicked) TogglePopup(popup, rect);
         return BeginPopup(popup, width, 400f);
@@ -442,9 +458,9 @@ public sealed partial class Gui
         int sid = GetId(id);
         bool clicked = ButtonBehavior(sid, rect, out bool hovered, out _);
         float hv = Fade(sid, hovered);
-        FillRect(Canvas, rect, 5f, new SKColor(ToByte(color.R), ToByte(color.G), ToByte(color.B)));
-        StrokeRect(Canvas, rect.Deflate(0.5f), 5f, selected ? Theme.TextStrong : Lerp(Theme.Border, Theme.BorderHover, hv));
-        if (selected) StrokeRect(Canvas, rect.Inflate(2f), 6f, Theme.Accent);
+        FillRect(Canvas, rect, Theme.Rounding, new SKColor(ToByte(color.R), ToByte(color.G), ToByte(color.B)));
+        StrokeRect(Canvas, rect.Deflate(0.5f), Theme.Rounding, selected ? Theme.TextStrong : Lerp(Theme.Border, Theme.BorderHover, hv));
+        if (selected) StrokeRect(Canvas, rect.Inflate(2f), Theme.Rounding, Theme.Accent);
         return clicked;
     }
 }

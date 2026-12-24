@@ -11,7 +11,7 @@ namespace SolciteEngine.Editor;
 // in the middle.
 public sealed partial class MapEditor
 {
-    private const float ToolbarHeight = 52f;
+    private const float ToolbarHeight = 50f;
     private UiRect _projectsAnchor;   // the Projects button: the Join project popup opens from there too
     private const float SplitterThickness = 6f;
 
@@ -43,6 +43,7 @@ public sealed partial class MapEditor
         }
         _window.DebugUI.Draw(deltaTime); // keeps the FPS smoothing running; the debug window itself stays hidden here
         WatchScripts();
+        WatchDocuments(deltaTime);
 
         var g = G;
         var size = g.DisplaySize;
@@ -63,7 +64,9 @@ public sealed partial class MapEditor
         var right = new UiRect(size.X - _rightWidth, bodyTop, _rightWidth, bodyHeight);
         var bottom = new UiRect(0f, size.Y - _bottomHeight, right.X, _bottomHeight);
         var left = new UiRect(0f, bodyTop, _leftWidth, bottom.Y - bodyTop);
-        _window.Viewport = new UiRect(left.Right, bodyTop, right.X - left.Right, left.Height);
+        var centre = new UiRect(left.Right, bodyTop, right.X - left.Right, left.Height);
+        float tabs = _documents.Count > 0 ? CodeTabsHeight : 0f;   // the tabs show once a file is open
+        _window.Viewport = new UiRect(centre.X, centre.Y + tabs, centre.Width, centre.Height - tabs);
 
         const WindowFlags dock = WindowFlags.Fixed | WindowFlags.Panel;
         if (g.Begin("Toolbar", new UiRect(0f, 0f, size.X, ToolbarHeight), dock | WindowFlags.NoScroll)) DrawToolbar();
@@ -71,7 +74,7 @@ public sealed partial class MapEditor
 
         if (g.Begin("Left", left, dock))
         {
-            _leftTab = g.TabBar("lefttabs", LeftTabs, _leftTab, LeftIcons, compact: true);
+            _leftTab = g.TabBar("lefttabs", LeftTabs, _leftTab, LeftIcons, flush: true);
             g.Spacing(4f);
             if (UiMode) DrawUiTree();
             else DrawHierarchy();
@@ -80,7 +83,7 @@ public sealed partial class MapEditor
 
         if (g.Begin("Right", right, dock))
         {
-            _rightTab = g.TabBar("righttabs", RightTabs, _rightTab, RightIcons, compact: true);
+            _rightTab = g.TabBar("righttabs", RightTabs, _rightTab, RightIcons, flush: true);
             g.Spacing(4f);
             if (_rightTab == RightInspector) DrawInspectorPanel();
             else _window.DebugUI.DrawRender();
@@ -88,27 +91,71 @@ public sealed partial class MapEditor
         g.End();
 
         DrawBottomPanel(bottom, dock);
+        if (_documents.Count > 0) DrawCodeTabs(centre.WithHeight(CodeTabsHeight));
+        DrawCodeEditor(_window.Viewport);   // over the 3D view while a file is in front
 
         g.Splitter("left", new UiRect(left.Right - SplitterThickness * 0.5f, bodyTop, SplitterThickness, left.Height), true, ref _leftWidth, 220f, size.X * 0.4f, 1f);
         g.Splitter("right", new UiRect(right.X - SplitterThickness * 0.5f, bodyTop, SplitterThickness, bodyHeight), true, ref _rightWidth, 260f, size.X * 0.45f, -1f);
         g.Splitter("bottom", new UiRect(bottom.X, bottom.Y - SplitterThickness * 0.5f, bottom.Width, SplitterThickness), false, ref _bottomHeight, 120f, size.Y * 0.6f, -1f);
 
-        DrawViewportOverlay();
+        if (!CodeMode) DrawViewportOverlay();
         _window.DebugUI.DrawTriangleReport();
         DrawCollabOverlay();
         DrawBuildWindow();
         DriveBuildAndExit();
-        DrawUiSelection();
+        if (!CodeMode) DrawUiSelection();
         HandlePaletteDrop();
     }
 
     // ---- toolbar ---------------------------------------------------------------------------------
 
+    // Widths of the middle and right groups as last drawn, to place them (a frame late, which nobody sees).
+    private float _playGroupWidth = 96f, _menuGroupWidth = 480f;
+
     private void DrawToolbar()
     {
         var g = G;
         g.Spacing(2f);
+        float line = g.AvailableWidth;
 
+        // Left: the tools.
+        ToolButton(IconKind.Select, "Select (Q)", EditorTool.Select, first: true);
+        ToolButton(IconKind.Move, "Move (W)", EditorTool.Move);
+        ToolButton(IconKind.Rotate, "Rotate (E)", EditorTool.Rotate);
+        ToolButton(IconKind.Scale, "Scale (R)", EditorTool.Scale);
+        ToolButton(IconKind.Terrain, "Terrain brush (T)", EditorTool.Terrain);
+
+        g.SameLine();
+        g.VerticalSeparator();
+
+        g.SameLine();
+        if (g.Button(Space == GizmoSpace.World ? "World" : "Local", 76f)) Space = Space == GizmoSpace.World ? GizmoSpace.Local : GizmoSpace.World;
+        g.Tooltip("Gizmo orientation: world axes or the object's own axes.");
+
+        g.SameLine();
+        bool snap = Settings.SnapEnabled;
+        if (g.Checkbox("Snap", ref snap, g.Theme.ButtonHeight))
+        {
+            Settings.SnapEnabled = snap;
+            ApplySnapSettings();
+        }
+        g.Tooltip("Snap moves, rotations and scales to the steps set in Settings.");
+
+        g.SameLine();
+        g.VerticalSeparator();
+
+        g.SameLine();
+        if (g.Button("Undo", 64f)) Undo();
+        g.Tooltip("Undo the last change (Ctrl+Z). In the UI tab: the last change to the game UI.");
+        g.SameLine();
+        if (g.Button("Redo", 64f)) Redo();
+        g.Tooltip("Redo (Ctrl+Y or Ctrl+Shift+Z).");
+
+        float leftEnd = g.LastItemRect.Right - G.Theme.WindowPadding;
+
+        // Middle: Play, centred unless the window is too narrow for it.
+        float playAt = MathF.Max(leftEnd + 12f, (line - _playGroupWidth) * 0.5f);
+        g.SameLine(playAt);
         if (Playing)
         {
             if (g.IconTextButton(IconKind.Stop, "Stop", 96f, ButtonStyle.Danger)) Stop();
@@ -133,52 +180,19 @@ public sealed partial class MapEditor
                 ? "Back to the game camera (what the player sees)."
                 : "Detach the view from the game camera: fly around with the right mouse button + WASD while the game runs.");
         }
-        else
+        float playEnd = g.LastItemRect.Right - G.Theme.WindowPadding;
+        _playGroupWidth = playEnd - playAt;
+
+        // Right: the view, the map and the menus.
+        float menusAt = MathF.Max(playEnd + 12f, line - _menuGroupWidth);
+        float room = menusAt - playEnd - 24f;
+        if (room >= 80f)
         {
-            if (g.IconTextButton(IconKind.Compile, "Compile", 120f)) Compile();
-            g.Tooltip("Compile the scripts, then write the game (every scene) into the generated-game folder,\nwith the models, textures and sounds it needs. Ship it with: dotnet publish <generated-game> -c Release -r <platform> (only the game and its runtime, no editor)");
-            g.SameLine();
-            if (WantsMenu("build")) _buildOpen = true;
-            if (g.IconTextButton(IconKind.Cube, "Build", 100f, _buildOpen ? ButtonStyle.Primary : ButtonStyle.Normal)) ToggleBuildWindow();
-            g.Tooltip("Build settings: compilation type, splash screen...");
+            g.SameLine(playEnd + 12f);
+            var statusRect = g.Reserve(room, g.Theme.ButtonHeight);
+            g.LabelRect(statusRect, $"{Scene.Name}  ·  {SelectionName()}", g.Theme.TextDim, g.Theme.FontSize, FontWeight.Regular, TextAlign.Left);
         }
-
-        g.SameLine();
-        g.VerticalSeparator();
-
-        g.SameLine();
-        if (g.Button("Undo", 64f)) Undo();
-        g.Tooltip("Undo the last change (Ctrl+Z). In the UI tab: the last change to the game UI.");
-        g.SameLine();
-        if (g.Button("Redo", 64f)) Redo();
-        g.Tooltip("Redo (Ctrl+Y or Ctrl+Shift+Z).");
-
-        g.SameLine();
-        g.VerticalSeparator();
-
-        ToolButton(IconKind.Select, "Select (Q)", EditorTool.Select);
-        ToolButton(IconKind.Move, "Move (W)", EditorTool.Move);
-        ToolButton(IconKind.Rotate, "Rotate (E)", EditorTool.Rotate);
-        ToolButton(IconKind.Scale, "Scale (R)", EditorTool.Scale);
-        ToolButton(IconKind.Terrain, "Terrain brush (T)", EditorTool.Terrain);
-
-        g.SameLine();
-        g.VerticalSeparator();
-
-        g.SameLine();
-        if (g.Button(Space == GizmoSpace.World ? "World" : "Local", 76f)) Space = Space == GizmoSpace.World ? GizmoSpace.Local : GizmoSpace.World;
-        g.Tooltip("Gizmo orientation: world axes or the object's own axes.");
-
-        g.SameLine();
-        bool snap = Settings.SnapEnabled;
-        if (g.Checkbox("Snap", ref snap, g.Theme.ButtonHeight))
-        {
-            Settings.SnapEnabled = snap;
-            ApplySnapSettings();
-        }
-        g.Tooltip("Snap moves, rotations and scales to the steps set in Settings.");
-
-        g.SameLine();
+        g.SameLine(menusAt);
         var renderer = _window.Renderer;
         if (g.IconTextButton(IconKind.Eye, renderer.View == Core.DebugView.Final ? "View" : renderer.View.ToString(), 120f) || WantsMenu("view"))
             g.TogglePopup("##debugview", g.LastItemRect);
@@ -220,6 +234,17 @@ public sealed partial class MapEditor
             g.EndPopup();
         }
 
+        if (!Playing)
+        {
+            g.SameLine();
+            if (g.IconTextButton(IconKind.Save, "Save", 100f)) Compile();
+            g.Tooltip("Save (Ctrl+S): compile the scripts, then write the game (every scene) into the generated-game folder,\nwith the models, textures and sounds it needs. Ship it with: dotnet publish <generated-game> -c Release -r <platform> (only the game and its runtime, no editor)");
+            g.SameLine();
+            if (WantsMenu("build")) _buildOpen = true;
+            if (g.IconTextButton(IconKind.Cube, "Build", 100f, _buildOpen ? ButtonStyle.Primary : ButtonStyle.Normal)) ToggleBuildWindow();
+            g.Tooltip("Build settings: compilation type, splash screen...");
+        }
+
         g.SameLine();
         if (g.IconButton(IconKind.Folder, "projects") || WantsMenu("projects")) g.TogglePopup("##projects", g.LastItemRect);
         g.Tooltip(Paths != null ? $"Project: {Paths.Name}" : "Projects");
@@ -248,9 +273,7 @@ public sealed partial class MapEditor
         g.Tooltip("Editor settings");
         DrawSettingsPopup();
 
-        g.SameLine();
-        var statusRect = g.Reserve(0f, g.Theme.ButtonHeight);
-        g.LabelRect(statusRect.Deflate(8f, 0f), $"{Scene.Name}  ·  {SelectionName()}", g.Theme.TextDim, g.Theme.FontSize, FontWeight.Regular, TextAlign.Left);
+        _menuGroupWidth = g.LastItemRect.Right - G.Theme.WindowPadding - menusAt;
     }
 
     /// <summary>True once, on the frame the command line asked (--menu) for this toolbar menu to be open.</summary>
@@ -269,8 +292,8 @@ public sealed partial class MapEditor
         g.Heading(Paths?.Name ?? "No project");
         if (Paths != null) g.TextWrapped(Paths.Root, dim: true);
         g.Spacing(4f);
-        g.TextWrapped("Opens the project launcher again, to open another project or create a new one. Press Compile first: " +
-                      "the map is saved only by Compile.", dim: true);
+        g.TextWrapped("Opens the project launcher again, to open another project or create a new one. Press Save first: " +
+                      "switching does not keep unsaved changes.", dim: true);
         g.Spacing(4f);
         if (g.Button("Switch project...", 0f, ButtonStyle.Primary)) SwitchProject();
 
@@ -289,6 +312,7 @@ public sealed partial class MapEditor
     {
         try
         {
+            if (!ConfirmExit()) return;   // unsaved files: ask before a second editor is started
             string? exe = Environment.ProcessPath;
             if (exe == null) { Say("Could not restart the editor.", error: true); return; }
 
@@ -316,10 +340,10 @@ public sealed partial class MapEditor
         : GrassSelected ? "Grass"
         : "Nothing selected";
 
-    private void ToolButton(IconKind icon, string tip, EditorTool tool)
+    private void ToolButton(IconKind icon, string tip, EditorTool tool, bool first = false)
     {
         var g = G;
-        g.SameLine();
+        if (!first) g.SameLine();
         if (g.IconButton(icon, tip, Tool == tool))
         {
             Tool = tool;
@@ -335,6 +359,9 @@ public sealed partial class MapEditor
         if (!g.BeginPopup("##settings", 340f)) return;
 
         g.Heading("Editor settings");
+        bool builtIn = Settings.BuiltInCodeEditor;
+        if (g.Checkbox("Built-in code editor", ref builtIn)) Settings.BuiltInCodeEditor = builtIn;
+        g.Tooltip("Open scripts and shaders in the editor itself. Off: in the program below.");
         string editor = Settings.ExternalEditor;
         if (g.InputText("Script editor", ref editor, "code")) Settings.ExternalEditor = editor;
         g.TextWrapped("The program that opens scripts: code (Visual Studio Code), rider, notepad... or default for the system's own choice.", dim: true);
@@ -369,7 +396,7 @@ public sealed partial class MapEditor
             string hint = Playing ? $"PLAYING  {Scene.Name}" : UiMode ? "UI designer: click to select, drag to move, corner to resize"
                 : Tool == EditorTool.Terrain ? "Terrain brush: left-drag to sculpt" : "RMB + WASD fly   F focus   Del delete   Ctrl+D duplicate";
             var chip = new UiRect(vp.X + 12f, vp.Bottom - 38f, g.MeasureText(hint, 12f, FontWeight.Medium) + 24f, 26f);
-            g.PanelRect(chip, Playing ? new SKColor(220, 70, 70, 230) : new SKColor(10, 12, 16, 170), 13f, SKColors.Transparent);
+            g.PanelRect(chip, Playing ? new SKColor(220, 70, 70, 230) : new SKColor(20, 20, 20, 180), g.Theme.Rounding, SKColors.Transparent);
             g.LabelRect(chip, hint, SKColors.White, 12f, FontWeight.Medium, TextAlign.Center);
         }
         g.End();
@@ -510,7 +537,7 @@ public sealed partial class MapEditor
 
         if (!g.IsLastItemHovered) return;
         if (g.DragPayload is HierarchyDrag or PaletteItem { Kind: "script" })
-            g.PanelRect(g.LastItemRect, SKColors.Transparent, 4f, g.Theme.Accent, 1.5f);
+            g.PanelRect(g.LastItemRect, SKColors.Transparent, g.Theme.Rounding, g.Theme.Accent, 1.5f);
         if (!g.TryGetDrop(out var payload, out _)) return;
         if (payload is PaletteItem { Kind: "script" } script) AttachScript(obj, script);
         else if (payload is HierarchyDrag drag) Attach(drag.Item, obj);
@@ -524,7 +551,7 @@ public sealed partial class MapEditor
         g.Spacing(4f);
         var rect = g.Reserve(0f, 30f);
         bool over = g.IsLastItemHovered;
-        g.PanelRect(rect, over ? new SKColor(80, 140, 255, 50) : SKColors.Transparent, 5f, g.Theme.Accent, 1.5f);
+        g.PanelRect(rect, over ? g.Theme.Selection : SKColors.Transparent, g.Theme.Rounding, g.Theme.Accent, 1.5f);
         g.LabelRect(rect, "Drop here: back to the scene", g.Theme.TextDim, g.Theme.FontSize, FontWeight.Regular, TextAlign.Center);
         if (over && g.TryGetDrop(out var payload, out _) && payload is HierarchyDrag dropped) Detach(dropped.Item);
     }
@@ -886,11 +913,13 @@ public sealed partial class MapEditor
         var g = G;
         DrawPrefabSection(obj);
 
-        g.SeparatorText("Collision");
-        g.Choose("Mode", obj.OwnCollision, v => obj.Collision = v);
-        if (Scene.CustomCollisions && !obj.IsCollisionShape)
-            g.Check("Keep with your collisions", obj.KeepCollision, v => obj.KeepCollision = v);
-        if (obj.Model.SourcePath != null) g.TextDim($"Imported from {Path.GetFileName(obj.Model.SourcePath)}");
+        if (g.CollapsingHeader("Collision##inspector"))
+        {
+            g.Choose("Mode", obj.OwnCollision, v => obj.Collision = v);
+            if (Scene.CustomCollisions && !obj.IsCollisionShape)
+                g.Check("Keep with your collisions", obj.KeepCollision, v => obj.KeepCollision = v);
+            if (obj.Model.SourcePath != null) g.TextDim($"Imported from {Path.GetFileName(obj.Model.SourcePath)}");
+        }
 
         g.SeparatorText("Scripts");
         for (int i = 0; i < obj.Scripts.Count; i++)
@@ -932,7 +961,7 @@ public sealed partial class MapEditor
     private void DrawPrefabSection(GameObject obj)
     {
         var g = G;
-        g.SeparatorText("Prefab");
+        if (!g.CollapsingHeader("Prefab##inspector")) return;
         if (Playing)
         {
             g.TextDim(obj.PrefabName != null ? $"Instance of '{obj.PrefabName}'. Stop playing to change prefabs." : "Stop playing to save prefabs.");

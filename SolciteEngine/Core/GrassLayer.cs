@@ -210,7 +210,7 @@ public sealed class GrassLayer : IDisposable
     private const int DataVersion = 1;
 
     /// <summary>
-    /// Writes every blade to a small binary file (header, count, then four floats per blade). The Compile button
+    /// Writes every blade to a small binary file (header, count, then four floats per blade). The Save button
     /// ships it instead of pasting a huge base64 string into the generated code.
     /// </summary>
     public void SaveData(string file)

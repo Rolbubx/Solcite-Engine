@@ -81,8 +81,8 @@ public sealed partial class Gui
 
         float box = MathF.Min(rect.Height - 4f, 22f);
         var b = new UiRect(rect.X, rect.CenterY - box * 0.5f, box, box);
-        FillRect(Canvas, b, 4f, Lerp(Lerp(Theme.Frame, Theme.FrameHover, hv), Theme.Accent, t));
-        StrokeRect(Canvas, b.Deflate(0.5f), 4f, Lerp(Lerp(Theme.Border, Theme.BorderHover, hv), Theme.Accent, t));
+        FillRect(Canvas, b, 4f, Lerp(Lerp(Theme.Game.Frame, Theme.Game.FrameHover, hv), Theme.Game.Accent, t));
+        StrokeRect(Canvas, b.Deflate(0.5f), 4f, Lerp(Lerp(Theme.Game.Border, Theme.Game.BorderHover, hv), Theme.Game.Accent, t));
         if (t > 0.05f) Icons.Draw(Canvas, IconKind.Check, b.Deflate(box * 0.17f), WithAlpha(SKColors.White, (byte)(255 * t)), 2f);
         DrawText(Canvas, text, new UiRect(b.Right + 8f, rect.Y, rect.Width - box - 8f, rect.Height), textColor, TextAlign.Left, fontSize);
         return clicked;
@@ -114,7 +114,7 @@ public sealed partial class Gui
         if (image == null)
         {
             FillRect(Canvas, rect, radius, new SKColor(60, 64, 74));
-            Icons.Draw(Canvas, IconKind.Image, rect.Deflate(MathF.Min(rect.Width, rect.Height) * 0.3f), Theme.TextDim);
+            Icons.Draw(Canvas, IconKind.Image, rect.Deflate(MathF.Min(rect.Width, rect.Height) * 0.3f), Theme.Game.TextDim);
             return;
         }
         Canvas.Save();

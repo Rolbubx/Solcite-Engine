@@ -7,7 +7,7 @@ using SolciteEngine.Utils;
 namespace SolciteEngine.Core;
 
 /// <summary>
-/// A game's assets in one compressed file (<c>Assets.pak</c>, written by the editor's Compile when the Build window asks for
+/// A game's assets in one compressed file (<c>Assets.pak</c>, written by the editor's Save when the Build window asks for
 /// it). Every entry is compressed on its own, so one can be read without touching the others: that is what makes the
 /// streaming work. <see cref="Extract"/> decompresses an entry the first time something asks for it (a model comes with
 /// the textures and files next to it) into a cache folder, and <see cref="StartPrefetch"/> does the rest in the background.

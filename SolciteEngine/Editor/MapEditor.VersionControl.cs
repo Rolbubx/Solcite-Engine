@@ -45,7 +45,7 @@ public sealed partial class MapEditor
 
         g.SeparatorText("Commit");
         g.InputText("Message", ref _commitMessage, "what changed?");
-        g.TextWrapped("Press Compile first: the map is saved only by Compile.", dim: true);
+        g.TextWrapped("Press Save first: only what is saved gets committed.", dim: true);
         if (g.Button("Commit all changes", 0f, vcs.Changes > 0 ? ButtonStyle.Primary : ButtonStyle.Normal) && vcs.Commit(_commitMessage)) _commitMessage = "";
 
         g.SeparatorText("GitHub");

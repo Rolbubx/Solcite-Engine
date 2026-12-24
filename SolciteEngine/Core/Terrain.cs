@@ -258,7 +258,7 @@ public sealed class Terrain : IDisposable
 
     /// <summary>
     /// Writes heights and colours to a small binary file (header, float32 heights row by row, then RGBA bytes).
-    /// The Compile button ships one per terrain instead of pasting huge base64 strings into the generated code.
+    /// The Save button ships one per terrain instead of pasting huge base64 strings into the generated code.
     /// </summary>
     public void SaveData(string file)
     {

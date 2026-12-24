@@ -307,6 +307,13 @@ public sealed class Window : GameWindow
 #endif
     }
 
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        // unsaved files in the code editor: the first close only warns
+        if (Editor != null && !Editor.ConfirmExit()) e.Cancel = true;
+        base.OnClosing(e);
+    }
+
     protected override void OnUnload()
     {
         base.OnUnload();

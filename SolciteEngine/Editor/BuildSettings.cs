@@ -13,7 +13,7 @@ public enum AssetPacking
     /// <summary>One compressed Assets.pak, unpacked when first used. Quick to build.</summary>
     Fast,
 
-    /// <summary>The same with stronger compression: a smaller download, a slower Compile.</summary>
+    /// <summary>The same with stronger compression: a smaller download, a slower Save.</summary>
     Small,
 }
 
@@ -31,7 +31,7 @@ public enum CompilationType
 }
 
 /// <summary>
-/// What the Build window sets. It is read by Compile and written into the generated game (its project file and its
+/// What the Build window sets. It is read by Save and written into the generated game (its project file and its
 /// start-up code), and kept in <c>build.json</c> at the root of the project. More options will be added here.
 /// </summary>
 public sealed class BuildSettings

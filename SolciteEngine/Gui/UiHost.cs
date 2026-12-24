@@ -16,6 +16,7 @@ public sealed class UiHost : IDisposable
     private readonly UiSurface _surface;
     private readonly UiFonts _fonts;
     private readonly UiFonts _gameFonts;
+    private readonly UiFonts _monoFonts;
     private readonly GuiInput _input = new();
     private bool _inFrame;
 
@@ -26,7 +27,8 @@ public sealed class UiHost : IDisposable
         _fonts = new UiFonts(Path.Combine(baseDir, "Assets", "Fonts"));
         _surface = new UiSurface(Path.Combine(baseDir, "Shaders"));
         _gameFonts = new UiFonts(Path.Combine(baseDir, "Assets", "Fonts"), UiFonts.GameFamily);
-        Gui = new Gui(_fonts) { GameFonts = _gameFonts };
+        _monoFonts = new UiFonts(Path.Combine(baseDir, "Assets", "Fonts"), UiFonts.MonoFamily);
+        Gui = new Gui(_fonts) { GameFonts = _gameFonts, MonoFonts = _monoFonts };
 
         _input.GetClipboard = () => _window.ClipboardString ?? "";
         _input.SetClipboard = text => _window.ClipboardString = text;
@@ -117,5 +119,6 @@ public sealed class UiHost : IDisposable
         _surface.Dispose();
         _fonts.Dispose();
         _gameFonts.Dispose();
+        _monoFonts.Dispose();
     }
 }

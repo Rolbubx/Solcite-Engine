@@ -5,7 +5,7 @@ using OpenTK.Mathematics;
 namespace SolciteEngine.Editor;
 
 // The scenes of the game, like Unity: the editor keeps every scene in memory and shows one at a time in the Hierarchy.
-// Each has its own environment, objects and post-processing Volume. Compile writes them all; the game starts with the
+// Each has its own environment, objects and post-processing Volume. Save writes them all; the game starts with the
 // first one and scripts switch with Game.LoadScene("Name").
 public sealed partial class MapEditor
 {
@@ -112,7 +112,7 @@ public sealed partial class MapEditor
         _scenes.Remove(scene);
         if (_sceneHistory.Remove(scene, out var history)) history.Clear();
         scene.Dispose();
-        Say($"Deleted the scene '{scene.Name}' (it is gone from the game at the next Compile).");
+        Say($"Deleted the scene '{scene.Name}' (it is gone from the game at the next Save).");
     }
 
     /// <summary>Puts the scene first: the game starts with it.</summary>

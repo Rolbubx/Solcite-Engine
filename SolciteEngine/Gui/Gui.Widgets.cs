@@ -12,6 +12,13 @@ public enum ButtonStyle
 
 public sealed partial class Gui
 {
+    private SKColor TextOn(ButtonStyle style) => style switch
+    {
+        ButtonStyle.Primary => Theme.OnAccent,
+        ButtonStyle.Danger => SKColors.White,
+        _ => Theme.Text,
+    };
+
     private static SKColor Lerp(SKColor a, SKColor b, float t)
     {
         t = Math.Clamp(t, 0f, 1f);
@@ -43,8 +50,7 @@ public sealed partial class Gui
         }
         var fill = held ? pressed : Lerp(normal, hover, hv);
         FillRect(Canvas, rect, Theme.Rounding, fill);
-        if (style == ButtonStyle.Normal) StrokeRect(Canvas, rect.Deflate(0.5f), Theme.Rounding, Lerp(Theme.Border, Theme.BorderHover, hv));
-        DrawText(Canvas, text, rect.Deflate(8f, 0f), style == ButtonStyle.Normal ? Theme.Text : SKColors.White, TextAlign.Center, Theme.FontSize, FontWeight.Medium);
+        DrawText(Canvas, text, rect.Deflate(8f, 0f), TextOn(style), TextAlign.Center, Theme.FontSize, FontWeight.Medium);
         return clicked;
     }
 
@@ -77,9 +83,8 @@ public sealed partial class Gui
         SKColor normal = style switch { ButtonStyle.Primary => Theme.Accent, ButtonStyle.Danger => Theme.Danger, _ => Theme.Button };
         SKColor hover = style switch { ButtonStyle.Primary => Theme.AccentHover, ButtonStyle.Danger => Lerp(Theme.Danger, SKColors.White, 0.18f), _ => Theme.ButtonHover };
         FillRect(Canvas, rect, Theme.Rounding, held ? Lerp(normal, SKColors.Black, 0.2f) : Lerp(normal, hover, hv));
-        if (style == ButtonStyle.Normal) StrokeRect(Canvas, rect.Deflate(0.5f), Theme.Rounding, Lerp(Theme.Border, Theme.BorderHover, hv));
 
-        var color = style == ButtonStyle.Normal ? Theme.Text : SKColors.White;
+        var color = TextOn(style);
         Icons.Draw(Canvas, icon, new UiRect(rect.X + 9f, rect.Y + 6f, 16f, rect.Height - 12f), color);
         DrawText(Canvas, text, new UiRect(rect.X + 30f, rect.Y, rect.Width - 36f, rect.Height), color, TextAlign.Left, Theme.FontSize, FontWeight.Medium);
         return clicked;
@@ -101,7 +106,7 @@ public sealed partial class Gui
     public bool Toggle(string label, ref bool value)
     {
         var field = BeginField(label, Theme.FrameHeight);
-        var box = new UiRect(field.X, field.Y + 2f, field.Width, 22f);
+        var box = new UiRect(field.X, field.Y, field.Width, field.Height);
         return DrawCheckbox(GetId(label), box.WithWidth(22f), "", ref value);
     }
 
@@ -113,9 +118,9 @@ public sealed partial class Gui
         float hv = Fade(HashCode.Combine(id, 1), hovered);
 
         var box = new UiRect(rect.X, rect.Y + (rect.Height - 16f) * 0.5f, 16f, 16f);
-        FillRect(Canvas, box, 4f, Lerp(Lerp(Theme.Frame, Theme.FrameHover, hv), Theme.Accent, t));
-        StrokeRect(Canvas, box.Deflate(0.5f), 4f, Lerp(Lerp(Theme.Border, Theme.BorderHover, hv), Theme.Accent, t));
-        if (t > 0.05f) Icons.Draw(Canvas, IconKind.Check, box.Deflate(2.5f), WithAlpha(SKColors.White, (byte)(255 * t)), 1.9f);
+        FillRect(Canvas, box, Theme.Rounding, Lerp(Lerp(Theme.Frame, Theme.FrameHover, hv), Theme.Accent, t));
+        StrokeRect(Canvas, box.Deflate(0.5f), Theme.Rounding, Lerp(Lerp(Theme.Border, Theme.BorderHover, hv), Theme.Accent, t));
+        if (t > 0.05f) Icons.Draw(Canvas, IconKind.Check, box.Deflate(2.5f), WithAlpha(Theme.OnAccent, (byte)(255 * t)), 1.9f);
         if (text.Length > 0)
             DrawText(Canvas, text, new UiRect(box.Right + 8f, rect.Y, rect.Width - 24f, rect.Height), Theme.Text, TextAlign.Left, Theme.FontSize);
         return clicked;
@@ -152,7 +157,7 @@ public sealed partial class Gui
     {
         var field = BeginField(label, Theme.FrameHeight);
         int id = GetId(label);
-        var rect = field.Deflate(0f, 2f);
+        var rect = field.Deflate(0f, 1f);
         return SliderCore(id, rect, ref value, min, max, format);
     }
 
@@ -160,7 +165,7 @@ public sealed partial class Gui
     {
         float v = value;
         var field = BeginField(label, Theme.FrameHeight);
-        bool changed = SliderCore(GetId(label), field.Deflate(0f, 2f), ref v, min, max, "0");
+        bool changed = SliderCore(GetId(label), field.Deflate(0f, 1f), ref v, min, max, "0");
         if (changed) value = (int)MathF.Round(v);
         return changed;
     }
@@ -195,17 +200,17 @@ public sealed partial class Gui
         }
 
         float hv = Fade(id, hovered || _activeId == id);
-        FillRect(Canvas, rect, 5f, Lerp(Theme.Frame, Theme.FrameHover, hv));
+        FillRect(Canvas, rect, Theme.Rounding, Lerp(Theme.Frame, Theme.FrameHover, hv));
         float fraction = max > min ? Math.Clamp((value - min) / (max - min), 0f, 1f) : 0f;
         if (fraction > 0f)
         {
             var fill = new UiRect(rect.X, rect.Y, MathF.Max(10f, rect.Width * fraction), rect.Height);
             Canvas.Save();
-            Canvas.ClipRoundRect(new SKRoundRect(rect.ToSk(), 5f, 5f), SKClipOperation.Intersect, true);
-            FillRect(Canvas, fill, 5f, WithAlpha(Lerp(Theme.Accent, Theme.AccentHover, hv), 200));
+            Canvas.ClipRoundRect(new SKRoundRect(rect.ToSk(), Theme.Rounding, Theme.Rounding), SKClipOperation.Intersect, true);
+            FillRect(Canvas, fill, Theme.Rounding, WithAlpha(Lerp(Theme.Accent, Theme.AccentHover, hv), 110));
             Canvas.Restore();
         }
-        StrokeRect(Canvas, rect.Deflate(0.5f), 5f, Lerp(Theme.Border, Theme.BorderHover, hv));
+        StrokeRect(Canvas, rect.Deflate(0.5f), Theme.Rounding, Lerp(Theme.Border, Theme.BorderHover, hv));
         DrawText(Canvas, value.ToString(format, System.Globalization.CultureInfo.InvariantCulture), rect, Theme.Text, TextAlign.Center, Theme.FontSize, FontWeight.Medium);
         return changed;
     }
@@ -214,14 +219,14 @@ public sealed partial class Gui
     public bool DragFloat(string label, ref float value, float speed = 0.05f, float min = float.MinValue, float max = float.MaxValue, string format = "0.###")
     {
         var field = BeginField(label, Theme.FrameHeight);
-        return DragCore(GetId(label), field.Deflate(0f, 2f), ref value, speed, min, max, format, null, default);
+        return DragCore(GetId(label), field.Deflate(0f, 1f), ref value, speed, min, max, format, null, default);
     }
 
     public bool DragInt(string label, ref int value, int min = int.MinValue, int max = int.MaxValue)
     {
         float v = value;
         var field = BeginField(label, Theme.FrameHeight);
-        bool changed = DragCore(GetId(label), field.Deflate(0f, 2f), ref v, 0.15f, min, max, "0", null, default);
+        bool changed = DragCore(GetId(label), field.Deflate(0f, 1f), ref v, 0.15f, min, max, "0", null, default);
         if (changed) value = (int)MathF.Round(v);
         return changed;
     }
@@ -229,7 +234,7 @@ public sealed partial class Gui
     /// <summary>X / Y / Z fields in one row, with coloured axis letters.</summary>
     public bool DragVector3(string label, ref Vector3 value, float speed = 0.05f, string format = "0.###")
     {
-        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 2f);
+        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 1f);
         int id = GetId(label);
         float cell = (field.Width - 8f) / 3f;
         bool changed = false;
@@ -243,7 +248,7 @@ public sealed partial class Gui
 
     public bool DragVector2(string label, ref Vector2 value, float speed = 0.05f, string format = "0.###")
     {
-        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 2f);
+        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 1f);
         int id = GetId(label);
         float cell = (field.Width - 4f) / 2f;
         float x = value.X, y = value.Y;
@@ -255,7 +260,7 @@ public sealed partial class Gui
 
     public bool DragVector4(string label, ref Vector4 value, float speed = 0.05f, string format = "0.###")
     {
-        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 2f);
+        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 1f);
         int id = GetId(label);
         float cell = (field.Width - 12f) / 4f;
         float[] v = { value.X, value.Y, value.Z, value.W };
@@ -307,8 +312,8 @@ public sealed partial class Gui
         }
 
         float hv = Fade(id, hovered || _activeId == id);
-        FillRect(Canvas, rect, 5f, Lerp(Theme.Frame, Theme.FrameHover, hv));
-        StrokeRect(Canvas, rect.Deflate(0.5f), 5f, _activeId == id && _dragMoved ? Theme.Accent : Lerp(Theme.Border, Theme.BorderHover, hv));
+        FillRect(Canvas, rect, Theme.Rounding, Lerp(Theme.Frame, Theme.FrameHover, hv));
+        StrokeRect(Canvas, rect.Deflate(0.5f), Theme.Rounding, _activeId == id && _dragMoved ? Theme.Accent : Lerp(Theme.Border, Theme.BorderHover, hv));
         if (letter != null)
         {
             DrawText(Canvas, letter, new UiRect(rect.X + 7f, rect.Y, 14f, rect.Height), letterColor, TextAlign.Left, Theme.SmallFontSize, FontWeight.SemiBold);
@@ -329,13 +334,13 @@ public sealed partial class Gui
     public void ProgressBar(float fraction, string? overlay = null, float width = 0f, float height = 16f)
     {
         var rect = AllocItem(width, height);
-        FillRect(Canvas, rect, height * 0.5f, Theme.Frame);
+        FillRect(Canvas, rect, Theme.Rounding, Theme.Frame);
         float f = Math.Clamp(fraction, 0f, 1f);
         if (f > 0f)
         {
             Canvas.Save();
-            Canvas.ClipRoundRect(new SKRoundRect(rect.ToSk(), height * 0.5f, height * 0.5f), SKClipOperation.Intersect, true);
-            FillRect(Canvas, new UiRect(rect.X, rect.Y, MathF.Max(height, rect.Width * f), height), height * 0.5f, Theme.Accent);
+            Canvas.ClipRoundRect(new SKRoundRect(rect.ToSk(), Theme.Rounding, Theme.Rounding), SKClipOperation.Intersect, true);
+            FillRect(Canvas, new UiRect(rect.X, rect.Y, MathF.Max(height, rect.Width * f), height), Theme.Rounding, Theme.Accent);
             Canvas.Restore();
         }
         if (overlay != null) DrawText(Canvas, overlay, rect, Theme.Text, TextAlign.Center, Theme.SmallFontSize, FontWeight.Medium);
@@ -351,8 +356,8 @@ public sealed partial class Gui
         LastItemDoubleClicked = hovered && Input.MouseDoubleClicked[0];
         float hv = Fade(id, hovered);
 
-        if (selected) FillRect(Canvas, rect, 4f, Theme.Selection);
-        else if (hv > 0f) FillRect(Canvas, rect, 4f, WithAlpha(Theme.Hover, (byte)(Theme.Hover.Alpha * hv)));
+        if (selected) FillRect(Canvas, rect, Theme.Rounding, Theme.Selection);
+        else if (hv > 0f) FillRect(Canvas, rect, Theme.Rounding, WithAlpha(Theme.Hover, (byte)(Theme.Hover.Alpha * hv)));
 
         float x = rect.X + 8f;
         if (icon != IconKind.None)
@@ -376,8 +381,8 @@ public sealed partial class Gui
         LastItemDoubleClicked = hovered && Input.MouseDoubleClicked[0];
         float hv = Fade(id, hovered);
 
-        if (selected) FillRect(Canvas, rect, 6f, Theme.Selection);
-        else if (hv > 0f) FillRect(Canvas, rect, 6f, WithAlpha(Theme.Hover, (byte)(Theme.Hover.Alpha * hv)));
+        if (selected) FillRect(Canvas, rect, Theme.Rounding, Theme.Selection);
+        else if (hv > 0f) FillRect(Canvas, rect, Theme.Rounding, WithAlpha(Theme.Hover, (byte)(Theme.Hover.Alpha * hv)));
 
         float iconSize = size * 0.4f;
         var iconRect = new UiRect(rect.CenterX - iconSize * 0.5f, rect.Y + size * 0.14f, iconSize, iconSize);

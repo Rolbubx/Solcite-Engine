@@ -11,6 +11,9 @@ public sealed class EditorSettings
     /// <summary>The program that opens scripts: "code" (Visual Studio Code), "rider", "notepad"... or "default".</summary>
     public string ExternalEditor { get; set; } = "code";
 
+    /// <summary>Open scripts and shaders in the editor's own code editor rather than in <see cref="ExternalEditor"/>.</summary>
+    public bool BuiltInCodeEditor { get; set; } = true;
+
     /// <summary>Recompile the scripts automatically when a file in Scripts/ is saved.</summary>
     public bool AutoCompile { get; set; } = true;
 

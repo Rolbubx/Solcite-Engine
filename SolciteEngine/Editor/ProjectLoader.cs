@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace SolciteEngine.Editor;
 
 /// <summary>
-/// Opens the map a project saved with Compile. The generated game (<c>Generated/GeneratedGame/**/*.cs</c>) is compiled
+/// Opens the map a project saved with Save. The generated game (<c>Generated/GeneratedGame/**/*.cs</c>) is compiled
 /// together with the project's scripts in memory and its <c>GameGenerator.Build</c> is called, so a project of its own
 /// reopens exactly as it was left (the engine sandbox has its generated map compiled in).
 /// </summary>

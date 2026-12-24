@@ -238,8 +238,8 @@ public sealed class UiCanvas : IDisposable
                 }
                 else
                 {
-                    g.PanelRect(rect, g.Theme.Frame, 5f, g.Theme.Border, 1f);
-                    g.ProgressRect(rect, Fraction(e), ToSk(e.Fill), g.Theme.Frame, 5f);
+                    g.PanelRect(rect, Theme.Game.Frame, 5f, Theme.Game.Border, 1f);
+                    g.ProgressRect(rect, Fraction(e), ToSk(e.Fill), Theme.Game.Frame, 5f);
                 }
                 break;
 
@@ -256,7 +256,7 @@ public sealed class UiCanvas : IDisposable
                 else
                 {
                     float box = MathF.Min(rect.Height - 4f, 22f);
-                    g.PanelRect(new UiRect(rect.X, rect.CenterY - box * 0.5f, box, box), e.Checked ? g.Theme.Accent : g.Theme.Frame, 4f, g.Theme.Border, 1f);
+                    g.PanelRect(new UiRect(rect.X, rect.CenterY - box * 0.5f, box, box), e.Checked ? Theme.Game.Accent : Theme.Game.Frame, 4f, Theme.Game.Border, 1f);
                     g.LabelRect(new UiRect(rect.X + box + 8f, rect.Y, rect.Width - box - 8f, rect.Height), e.Text, text, font, weight, TextAlign.Left);
                 }
                 break;
@@ -273,9 +273,9 @@ public sealed class UiCanvas : IDisposable
                 }
                 else
                 {
-                    g.PanelRect(rect, g.Theme.Frame, 5f, g.Theme.Border, 1f);
+                    g.PanelRect(rect, Theme.Game.Frame, 5f, Theme.Game.Border, 1f);
                     bool empty = e.Text.Length == 0;
-                    g.LabelRect(rect.Deflate(8f, 0f), empty ? e.Hint : e.Text, empty ? g.Theme.TextDisabled : g.Theme.Text, font, FontWeight.Regular, TextAlign.Left);
+                    g.LabelRect(rect.Deflate(8f, 0f), empty ? e.Hint : e.Text, empty ? Theme.Game.TextDisabled : Theme.Game.Text, font, FontWeight.Regular, TextAlign.Left);
                 }
                 break;
 

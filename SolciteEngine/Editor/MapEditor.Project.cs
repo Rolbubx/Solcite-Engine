@@ -11,7 +11,7 @@ public sealed partial class MapEditor
     private static readonly string[] BottomTabs = { "Project", "Console", "API" };
     private static readonly IconKind[] BottomIcons = { IconKind.Folder, IconKind.Text, IconKind.Code };
     private const int BottomProject = 0, BottomConsole = 1;
-    private const float BottomHeader = 40f, FolderColumn = 170f;
+    private const float BottomHeader = 26f, FolderColumn = 170f;
 
     private enum ProjectFolder { Shapes, Models, Prefabs, Scripts, Shaders, Sounds }
 
@@ -66,7 +66,7 @@ public sealed partial class MapEditor
         {
             int errors = _output.Count(o => o.error);
             var labels = new[] { BottomTabs[0], errors > 0 ? $"Console ({errors})" : BottomTabs[1], BottomTabs[2] };
-            _bottomTab = g.TabBar("bottomtabs", labels, _bottomTab, BottomIcons, compact: true);
+            _bottomTab = g.TabBar("bottomtabs", labels, _bottomTab, BottomIcons, flush: true);
         }
         g.End();
 
@@ -440,6 +440,13 @@ public sealed partial class MapEditor
     };
 
     private void OpenInEditor(string path)
+    {
+        if (Paths == null) return;
+        if (Settings.BuiltInCodeEditor && IsCodeFile(path) && File.Exists(path)) OpenDocument(path);
+        else OpenExternally(path);
+    }
+
+    private void OpenExternally(string path)
     {
         if (Paths == null) return;
         if (!ExternalEditor.Open(Settings.ExternalEditor, Paths.Root, path, out var message)) Say(message, error: true);
