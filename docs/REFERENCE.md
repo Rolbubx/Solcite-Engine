@@ -450,7 +450,8 @@ Hooks: `OnStart`, `OnUpdate(dt)`, `OnLateUpdate(dt)` (after every object updated
   (`GamepadButton.A` is PlayStation's Cross). `PlayerController`, `GameCamera`, the free camera and the game's menus
   (D-pad, A, B) work with them already. On a DualSense plugged in by USB (`HasAdaptiveTriggers`),
   `SetLeftTriggerEffect`/`SetRightTriggerEffect` take `TriggerEffect.Resistance(start, force)`,
-  `.Weapon(start, end, force)`, `.Vibration(start, force, frequency)` or `.Off`, and `Rumble(strong, weak, seconds)` shakes it. For an unknown pad, put an SDL `gamecontrollerdb.txt` in `Assets`.
+  `.Weapon(start, end, force)`, `.Vibration(start, force, frequency)` or `.Off`. `Rumble(strong, weak, seconds)` shakes any
+  controller with motors (Xbox, PlayStation and others). For an unknown pad, put an SDL `gamecontrollerdb.txt` in `Assets`.
 - **Input**: `IsKeyDown`, `WasKeyPressed`, `WasKeyReleased`, `IsMouseDown`, `WasMousePressed`, `WasMouseReleased`,
   `MousePosition`, `MouseDelta`, `MouseScroll`, `IsMouseOverUi`, `MouseWorldPosition`, `MouseHit`, `CursorLocked`,
   `FreeCamera` (false = WASD no longer flies the camera).

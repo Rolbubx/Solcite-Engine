@@ -210,7 +210,7 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 | Feature | Description |
 |---|---|
 | [Controllers](#controllers) | Xbox, PlayStation, Switch and other gamepads, up to 4 players, menus included. |
-| [Adaptive triggers](#dualsense-adaptive-triggers) | A DualSense's triggers resist, click or shake as your scripts say. |
+| [Adaptive triggers](#dualsense-adaptive-triggers) | A DualSense's triggers resist, click or shake as your scripts say, and controllers rumble. |
 | [SAAIL](docs/REFERENCE.md#saail-real-time-indirect-light-everywhere) | Real-time bounced light everywhere around the camera, down to where things touch: one checkbox, nothing to bake or place. [More above](#saail). |
 | [ASAIL](docs/REFERENCE.md#asail-rays-through-triangles) | SAAIL's advanced mode: rays through the real triangles of the scene, without ray tracing hardware. [More above](#asail). |
 | [SATS](docs/REFERENCE.md#performance) | Textures compressed to BC7 and BC5 in the background, kept on disk and shipped with exported games. [More above](#sats). |
@@ -274,7 +274,7 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 | **Rendering** | PBR materials, image-based lighting, reflection probes, real-time indirect light (SAAIL, ASAIL, irradiance volumes), cascaded, spot and contact shadows, water with buoyancy and wakes, puddles, rain, grass, volumetric fog and clouds, decals |
 | **Performance** | Mesh LODs, cluster LOD (SAOS), texture compression (SATS), instancing, frustum and Hi-Z occlusion culling, shader cache |
 | **Post-processing** | TAA, SSAO, SSGI, SSR, bloom, depth of field, motion blur, sun shafts, lens flare, ACES / AgX / Reinhard tone mapping, colour grading and LUTs, custom screen shaders |
-| **Input** | Keyboard, mouse, gamepads (Xbox, PlayStation, Switch and others), DualSense adaptive triggers and rumble |
+| **Input** | Keyboard, mouse, gamepads (Xbox, PlayStation, Switch and others), rumble, DualSense adaptive triggers |
 | **Physics** | BepuPhysics rigid bodies, joints, triggers, raycasts, mesh collision |
 | **Animation** | GPU skinning, cross-fades, animation events, wind-driven foliage |
 | **AI navigation** | Navmesh baking, A* pathfinding, `NavMeshAgent` |
@@ -356,7 +356,7 @@ For a pad that is not recognised, put an SDL `gamecontrollerdb.txt` in your proj
 
 ### DualSense adaptive triggers
 
-With a PS5 DualSense **plugged in by USB**, scripts change how L2 and R2 feel, and shake the controller:
+With a PS5 DualSense **plugged in by USB**, scripts change how L2 and R2 feel:
 
 ```csharp
 var pad = Game.Gamepad;
@@ -367,13 +367,14 @@ pad.SetRightTriggerEffect(TriggerEffect.Off);                      // free again
 ```
 
 There is also `TriggerEffect.Vibration(start, force, frequency)`. The triggers are freed by themselves when the game stops or
-loses focus. Other controllers ignore these calls. See the [reference](docs/REFERENCE.md#scripts).
+loses focus. Other controllers ignore the trigger effects, but `Rumble` also works on Xbox and other controllers with
+motors. See the [reference](docs/REFERENCE.md#scripts).
 
 ## Current limitations
 
 SolciteEngine is at an early stage (0.1):
 
-- **Adaptive triggers and rumble on the DualSense over USB only**: no rumble on other controllers.
+- **Adaptive triggers on the DualSense over USB only**.
 - **No multiplayer for games**: live co-editing is for the editor only, and its traffic is not encrypted.
 - **No mobile, web or console builds**, and OpenGL only (no Vulkan, DirectX or Metal).
 - **No ready-made macOS download**: build from source.
