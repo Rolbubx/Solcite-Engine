@@ -72,6 +72,14 @@ float sunReaches(vec3 p, vec3 n, float facing)
     return mix(lit, blurred, soft);
 }
 
+// How much the depth of the surface at this pixel (z) changes over one pixel across and one down
+float depthPerPixel(float z)
+{
+    float r = linearDepth(texture(uDepth, vUV + vec2(uTexel.x, 0)).r), l = linearDepth(texture(uDepth, vUV - vec2(uTexel.x, 0)).r);
+    float u = linearDepth(texture(uDepth, vUV + vec2(0, uTexel.y)).r), d = linearDepth(texture(uDepth, vUV - vec2(0, uTexel.y)).r);
+    return min(abs(r - z), abs(l - z)) + min(abs(u - z), abs(d - z));   // the closer neighbour: not across an edge
+}
+
 void main()
 {
     vec3 color = texture(uInput, vUV).rgb;
@@ -96,9 +104,9 @@ void main()
     vec4 c1 = uViewProj * vec4(end, 1.0);
     if (c0.w <= 0.0001 || c1.w <= 0.0001) { FragColor = vec4(color, 1.0); return; }   // ray leaves the view in front/behind
 
-    vec3 s0 = vec3(c0.xy / c0.w * 0.5 + 0.5, c0.w);   // xy = uv, z = linear view depth
-    vec3 s1 = vec3(c1.xy / c1.w * 0.5 + 0.5, c1.w);
-
+    // Ignore tiny differences (self-shadowing, depth noise). The depth read for a point of the ray is that of the middle
+    // of a pixel: on a surface seen at a shallow angle that alone is a large difference, which showed as rows of dots.
+    float bias = 0.02 + 0.004 * c0.w + depthPerPixel(c0.w);
     float jitter = ign(gl_FragCoord.xy);
     float shadow = 0.0;
     for (int i = 0; i < uSteps; i++)
@@ -106,13 +114,13 @@ void main()
         float t = (float(i) + jitter + 0.5) / float(uSteps);
         // t grows quadratically: fine steps near the surface (where contact shadows live), wider ones further out
         t = t * t;
-        vec3 s = mix(s0, s1, t);
+        vec4 at = mix(c0, c1, t);
+        vec3 s = vec3(at.xy / at.w * 0.5 + 0.5, at.w);   // xy = uv, z = linear view depth
         if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0) break;
 
         float sceneZ = linearDepth(texture(uDepth, s.xy).r);
         float diff = s.z - sceneZ;   // > 0: the ray is behind the visible surface
-        // Ignore tiny differences (self-shadowing, depth noise) and anything much deeper than the blocker is thick
-        float bias = 0.02 + 0.004 * s0.z;
+        // Nor anything much deeper than the blocker is thick
         if (diff > bias && diff < uThickness) { shadow = 1.0; break; }
     }
 

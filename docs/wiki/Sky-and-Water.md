@@ -88,8 +88,10 @@ ledges and comes to rest, held back by terrain and solid objects.
 - **Stop** puts the water back as it was before **Play**.
 
 ```csharp
+using SolciteEngine.Core.Fluid;
+
 var river = new FluidVolume(0, -5, 0, 32, 32);   // x, lowest level, z, width, depth
-river.Sources.Add(new FluidSource { Position = new Vector3(0, 4, -10), Rate = 0.5f });   // m3 per second
+river.Sources.Add(new FluidSource { Position = new Vector3(0, 4, -10), Rate = 0.5f });   // cubic metres per second
 Scene.Add(river);
 river.Fill(new Vector3(0, 0, 5), 1f);   // the hollow there, up to a height
 ```
