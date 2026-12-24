@@ -71,7 +71,7 @@ public sealed partial class MapEditor
 
         if (g.Begin("Left", left, dock))
         {
-            _leftTab = g.TabBar("lefttabs", LeftTabs, _leftTab, LeftIcons, compact: true);
+            _leftTab = g.TabBar("lefttabs", LeftTabs, _leftTab, LeftIcons, flush: true);
             g.Spacing(4f);
             if (UiMode) DrawUiTree();
             else DrawHierarchy();
@@ -80,7 +80,7 @@ public sealed partial class MapEditor
 
         if (g.Begin("Right", right, dock))
         {
-            _rightTab = g.TabBar("righttabs", RightTabs, _rightTab, RightIcons, compact: true);
+            _rightTab = g.TabBar("righttabs", RightTabs, _rightTab, RightIcons, flush: true);
             g.Spacing(4f);
             if (_rightTab == RightInspector) DrawInspectorPanel();
             else _window.DebugUI.DrawRender();
@@ -104,11 +104,53 @@ public sealed partial class MapEditor
 
     // ---- toolbar ---------------------------------------------------------------------------------
 
+    // Widths of the middle and right groups as last drawn, to place them (a frame late, which nobody sees).
+    private float _playGroupWidth = 96f, _menuGroupWidth = 480f;
+
     private void DrawToolbar()
     {
         var g = G;
         g.Spacing(2f);
+        float line = g.AvailableWidth;
 
+        // Left: the tools.
+        ToolButton(IconKind.Select, "Select (Q)", EditorTool.Select, first: true);
+        ToolButton(IconKind.Move, "Move (W)", EditorTool.Move);
+        ToolButton(IconKind.Rotate, "Rotate (E)", EditorTool.Rotate);
+        ToolButton(IconKind.Scale, "Scale (R)", EditorTool.Scale);
+        ToolButton(IconKind.Terrain, "Terrain brush (T)", EditorTool.Terrain);
+
+        g.SameLine();
+        g.VerticalSeparator();
+
+        g.SameLine();
+        if (g.Button(Space == GizmoSpace.World ? "World" : "Local", 76f)) Space = Space == GizmoSpace.World ? GizmoSpace.Local : GizmoSpace.World;
+        g.Tooltip("Gizmo orientation: world axes or the object's own axes.");
+
+        g.SameLine();
+        bool snap = Settings.SnapEnabled;
+        if (g.Checkbox("Snap", ref snap, g.Theme.ButtonHeight))
+        {
+            Settings.SnapEnabled = snap;
+            ApplySnapSettings();
+        }
+        g.Tooltip("Snap moves, rotations and scales to the steps set in Settings.");
+
+        g.SameLine();
+        g.VerticalSeparator();
+
+        g.SameLine();
+        if (g.Button("Undo", 64f)) Undo();
+        g.Tooltip("Undo the last change (Ctrl+Z). In the UI tab: the last change to the game UI.");
+        g.SameLine();
+        if (g.Button("Redo", 64f)) Redo();
+        g.Tooltip("Redo (Ctrl+Y or Ctrl+Shift+Z).");
+
+        float leftEnd = g.LastItemRect.Right - G.Theme.WindowPadding;
+
+        // Middle: Play, centred unless the window is too narrow for it.
+        float playAt = MathF.Max(leftEnd + 12f, (line - _playGroupWidth) * 0.5f);
+        g.SameLine(playAt);
         if (Playing)
         {
             if (g.IconTextButton(IconKind.Stop, "Stop", 96f, ButtonStyle.Danger)) Stop();
@@ -133,52 +175,19 @@ public sealed partial class MapEditor
                 ? "Back to the game camera (what the player sees)."
                 : "Detach the view from the game camera: fly around with the right mouse button + WASD while the game runs.");
         }
-        else
+        float playEnd = g.LastItemRect.Right - G.Theme.WindowPadding;
+        _playGroupWidth = playEnd - playAt;
+
+        // Right: the view, the map and the menus.
+        float menusAt = MathF.Max(playEnd + 12f, line - _menuGroupWidth);
+        float room = menusAt - playEnd - 24f;
+        if (room >= 80f)
         {
-            if (g.IconTextButton(IconKind.Compile, "Compile", 120f)) Compile();
-            g.Tooltip("Compile the scripts, then write the game (every scene) into the generated-game folder,\nwith the models, textures and sounds it needs. Ship it with: dotnet publish <generated-game> -c Release -r <platform> (only the game and its runtime, no editor)");
-            g.SameLine();
-            if (WantsMenu("build")) _buildOpen = true;
-            if (g.IconTextButton(IconKind.Cube, "Build", 100f, _buildOpen ? ButtonStyle.Primary : ButtonStyle.Normal)) ToggleBuildWindow();
-            g.Tooltip("Build settings: compilation type, splash screen...");
+            g.SameLine(playEnd + 12f);
+            var statusRect = g.Reserve(room, g.Theme.ButtonHeight);
+            g.LabelRect(statusRect, $"{Scene.Name}  ·  {SelectionName()}", g.Theme.TextDim, g.Theme.FontSize, FontWeight.Regular, TextAlign.Left);
         }
-
-        g.SameLine();
-        g.VerticalSeparator();
-
-        g.SameLine();
-        if (g.Button("Undo", 64f)) Undo();
-        g.Tooltip("Undo the last change (Ctrl+Z). In the UI tab: the last change to the game UI.");
-        g.SameLine();
-        if (g.Button("Redo", 64f)) Redo();
-        g.Tooltip("Redo (Ctrl+Y or Ctrl+Shift+Z).");
-
-        g.SameLine();
-        g.VerticalSeparator();
-
-        ToolButton(IconKind.Select, "Select (Q)", EditorTool.Select);
-        ToolButton(IconKind.Move, "Move (W)", EditorTool.Move);
-        ToolButton(IconKind.Rotate, "Rotate (E)", EditorTool.Rotate);
-        ToolButton(IconKind.Scale, "Scale (R)", EditorTool.Scale);
-        ToolButton(IconKind.Terrain, "Terrain brush (T)", EditorTool.Terrain);
-
-        g.SameLine();
-        g.VerticalSeparator();
-
-        g.SameLine();
-        if (g.Button(Space == GizmoSpace.World ? "World" : "Local", 76f)) Space = Space == GizmoSpace.World ? GizmoSpace.Local : GizmoSpace.World;
-        g.Tooltip("Gizmo orientation: world axes or the object's own axes.");
-
-        g.SameLine();
-        bool snap = Settings.SnapEnabled;
-        if (g.Checkbox("Snap", ref snap, g.Theme.ButtonHeight))
-        {
-            Settings.SnapEnabled = snap;
-            ApplySnapSettings();
-        }
-        g.Tooltip("Snap moves, rotations and scales to the steps set in Settings.");
-
-        g.SameLine();
+        g.SameLine(menusAt);
         var renderer = _window.Renderer;
         if (g.IconTextButton(IconKind.Eye, renderer.View == Core.DebugView.Final ? "View" : renderer.View.ToString(), 120f) || WantsMenu("view"))
             g.TogglePopup("##debugview", g.LastItemRect);
@@ -220,6 +229,17 @@ public sealed partial class MapEditor
             g.EndPopup();
         }
 
+        if (!Playing)
+        {
+            g.SameLine();
+            if (g.IconTextButton(IconKind.Compile, "Compile", 120f)) Compile();
+            g.Tooltip("Compile the scripts, then write the game (every scene) into the generated-game folder,\nwith the models, textures and sounds it needs. Ship it with: dotnet publish <generated-game> -c Release -r <platform> (only the game and its runtime, no editor)");
+            g.SameLine();
+            if (WantsMenu("build")) _buildOpen = true;
+            if (g.IconTextButton(IconKind.Cube, "Build", 100f, _buildOpen ? ButtonStyle.Primary : ButtonStyle.Normal)) ToggleBuildWindow();
+            g.Tooltip("Build settings: compilation type, splash screen...");
+        }
+
         g.SameLine();
         if (g.IconButton(IconKind.Folder, "projects") || WantsMenu("projects")) g.TogglePopup("##projects", g.LastItemRect);
         g.Tooltip(Paths != null ? $"Project: {Paths.Name}" : "Projects");
@@ -248,9 +268,7 @@ public sealed partial class MapEditor
         g.Tooltip("Editor settings");
         DrawSettingsPopup();
 
-        g.SameLine();
-        var statusRect = g.Reserve(0f, g.Theme.ButtonHeight);
-        g.LabelRect(statusRect.Deflate(8f, 0f), $"{Scene.Name}  ·  {SelectionName()}", g.Theme.TextDim, g.Theme.FontSize, FontWeight.Regular, TextAlign.Left);
+        _menuGroupWidth = g.LastItemRect.Right - G.Theme.WindowPadding - menusAt;
     }
 
     /// <summary>True once, on the frame the command line asked (--menu) for this toolbar menu to be open.</summary>
@@ -316,10 +334,10 @@ public sealed partial class MapEditor
         : GrassSelected ? "Grass"
         : "Nothing selected";
 
-    private void ToolButton(IconKind icon, string tip, EditorTool tool)
+    private void ToolButton(IconKind icon, string tip, EditorTool tool, bool first = false)
     {
         var g = G;
-        g.SameLine();
+        if (!first) g.SameLine();
         if (g.IconButton(icon, tip, Tool == tool))
         {
             Tool = tool;
@@ -885,11 +903,13 @@ public sealed partial class MapEditor
         var g = G;
         DrawPrefabSection(obj);
 
-        g.SeparatorText("Collision");
-        g.Choose("Mode", obj.OwnCollision, v => obj.Collision = v);
-        if (Scene.CustomCollisions && !obj.IsCollisionShape)
-            g.Check("Keep with your collisions", obj.KeepCollision, v => obj.KeepCollision = v);
-        if (obj.Model.SourcePath != null) g.TextDim($"Imported from {Path.GetFileName(obj.Model.SourcePath)}");
+        if (g.CollapsingHeader("Collision##inspector"))
+        {
+            g.Choose("Mode", obj.OwnCollision, v => obj.Collision = v);
+            if (Scene.CustomCollisions && !obj.IsCollisionShape)
+                g.Check("Keep with your collisions", obj.KeepCollision, v => obj.KeepCollision = v);
+            if (obj.Model.SourcePath != null) g.TextDim($"Imported from {Path.GetFileName(obj.Model.SourcePath)}");
+        }
 
         g.SeparatorText("Scripts");
         for (int i = 0; i < obj.Scripts.Count; i++)
@@ -931,7 +951,7 @@ public sealed partial class MapEditor
     private void DrawPrefabSection(GameObject obj)
     {
         var g = G;
-        g.SeparatorText("Prefab");
+        if (!g.CollapsingHeader("Prefab##inspector")) return;
         if (Playing)
         {
             g.TextDim(obj.PrefabName != null ? $"Instance of '{obj.PrefabName}'. Stop playing to change prefabs." : "Stop playing to save prefabs.");

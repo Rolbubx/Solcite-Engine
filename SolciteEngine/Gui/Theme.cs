@@ -50,12 +50,12 @@ public sealed class Theme
     public float SmallFontSize = 11f;
     public float HeadingFontSize = 15f;
     public float Rounding = 2f;
-    public float FrameHeight = 24f;
-    public float RowHeight = 24f;
+    public float FrameHeight = 22f;
+    public float RowHeight = 22f;
     public float ButtonHeight = 26f;
     public float TitleBarHeight = 30f;
     public float WindowPadding = 10f;
-    public float ItemSpacing = 6f;
+    public float ItemSpacing = 4f;
     public float IndentWidth = 14f;
     public float ScrollbarWidth = 6f;
     public float LabelRatio = 0.42f;

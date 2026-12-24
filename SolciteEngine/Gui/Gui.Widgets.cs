@@ -106,7 +106,7 @@ public sealed partial class Gui
     public bool Toggle(string label, ref bool value)
     {
         var field = BeginField(label, Theme.FrameHeight);
-        var box = new UiRect(field.X, field.Y + 2f, field.Width, 22f);
+        var box = new UiRect(field.X, field.Y, field.Width, field.Height);
         return DrawCheckbox(GetId(label), box.WithWidth(22f), "", ref value);
     }
 
@@ -157,7 +157,7 @@ public sealed partial class Gui
     {
         var field = BeginField(label, Theme.FrameHeight);
         int id = GetId(label);
-        var rect = field.Deflate(0f, 2f);
+        var rect = field.Deflate(0f, 1f);
         return SliderCore(id, rect, ref value, min, max, format);
     }
 
@@ -165,7 +165,7 @@ public sealed partial class Gui
     {
         float v = value;
         var field = BeginField(label, Theme.FrameHeight);
-        bool changed = SliderCore(GetId(label), field.Deflate(0f, 2f), ref v, min, max, "0");
+        bool changed = SliderCore(GetId(label), field.Deflate(0f, 1f), ref v, min, max, "0");
         if (changed) value = (int)MathF.Round(v);
         return changed;
     }
@@ -219,14 +219,14 @@ public sealed partial class Gui
     public bool DragFloat(string label, ref float value, float speed = 0.05f, float min = float.MinValue, float max = float.MaxValue, string format = "0.###")
     {
         var field = BeginField(label, Theme.FrameHeight);
-        return DragCore(GetId(label), field.Deflate(0f, 2f), ref value, speed, min, max, format, null, default);
+        return DragCore(GetId(label), field.Deflate(0f, 1f), ref value, speed, min, max, format, null, default);
     }
 
     public bool DragInt(string label, ref int value, int min = int.MinValue, int max = int.MaxValue)
     {
         float v = value;
         var field = BeginField(label, Theme.FrameHeight);
-        bool changed = DragCore(GetId(label), field.Deflate(0f, 2f), ref v, 0.15f, min, max, "0", null, default);
+        bool changed = DragCore(GetId(label), field.Deflate(0f, 1f), ref v, 0.15f, min, max, "0", null, default);
         if (changed) value = (int)MathF.Round(v);
         return changed;
     }
@@ -234,7 +234,7 @@ public sealed partial class Gui
     /// <summary>X / Y / Z fields in one row, with coloured axis letters.</summary>
     public bool DragVector3(string label, ref Vector3 value, float speed = 0.05f, string format = "0.###")
     {
-        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 2f);
+        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 1f);
         int id = GetId(label);
         float cell = (field.Width - 8f) / 3f;
         bool changed = false;
@@ -248,7 +248,7 @@ public sealed partial class Gui
 
     public bool DragVector2(string label, ref Vector2 value, float speed = 0.05f, string format = "0.###")
     {
-        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 2f);
+        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 1f);
         int id = GetId(label);
         float cell = (field.Width - 4f) / 2f;
         float x = value.X, y = value.Y;
@@ -260,7 +260,7 @@ public sealed partial class Gui
 
     public bool DragVector4(string label, ref Vector4 value, float speed = 0.05f, string format = "0.###")
     {
-        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 2f);
+        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 1f);
         int id = GetId(label);
         float cell = (field.Width - 12f) / 4f;
         float[] v = { value.X, value.Y, value.Z, value.W };

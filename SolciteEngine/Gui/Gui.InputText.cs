@@ -46,7 +46,7 @@ public sealed partial class Gui
     public bool InputText(string label, ref string value, string? hint = null)
     {
         var field = BeginField(label, Theme.FrameHeight);
-        bool changed = TextEditCore(GetId(label), field.Deflate(0f, 2f), value, false, hint, out string text);
+        bool changed = TextEditCore(GetId(label), field.Deflate(0f, 1f), value, false, hint, out string text);
         if (changed) value = text;
         return changed;
     }

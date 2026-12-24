@@ -161,7 +161,7 @@ public sealed class ProjectLauncher
     private void DrawNewTab(Gui.Gui g)
     {
         g.SeparatorText("Type");
-        _newKind = g.TabBar("newprojectkind", new[] { "Game", "Animation" }, _newKind, new[] { IconKind.Cube, IconKind.Camera }, compact: true);
+        _newKind = g.TabBar("newprojectkind", new[] { "Game", "Animation" }, _newKind, new[] { IconKind.Cube, IconKind.Camera });
         g.Spacing(4f);
         g.InputText("Name", ref _newName, _newKind == 1 ? "MyFilm" : "MyGame");
         g.InputText("Location", ref _newLocation, "folder that will contain the project");

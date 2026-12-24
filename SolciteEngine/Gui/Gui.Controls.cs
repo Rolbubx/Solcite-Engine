@@ -13,7 +13,7 @@ public sealed partial class Gui
     /// <summary>A drop-down list. Returns true when another entry was chosen.</summary>
     public bool Combo(string label, ref int index, IReadOnlyList<string> items)
     {
-        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 2f);
+        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 1f);
         int id = GetId(label);
         bool clicked = ButtonBehavior(id, field, out bool hovered, out _);
         bool open = IsPopupOpen("##combo" + label);
@@ -24,7 +24,7 @@ public sealed partial class Gui
         string current = index >= 0 && index < items.Count ? items[index] : "";
         bool none = current.Length == 0;
         DrawText(Canvas, none ? "Choose..." : current, new UiRect(field.X + 8f, field.Y, field.Width - 28f, field.Height), none ? Theme.TextDisabled : Theme.Text, TextAlign.Left, Theme.FontSize);
-        Icons.Draw(Canvas, open ? IconKind.ChevronUp : IconKind.ChevronDown, new UiRect(field.Right - 20f, field.Y + 8f, 12f, field.Height - 16f), Theme.TextDim);
+        Icons.Draw(Canvas, open ? IconKind.ChevronUp : IconKind.ChevronDown, new UiRect(field.Right - 20f, field.CenterY - 3f, 12f, 6f), Theme.TextDim);
         if (clicked) TogglePopup("##combo" + label, field);
 
         bool changed = false;
@@ -67,7 +67,7 @@ public sealed partial class Gui
 
     private bool ColorEditCore(string label, ref Vector4 color, bool alpha)
     {
-        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 2f);
+        var field = BeginField(label, Theme.FrameHeight).Deflate(0f, 1f);
         int id = GetId(label);
         string popup = "##color" + label;
         bool clicked = ButtonBehavior(id, field, out bool hovered, out _);
@@ -282,22 +282,38 @@ public sealed partial class Gui
     public bool CollapsingHeader(string label, bool defaultOpen = true)
     {
         Spacing(2f);
-        var rect = AllocItem(0f, 28f);
+        var rect = AllocItem(0f, 24f);
+        var region = CurrentRegion;
+        rect = new UiRect(rect.X - region.Padding - region.Indent, rect.Y, rect.Width + region.Padding * 2f + region.Indent, rect.Height);
         int id = GetId(label);
         if (!_open.TryGetValue(id, out bool open)) _open[id] = open = defaultOpen;
         if (ButtonBehavior(id, rect, out bool hovered, out _)) _open[id] = open = !open;
 
         float hv = Fade(id, hovered);
-        FillRect(Canvas, rect, Theme.Rounding, Lerp(Theme.Header, Theme.HeaderHover, hv));
-        Icons.Draw(Canvas, open ? IconKind.ChevronDown : IconKind.ChevronRight, new UiRect(rect.X + 9f, rect.Y + 9f, 10f, rect.Height - 18f), Theme.TextDim);
+        FillRect(Canvas, rect, 0f, Lerp(Theme.Header, Theme.HeaderHover, hv));
+        FillRect(Canvas, rect.WithHeight(1f), 0f, Theme.Separator);
+        Icons.Draw(Canvas, open ? IconKind.ChevronDown : IconKind.ChevronRight, new UiRect(rect.X + 9f, rect.CenterY - 5f, 10f, 10f), Theme.TextDim);
         DrawText(Canvas, Visible(label), new UiRect(rect.X + 28f, rect.Y, rect.Width - 34f, rect.Height), Theme.Text, TextAlign.Left, Theme.FontSize, FontWeight.SemiBold);
         return open;
     }
 
-    /// <summary>A row of tabs. Returns the (possibly new) selected index.</summary>
-    public int TabBar(string id, IReadOnlyList<string> labels, int selected, IReadOnlyList<IconKind>? icons = null, bool compact = false)
+    /// <summary>
+    /// A row of tabs. Returns the (possibly new) selected index. With <paramref name="flush"/> the strip covers the whole
+    /// top of a docked panel, padding included: it must then be the first item of the window.
+    /// </summary>
+    public int TabBar(string id, IReadOnlyList<string> labels, int selected, IReadOnlyList<IconKind>? icons = null, bool compact = false, bool flush = false)
     {
-        var bar = AllocItem(0f, 32f);
+        const float height = 26f;
+        UiRect bar;
+        if (flush)
+        {
+            var region = CurrentRegion;
+            bar = new UiRect(region.Left - region.Padding, region.CursorY - region.Padding, region.Right - region.Left + region.Padding * 2f, height);
+            region.CursorY = bar.Bottom + Theme.ItemSpacing;
+            region.MaxY = MathF.Max(region.MaxY, bar.Bottom);
+        }
+        else bar = AllocItem(0f, height);
+        FillRect(Canvas, bar, 0f, Theme.TitleBar);
         float x = bar.X;
         PushId(id);
         for (int i = 0; i < labels.Count; i++)
@@ -313,29 +329,29 @@ public sealed partial class Gui
             float hv = Fade(tid, hovered);
             bool active = i == selected;
             float t = Fade(HashCode.Combine(tid, 7), active);
+            if (active)
+            {
+                FillRect(Canvas, tab, 0f, Theme.Window);
+                FillRect(Canvas, tab.WithHeight(2f), 0f, Theme.Accent);
+            }
 
             var color = Lerp(Lerp(Theme.TextDim, Theme.Text, hv), Theme.TextStrong, t);
             float tx = iconOnly ? tab.X + 12f : tab.X + 12f;
             if (hasIcon)
             {
-                Icons.Draw(Canvas, icons![i], new UiRect(tx, tab.Y + 9f, 14f, tab.Height - 18f), active ? Theme.AccentHover : color);
+                Icons.Draw(Canvas, icons![i], new UiRect(tx, tab.CenterY - 7f, 14f, 14f), active ? Theme.AccentHover : color);
                 tx += 20f;
             }
             if (!iconOnly)
-                DrawText(Canvas, text, new UiRect(tx, tab.Y, tab.Right - tx - 8f, tab.Height - 2f), color, TextAlign.Left, Theme.FontSize, FontWeight.Medium);
+                DrawText(Canvas, text, new UiRect(tx, tab.Y, tab.Right - tx - 8f, tab.Height), color, TextAlign.Left, Theme.FontSize, FontWeight.Medium);
             else
             {
                 _lastItemRect = tab;
                 Tooltip(text);
             }
-            if (t > 0f) FillRect(Canvas, new UiRect(tab.X + 8f, tab.Bottom - 3f, (tab.Width - 16f) * t, 2f), 0f, Theme.Accent);
             x += w;
         }
         PopId();
-        _paint.Style = SKPaintStyle.Stroke;
-        _paint.StrokeWidth = 1f;
-        _paint.Color = Theme.Separator;
-        Canvas.DrawLine(bar.X, bar.Bottom - 0.5f, bar.Right, bar.Bottom - 0.5f, _paint);
         return selected;
     }
 
