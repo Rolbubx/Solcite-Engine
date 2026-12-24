@@ -118,7 +118,7 @@ public sealed partial class MapEditor
             CreateScript);
 
         yield return new McpTool("compile_game",
-            "Does what the Compile button does: compiles the scripts, then writes the whole game (every scene) into the project's generated-game folder. Returns the editor's report.",
+            "Does what the Save button does: compiles the scripts, then writes the whole game (every scene) into the project's generated-game folder. Returns the editor's report.",
             Schema(new JsonObject()),
             _ => CompileGame());
 

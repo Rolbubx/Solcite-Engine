@@ -6,7 +6,7 @@ using SolciteEngine.Utils;
 
 namespace SolciteEngine.Editor;
 
-/// <summary>The Build window: how the game is compiled and what it starts with. Applied by Compile.</summary>
+/// <summary>The Build window: how the game is compiled and what it starts with. Applied by Save.</summary>
 public sealed partial class MapEditor
 {
     private static readonly string[] CompilationNames = { "ReadyToRun (trimmed single file)", "Native AOT (machine code)", "Standard (.NET required)" };
@@ -20,8 +20,8 @@ public sealed partial class MapEditor
     private static readonly string[] PackingHelp =
     {
         "Every model, texture and sound is a file of its own in Assets/Game. Simple, but big, and a lot of files.",
-        "One Assets.pak with every asset compressed on its own. The game unpacks a file the first time it needs it (a model with its textures at once), so the start is quick and the download small. Compile stays fast.",
-        "The same pack with stronger compression: a smaller download for a slower Compile. Compile skips the work when no asset changed.",
+        "One Assets.pak with every asset compressed on its own. The game unpacks a file the first time it needs it (a model with its textures at once), so the start is quick and the download small. Save stays fast.",
+        "The same pack with stronger compression: a smaller download for a slower Save. Save skips the work when no asset changed.",
     };
     private static readonly string[] SplashNames = { "SolciteEngine splash", "My picture (png / jpg)", "None" };
 
@@ -152,7 +152,7 @@ public sealed partial class MapEditor
                 changed = true;
             }
             DrawBuildPicture(_splashPreview, Paths != null ? Build.ResolveSplashImage(Paths) : null, 120f, out _splashBox);
-            g.TextWrapped("Drop a png or jpg onto the frame above to use it. It is copied into the project's Splash folder and shipped by Compile.", dim: true);
+            g.TextWrapped("Drop a png or jpg onto the frame above to use it. It is copied into the project's Splash folder and shipped by Save.", dim: true);
         }
         else if (Build.Splash == SplashMode.None)
             g.TextWrapped("The game starts straight away. A script can also end the default splash early with Game.SplashScreen.IsActive = false.", dim: true);
@@ -166,7 +166,7 @@ public sealed partial class MapEditor
         if (changed) Build.Save(Paths);
     }
 
-    /// <summary>The Build button: Compile, then <c>dotnet publish</c> for the chosen platform, with its output shown as it comes.</summary>
+    /// <summary>The Build button: Save, then <c>dotnet publish</c> for the chosen platform, with its output shown as it comes.</summary>
     private void DrawBuildGameSection(ref bool changed)
     {
         var g = G;
@@ -188,7 +188,7 @@ public sealed partial class MapEditor
         else
         {
             if (g.Button("Build game", 0f, ButtonStyle.Primary)) BuildGame();
-            g.Tooltip("Compile, then publish the game for the chosen platform into the project's builds folder.");
+            g.Tooltip("Save, then publish the game for the chosen platform into the project's builds folder.");
             if (_builder.State == BuildState.Succeeded)
             {
                 g.SameLine();
@@ -226,7 +226,7 @@ public sealed partial class MapEditor
                 g.TextWrapped(line.Length > 70 ? line[..70] + "..." : line.Trim(), dim: true);
     }
 
-    /// <summary>Compile, then publish the generated game for the chosen platform into <c>builds/</c> in the project.</summary>
+    /// <summary>Save, then publish the generated game for the chosen platform into <c>builds/</c> in the project.</summary>
     public void BuildGame()
     {
         if (_builder.IsRunning) return;
@@ -264,12 +264,12 @@ public sealed partial class MapEditor
         var image = preview.Image;
         if (image == null)
         {
-            g.ImageRect(box, null, SKColors.White, 6f);
+            g.ImageRect(box, null, SKColors.White, g.Theme.Rounding);
             return;
         }
         float scale = MathF.Min(box.Width / image.Width, box.Height / image.Height);
         float w = image.Width * scale, h = image.Height * scale;
-        g.ImageRect(new UiRect(box.CenterX - w * 0.5f, box.CenterY - h * 0.5f, w, h), image, SKColors.White, 4f);
+        g.ImageRect(new UiRect(box.CenterX - w * 0.5f, box.CenterY - h * 0.5f, w, h), image, SKColors.White, g.Theme.Rounding);
     }
 
     private static bool Inside(UiRect r, Vector2 p) => p.X >= r.X && p.X <= r.Right && p.Y >= r.Y && p.Y <= r.Bottom;
@@ -301,7 +301,7 @@ public sealed partial class MapEditor
                 Build.SplashImage = relative;
             }
             Build.Save(Paths);
-            Say($"{(toIcon ? "Icon" : "Splash picture")} set to {Path.GetFileName(file)}. Compile to apply it.");
+            Say($"{(toIcon ? "Icon" : "Splash picture")} set to {Path.GetFileName(file)}. Save to apply it.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

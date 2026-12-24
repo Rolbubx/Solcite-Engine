@@ -68,7 +68,7 @@ public sealed class DebugUI : IDisposable
             {
                 float width = g.MeasureText(line, 13f, FontWeight.Medium) + 24f;
                 var chip = new UiRect(view.X + (view.Width - width) * 0.5f, y, width, 26f);
-                g.PanelRect(chip, new SkiaSharp.SKColor(10, 12, 16, 200), 13f, SkiaSharp.SKColors.Transparent);
+                g.PanelRect(chip, new SkiaSharp.SKColor(20, 20, 20, 200), g.Theme.Rounding, SkiaSharp.SKColors.Transparent);
                 g.LabelRect(chip, line, SkiaSharp.SKColors.White, 13f, FontWeight.Medium, TextAlign.Center);
                 y += 30f;
             }
@@ -232,55 +232,65 @@ public sealed class DebugUI : IDisposable
         g.Check("Enabled", obj.Enabled, v => obj.Enabled = v);
         g.Check("Visible", obj.Visible, v => obj.Visible = v);
 
-        g.SeparatorText("Transform");
-        g.Drag3("Position", obj.Position, 0.05f, v => obj.Position = v);
-        g.Drag3("Rotation", obj.EulerAngles, 0.5f, v => obj.EulerAngles = v);
-        g.Drag3("Scale", obj.Scale, 0.02f, v => obj.Scale = v);
-        g.Drag("Uniform scale", obj.UniformScale, 0.02f, v => obj.UniformScale = v, 0.01f, 100f);
+        if (g.CollapsingHeader("Transform##inspector"))
+        {
+            g.Drag3("Position", obj.Position, 0.05f, v => obj.Position = v);
+            g.Drag3("Rotation", obj.EulerAngles, 0.5f, v => obj.EulerAngles = v);
+            g.Drag3("Scale", obj.Scale, 0.02f, v => obj.Scale = v);
+            g.Drag("Uniform scale", obj.UniformScale, 0.02f, v => obj.UniformScale = v, 0.01f, 100f);
+        }
 
-        g.SeparatorText("Material");
-        g.Rgba("Color", obj.Color, v => obj.Color = v);
-        g.Slider("Opacity", obj.Opacity, 0f, 1f, v => obj.Opacity = v);
-        g.Slider("Metallic", MathF.Max(obj.Material.Metallic, 0f), 0f, 1f, v => obj.Material.Metallic = v);
-        g.Slider("Roughness", obj.Material.Roughness >= 0f ? obj.Material.Roughness : MathF.Sqrt(2f / (obj.Shininess + 2f)), 0f, 1f, v => obj.Material.Roughness = v);
-        float smooth = 1f - (obj.Material.Roughness >= 0f ? obj.Material.Roughness : MathF.Sqrt(2f / (obj.Shininess + 2f)));
-        float automatic = smooth * smooth * (0.2f + 0.8f * MathF.Max(obj.Material.Metallic, 0f));
-        g.Slider("Reflection", obj.Material.Reflection >= 0f ? obj.Material.Reflection : automatic, 0f, 1f, v => obj.Material.Reflection = v);
-        g.Rgba("Emissive", obj.Material.Emissive, v => obj.Material.Emissive = v);
-        g.Slider("Emissive power", obj.Material.EmissiveIntensity, 0f, 10f, v => obj.Material.EmissiveIntensity = v);
-        g.Slider("Shininess", obj.Shininess, 1f, 256f, v => obj.Shininess = v, "0");
-        g.Slider("Specular", obj.Material.SpecularStrength, 0f, 2f, v => obj.Material.SpecularStrength = v);
-        var uv = obj.Material.UvScale;
-        if (g.DragVector2("UV scale", ref uv, 0.05f)) obj.Material.UvScale = uv;
-        g.Check("Unlit", obj.Unlit, v => obj.Unlit = v);
-        DrawShaderPicker(obj);
-        g.LabelValue("Diffuse", obj.Material.DiffuseMap?.Path is { } p ? Path.GetFileName(p) : "(model default)");
+        if (g.CollapsingHeader("Material##inspector"))
+        {
+            g.Rgba("Color", obj.Color, v => obj.Color = v);
+            g.Slider("Opacity", obj.Opacity, 0f, 1f, v => obj.Opacity = v);
+            g.Slider("Metallic", MathF.Max(obj.Material.Metallic, 0f), 0f, 1f, v => obj.Material.Metallic = v);
+            g.Slider("Roughness", obj.Material.Roughness >= 0f ? obj.Material.Roughness : MathF.Sqrt(2f / (obj.Shininess + 2f)), 0f, 1f, v => obj.Material.Roughness = v);
+            float smooth = 1f - (obj.Material.Roughness >= 0f ? obj.Material.Roughness : MathF.Sqrt(2f / (obj.Shininess + 2f)));
+            float automatic = smooth * smooth * (0.2f + 0.8f * MathF.Max(obj.Material.Metallic, 0f));
+            g.Slider("Reflection", obj.Material.Reflection >= 0f ? obj.Material.Reflection : automatic, 0f, 1f, v => obj.Material.Reflection = v);
+            g.Rgba("Emissive", obj.Material.Emissive, v => obj.Material.Emissive = v);
+            g.Slider("Emissive power", obj.Material.EmissiveIntensity, 0f, 10f, v => obj.Material.EmissiveIntensity = v);
+            g.Slider("Shininess", obj.Shininess, 1f, 256f, v => obj.Shininess = v, "0");
+            g.Slider("Specular", obj.Material.SpecularStrength, 0f, 2f, v => obj.Material.SpecularStrength = v);
+            var uv = obj.Material.UvScale;
+            if (g.DragVector2("UV scale", ref uv, 0.05f)) obj.Material.UvScale = uv;
+            g.Check("Unlit", obj.Unlit, v => obj.Unlit = v);
+            DrawShaderPicker(obj);
+            g.LabelValue("Diffuse", obj.Material.DiffuseMap?.Path is { } p ? Path.GetFileName(p) : "(model default)");
+        }
 
         if (obj.Model.CanSway)
         {
-            g.SeparatorText("Foliage");
-            g.Check("Sway in the wind", obj.Foliage != null, v => obj.Foliage = v ? new FoliageSway() : null);
-            if (obj.Foliage is { } foliage)
+            if (g.CollapsingHeader("Foliage##inspector"))
             {
-                g.Slider("Flexibility", foliage.Flexibility, 0f, 3f, v => foliage.Flexibility = v);
-                g.Slider("Leaf flutter", foliage.Flutter, 0f, 3f, v => foliage.Flutter = v);
-                g.TextDim("The wind is set in Environment.");
+                g.Check("Sway in the wind", obj.Foliage != null, v => obj.Foliage = v ? new FoliageSway() : null);
+                if (obj.Foliage is { } foliage)
+                {
+                    g.Slider("Flexibility", foliage.Flexibility, 0f, 3f, v => foliage.Flexibility = v);
+                    g.Slider("Leaf flutter", foliage.Flutter, 0f, 3f, v => foliage.Flutter = v);
+                    g.TextDim("The wind is set in Environment.");
+                }
             }
         }
 
-        g.SeparatorText("Rendering");
-        g.Check("Cast shadow", obj.CastShadow, v => obj.CastShadow = v);
-        g.Check("Receive shadow", obj.ReceiveShadow, v => obj.ReceiveShadow = v);
-        g.Check("Receive decals", obj.ReceiveDecals, v => obj.ReceiveDecals = v);
-        g.Check("Cast Reflection", obj.CastReflection, v => obj.CastReflection = v);
-        g.Check("Wireframe", obj.Wireframe, v => obj.Wireframe = v);
-        g.Check("Cull face", obj.CullFace, v => obj.CullFace = v);
+        if (g.CollapsingHeader("Rendering##inspector"))
+        {
+            g.Check("Cast shadow", obj.CastShadow, v => obj.CastShadow = v);
+            g.Check("Receive shadow", obj.ReceiveShadow, v => obj.ReceiveShadow = v);
+            g.Check("Receive decals", obj.ReceiveDecals, v => obj.ReceiveDecals = v);
+            g.Check("Cast Reflection", obj.CastReflection, v => obj.CastReflection = v);
+            g.Check("Wireframe", obj.Wireframe, v => obj.Wireframe = v);
+            g.Check("Cull face", obj.CullFace, v => obj.CullFace = v);
+        }
 
         var b = obj.Bounds;
-        g.SeparatorText("Bounds");
-        g.LabelValue("Min", $"{b.Min.X:0.00}, {b.Min.Y:0.00}, {b.Min.Z:0.00}");
-        g.LabelValue("Max", $"{b.Max.X:0.00}, {b.Max.Y:0.00}, {b.Max.Z:0.00}");
-        g.LabelValue("Radius", $"{obj.BoundingSphere.Radius:0.00}");
+        if (g.CollapsingHeader("Bounds##inspector"))
+        {
+            g.LabelValue("Min", $"{b.Min.X:0.00}, {b.Min.Y:0.00}, {b.Min.Z:0.00}");
+            g.LabelValue("Max", $"{b.Max.X:0.00}, {b.Max.Y:0.00}, {b.Max.Z:0.00}");
+            g.LabelValue("Radius", $"{obj.BoundingSphere.Radius:0.00}");
+        }
 
         _window.Editor?.DrawInspectorExtras(obj);
 

@@ -81,8 +81,8 @@ public sealed partial class Gui
 
         var box = new UiRect(x, y, width, height);
         DrawShadow(Overlay, box, 6f);
-        FillRect(Overlay, box, 6f, new SKColor(14, 16, 20, 245));
-        StrokeRect(Overlay, box.Deflate(0.5f), 6f, Theme.Border);
+        FillRect(Overlay, box, Theme.Rounding, new SKColor(24, 24, 24, 245));
+        StrokeRect(Overlay, box.Deflate(0.5f), Theme.Rounding, Theme.Border);
         for (int i = 0; i < lines.Count; i++)
             DrawText(Overlay, lines[i], new UiRect(x + 10f, y + 7f + i * LineHeight, width - 20f, LineHeight), Theme.Text, TextAlign.Left, Theme.FontSize, elide: false);
     }
@@ -132,8 +132,8 @@ public sealed partial class Gui
         var font = Fonts.Get(Theme.FontSize, FontWeight.Medium);
         float width = font.MeasureText(_dragLabel) + 22f;
         var box = new UiRect(Input.MousePosition.X + 12f, Input.MousePosition.Y + 12f, width, 26f);
-        FillRect(Overlay, box, 6f, new SKColor(Theme.Accent.Red, Theme.Accent.Green, Theme.Accent.Blue, 220));
-        DrawText(Overlay, _dragLabel, box, SKColors.White, TextAlign.Center, Theme.FontSize, FontWeight.Medium);
+        FillRect(Overlay, box, Theme.Rounding, new SKColor(Theme.Accent.Red, Theme.Accent.Green, Theme.Accent.Blue, 220));
+        DrawText(Overlay, _dragLabel, box, Theme.OnAccent, TextAlign.Center, Theme.FontSize, FontWeight.Medium);
     }
 
     // ---- popups ----------------------------------------------------------------------------------

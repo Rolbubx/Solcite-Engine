@@ -7,7 +7,7 @@ using OpenTK.Mathematics;
 // ---- Mode ---------------------------------------------------------------------------------------------------
 // true : open the map editor. Drop .fbx / .gltf / .glb / .obj files onto the window, drag shapes out of the Assets
 //        window, move objects with the gizmo, attach C# scripts (Scripts/*.cs, compiled live), sculpt and paint the
-//        terrain, press Play to try it, and press Compile to write the game into Generated/GeneratedGame/ (several
+//        terrain, press Play to try it, and press Save to write the game into Generated/GeneratedGame/ (several
 //        files; models, textures and sounds are shipped with it).
 // false: run the game. With "--generated" it builds the game the editor wrote (GameGenerator.Build, including the
 //        game UI designed in the editor); otherwise it starts from an empty scene (sun, sky and a ground).
@@ -120,7 +120,7 @@ if (checkUpdate)
 }
 if (update && Updater.CheckAndInstall()) return 0;   // the updater script swaps the files and relaunches once we exit
 
-// The editor opens the map saved by the last Compile.
+// The editor opens the map saved by the last Save.
 if (IsEditor) generated = true;
 #if !GAME
 // The editor asks which project to open (or create) first, unless a project or smoke-test option says otherwise.
@@ -182,7 +182,7 @@ window.Initialize = w =>
     }
 #endif
 
-    // "--generated": the game the editor wrote with Compile (Generated/GeneratedGame) instead of the empty scene.
+    // "--generated": the game the editor wrote with Save (Generated/GeneratedGame) instead of the empty scene.
 #if EDITOR
     // The Editor build has no game inside: the sandbox's saved game is compiled in memory like any project's.
     if (generated && w.Project != null && SolciteEngine.Editor.ProjectLoader.TryBuild(w, w.Project))

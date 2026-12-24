@@ -233,7 +233,7 @@ public sealed class PrefabLibrary
 
     /// <summary>
     /// The path relative to the executable if the file already ships with the game: anything under Assets/ (in the
-    /// build output or the project) or a file the editor's Compile shipped (Generated/GeneratedGame/Assets).
+    /// build output or the project) or a file the editor's Save shipped (Generated/GeneratedGame/Assets).
     /// </summary>
     private string? GamePath(string file)
     {

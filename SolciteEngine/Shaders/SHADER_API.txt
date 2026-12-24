@@ -28,7 +28,7 @@
  - Saving the file reloads it by itself within about half a second.
  - A broken file shows its error (with the line number) in the Inspector and
    in Project > Shaders. The last version that compiled keeps running.
- - Compile copies every shader the game uses into the game
+ - Save copies every shader the game uses into the game
    (Assets/Game/Shaders), with the images its settings use.
 
  There are three kinds of shader. A file is exactly one kind, chosen by its
@@ -270,7 +270,7 @@
    - New shader          an object shader from a template
    - New screen shader   a screen shader from a template   (camera icon)
    - New sky shader      a sky shader from a template      (cloud icon)
-   - Double-click a tile to open it in your code editor.
+   - Double-click a tile to open it in the editor's code editor (Ctrl+S saves).
    - Drag a screen shader into the view: added to the scene's Volume.
    - Drag a sky shader into the view: becomes the scene's sky shader.
  Inspector > Shader (an object selected)     pick an object shader, its settings

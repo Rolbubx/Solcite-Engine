@@ -161,7 +161,7 @@ public sealed class ProjectLauncher
     private void DrawNewTab(Gui.Gui g)
     {
         g.SeparatorText("Type");
-        _newKind = g.TabBar("newprojectkind", new[] { "Game", "Animation" }, _newKind, new[] { IconKind.Cube, IconKind.Camera }, compact: true);
+        _newKind = g.TabBar("newprojectkind", new[] { "Game", "Animation" }, _newKind, new[] { IconKind.Cube, IconKind.Camera });
         g.Spacing(4f);
         g.InputText("Name", ref _newName, _newKind == 1 ? "MyFilm" : "MyGame");
         g.InputText("Location", ref _newLocation, "folder that will contain the project");
@@ -178,7 +178,7 @@ public sealed class ProjectLauncher
         else
             g.TextWrapped("A project is a Project-<name> folder with infos.json, assets (scripts, models, textures, sounds, prefabs, shaders), " +
                           "cache and the game the editor writes when " +
-                          "you press Compile (generated-game).", dim: true);
+                          "you press Save (generated-game).", dim: true);
         g.Spacing(10f);
 
         if (g.Button("Create project", 200f, ButtonStyle.Primary))

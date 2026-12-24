@@ -7,7 +7,7 @@ public enum IconKind
     None, Play, Stop, Pause, Gear, Compile, Select, Move, Rotate, Scale, Terrain, Light, Water, Cube, Sphere, Folder, File,
     Trash, Eye, EyeOff, Plus, Minus, Close, Check, ChevronRight, ChevronDown, ChevronUp, Search, Layout, Code, Camera,
     Cloud, Image, Text, Button, Slider, Checkbox, TextBox, Panel, ProgressBar, Copy, ArrowUp, ArrowDown, Refresh, Sound, Scene, Script,
-    ImageButton, Shape,
+    ImageButton, Shape, Save,
 }
 
 /// <summary>Vector icons drawn with Skia paths in a square (so they scale and stay sharp at any size).</summary>
@@ -62,6 +62,20 @@ public static class Icons
                 }
                 Circle(0.5f, 0.5f, 0.29f, stroke);
                 break;
+            case IconKind.Save:   // a floppy disk
+            {
+                using var disk = new SKPath();
+                disk.MoveTo(P(0.14f, 0.14f));
+                disk.LineTo(P(0.7f, 0.14f));
+                disk.LineTo(P(0.86f, 0.3f));
+                disk.LineTo(P(0.86f, 0.86f));
+                disk.LineTo(P(0.14f, 0.86f));
+                disk.Close();
+                canvas.DrawPath(disk, stroke);
+                canvas.DrawRect(new SKRect(P(0.32f, 0.14f).X, P(0.32f, 0.14f).Y, P(0.64f, 0.36f).X, P(0.64f, 0.36f).Y), stroke);
+                canvas.DrawRect(new SKRect(P(0.28f, 0.56f).X, P(0.28f, 0.56f).Y, P(0.72f, 0.86f).X, P(0.72f, 0.86f).Y), stroke);
+                break;
+            }
             case IconKind.Compile:
                 using (var p = Poly(true, 0.58f, 0.1f, 0.26f, 0.56f, 0.47f, 0.56f, 0.4f, 0.9f, 0.76f, 0.4f, 0.54f, 0.4f)) canvas.DrawPath(p, fill);
                 break;

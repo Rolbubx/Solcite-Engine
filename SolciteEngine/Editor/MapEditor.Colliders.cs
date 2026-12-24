@@ -55,7 +55,7 @@ public sealed partial class MapEditor
         if (!HasCollisionShapes) CreateCollisionPlane();
         else Selected = CollisionPlane?.Object;
         _rightTab = RightInspector;
-        Say("Editing your collisions: sculpt the plane and add shapes (Inspector). Press Done when finished, then Compile to keep them.");
+        Say("Editing your collisions: sculpt the plane and add shapes (Inspector). Press Done when finished, then Save to keep them.");
     }
 
     private void LeaveColliderEditing()

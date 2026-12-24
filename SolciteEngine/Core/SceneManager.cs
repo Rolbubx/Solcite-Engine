@@ -4,7 +4,7 @@ namespace SolciteEngine.Core;
 
 /// <summary>
 /// The game's scenes, by name, loaded one at a time (like Unity's SceneManager). Each scene is registered with the code
-/// that builds it (the editor's Compile writes that code for every scene); loading one throws the current scene away and
+/// that builds it (the editor's Save writes that code for every scene); loading one throws the current scene away and
 /// builds a fresh copy of the new one, with its own environment, objects and post-processing (<see cref="Scene.Volume"/>).
 /// From a script: <c>Game.LoadScene("Level2")</c>. The switch happens at the end of the frame.
 /// </summary>

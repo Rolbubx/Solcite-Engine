@@ -5,7 +5,7 @@ using OpenTK.Mathematics;
 namespace SolciteEngine.Editor;
 
 // The in-editor designer for the game's user interface (Window.GameUi): add elements, place them in the viewport, set
-// their look and what buttons do. The result is written into GeneratedGame (UiGenerator.cs) when you Compile.
+// their look and what buttons do. The result is written into GeneratedGame (UiGenerator.cs) when you Save.
 public sealed partial class MapEditor
 {
     private static readonly UiKind[] UiKinds = Enum.GetValues<UiKind>();
@@ -353,7 +353,7 @@ public sealed partial class MapEditor
                 g.Rgba("Tint", e.Tint, v => e.Tint = v);
                 g.Rgba("Background", e.Background, v => e.Background = v);
                 g.Slider("Corner radius", e.CornerRadius, 0f, 64f, v => e.CornerRadius = v, "0");
-                g.TextWrapped("Drop an image file onto the window to use it. It is copied into Assets/UI when you Compile.", dim: true);
+                g.TextWrapped("Drop an image file onto the window to use it. It is copied into Assets/UI when you Save.", dim: true);
                 if (e.Kind == UiKind.ImageButton)
                 {
                     g.SeparatorText("Action");

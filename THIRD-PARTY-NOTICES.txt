@@ -3755,7 +3755,7 @@ END OF Sergio0694/ComputeSharp NOTICES AND INFORMATION
 ====================================================================================================
 24. .NET Compiler Platform (Roslyn) and analyzers (MIT) - editor only
 https://github.com/dotnet/roslyn
-Packages: Microsoft.CodeAnalysis.Analyzers 3.11.0, Microsoft.CodeAnalysis.CSharp 4.14.0, Microsoft.CodeAnalysis.Common 4.14.0
+Packages: Microsoft.CodeAnalysis.Analyzers 3.11.0, Microsoft.CodeAnalysis.CSharp 4.14.0, Microsoft.CodeAnalysis.Common 4.14.0, Microsoft.CodeAnalysis.CSharp.Features 4.14.0, Microsoft.CodeAnalysis.Features 4.14.0, Microsoft.CodeAnalysis.CSharp.Workspaces 4.14.0, Microsoft.CodeAnalysis.Workspaces.Common 4.14.0, Microsoft.CodeAnalysis.AnalyzerUtilities 4.14.0, Microsoft.CodeAnalysis.Scripting.Common 4.14.0, Microsoft.CodeAnalysis.Elfie 1.0.0
 ====================================================================================================
 
 The MIT License (MIT)
@@ -4098,7 +4098,8 @@ END OF .NET Compiler Platform NOTICES AND INFORMATION
 ====================================================================================================
 25. .NET library packages (MIT)
 https://github.com/dotnet/runtime
-Packages: Microsoft.CSharp 4.7.0, Microsoft.DotNet.PlatformAbstractions 3.1.6, Microsoft.Extensions.DependencyModel 8.0.0, System.Collections.Immutable 9.0.0, System.Memory 4.5.5, System.Numerics.Vectors 4.5.0, System.Reflection.Metadata 9.0.0, System.Runtime.CompilerServices.Unsafe 6.0.0, System.Text.Encodings.Web 8.0.0, System.Text.Json 8.0.0, System.ValueTuple 4.5.0
+Packages: Microsoft.CSharp 4.7.0, Microsoft.DotNet.PlatformAbstractions 3.1.6, Microsoft.Extensions.DependencyModel 8.0.0, System.Collections.Immutable 9.0.0, System.Memory 4.5.5, System.Numerics.Vectors 4.5.0, System.Reflection.Metadata 9.0.0, System.Runtime.CompilerServices.Unsafe 6.0.0, System.Text.Encodings.Web 8.0.0, System.Text.Json 8.0.0, System.ValueTuple 4.5.0, Microsoft.DiaSymReader 2.0.0, System.Composition 9.0.0 (and its AttributedModel, Convention, Hosting, Runtime and TypedParts parts), System.Configuration.ConfigurationManager 9.0.0, System.Diagnostics.EventLog 9.0.0, System.IO.Pipelines 9.0.0, System.Security.Cryptography.ProtectedData 9.0.0, System.Text.Encoding.CodePages 7.0.0, System.Threading.Channels 7.0.0
+Also Humanizer.Core 2.14.1 (MIT), Copyright (c) .NET Foundation and Contributors
 ====================================================================================================
 
 The MIT License (MIT)

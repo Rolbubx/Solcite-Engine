@@ -281,7 +281,7 @@ public sealed class Scene : IDisposable
         foreach (var child in obj.Children) Collect(child, buffer);
     }
 
-    /// <summary>Adds sounds to the scene: they follow their object, start with the game when <see cref="Sound.PlayOnStart"/> is set, and are written by Compile.</summary>
+    /// <summary>Adds sounds to the scene: they follow their object, start with the game when <see cref="Sound.PlayOnStart"/> is set, and are written by Save.</summary>
     public void Add(params Sound[] sounds)
     {
         foreach (var sound in sounds)
