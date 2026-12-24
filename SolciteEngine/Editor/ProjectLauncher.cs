@@ -178,7 +178,7 @@ public sealed class ProjectLauncher
         else
             g.TextWrapped("A project is a Project-<name> folder with infos.json, assets (scripts, models, textures, sounds, prefabs, shaders), " +
                           "cache and the game the editor writes when " +
-                          "you press Compile (generated-game).", dim: true);
+                          "you press Save (generated-game).", dim: true);
         g.Spacing(10f);
 
         if (g.Button("Create project", 200f, ButtonStyle.Primary))

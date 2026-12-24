@@ -28,7 +28,7 @@
  - Saving the file reloads it by itself within about half a second.
  - A broken file shows its error (with the line number) in the Inspector and
    in Project > Shaders. The last version that compiled keeps running.
- - Compile copies every shader the game uses into the game
+ - Save copies every shader the game uses into the game
    (Assets/Game/Shaders), with the images its settings use.
 
  There are three kinds of shader. A file is exactly one kind, chosen by its

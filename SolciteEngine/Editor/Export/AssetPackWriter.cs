@@ -8,7 +8,7 @@ namespace SolciteEngine.Editor.Export;
 public static class AssetPackWriter
 {
     /// <summary>What was written.</summary>
-    /// <param name="Reused">The pack of the last Compile had the same content, so it was copied instead of compressed again.</param>
+    /// <param name="Reused">The pack of the last Save had the same content, so it was copied instead of compressed again.</param>
     public sealed record Result(int Files, long RawBytes, long PackBytes, bool Reused);
 
     /// <summary>Brotli settings of the Build window's "Fast" and "Smallest" packs.</summary>
@@ -22,8 +22,8 @@ public static class AssetPackWriter
 
     /// <summary>
     /// Packs every file under <paramref name="assetsRoot"/> as <c>Assets/Game/&lt;relative path&gt;</c> into <paramref name="packFile"/>.
-    /// If <paramref name="previousPack"/> (the pack of the last Compile) holds the same content with the same settings it is
-    /// copied instead, so pressing Compile again without touching an asset costs almost nothing.
+    /// If <paramref name="previousPack"/> (the pack of the last Save) holds the same content with the same settings it is
+    /// copied instead, so pressing Save again without touching an asset costs almost nothing.
     /// </summary>
     public static Result Write(string assetsRoot, string packFile, int quality, int window, string? previousPack = null)
     {

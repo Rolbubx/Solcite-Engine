@@ -5,7 +5,7 @@ namespace SolciteEngine.Editor;
 /// <summary>What a project is for.</summary>
 public enum ProjectKind
 {
-    /// <summary>A game or an interactive map (scripts, Play, Compile, Build).</summary>
+    /// <summary>A game or an interactive map (scripts, Play, Save, Build).</summary>
     Game,
 
     /// <summary>A film: one <c>Sequenceur.cs</c> script, and Render writes a video frame by frame.</summary>
@@ -69,7 +69,7 @@ public sealed class ProjectPaths
     public string Prefabs => IsEngineSandbox ? Path.Combine(Root, "Prefabs") : Path.Combine(Assets, "Prefabs");
     public string CustomShaders => IsEngineSandbox ? Path.Combine(Root, "Shaders", "Custom") : Path.Combine(Assets, "Shaders", "Custom");
 
-    /// <summary>The generated game: GeneratedGame.csproj, the one Game.cs and the assets it loads (Compile rewrites the whole folder).</summary>
+    /// <summary>The generated game: GeneratedGame.csproj, the one Game.cs and the assets it loads (Save rewrites the whole folder).</summary>
     public string GeneratedGame => IsEngineSandbox ? Path.Combine(Root, "Generated", "GeneratedGame") : Path.Combine(Root, "generated-game");
     public string GeneratedGameFile => Path.Combine(GeneratedGame, "Game.cs");
 

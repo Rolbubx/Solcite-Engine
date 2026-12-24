@@ -36,7 +36,7 @@ public sealed class Mesh : IDisposable
     /// <summary>The cluster hierarchy of a big static mesh (null for any other). See <see cref="ClusterLod"/>.</summary>
     internal ClusterLod? Clusters { get; private set; }
 
-    /// <summary>What the levels of detail are kept under on disk (null when they are not), for Compile to ship them.</summary>
+    /// <summary>What the levels of detail are kept under on disk (null when they are not), for Save to ship them.</summary>
     internal UInt128? LevelsKey { get; private set; }
 
     /// <summary>Its groups of clusters in the streaming pool, which stand in for the full buffers; null when it does not stream.</summary>
@@ -324,7 +324,7 @@ public sealed class Mesh : IDisposable
     private const int DataVersion = 1;
 
     /// <summary>
-    /// Writes the vertices and indices to a small binary file (header, counts, then the raw data). The Compile button
+    /// Writes the vertices and indices to a small binary file (header, counts, then the raw data). The Save button
     /// ships one per object that has no model file or recipe, instead of pasting base64 strings into the code.
     /// </summary>
     public void SaveData(string file)

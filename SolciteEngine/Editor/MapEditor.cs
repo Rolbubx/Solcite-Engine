@@ -29,7 +29,7 @@ public enum EditorTool
 /// The in-game map editor (enabled with <c>IsEditor</c> in Program.cs): docked panels around a 3D viewport. Drop model
 /// files onto the window, drag shapes, prefabs and scripts out of the Project panel, move/rotate/scale objects and lights with gizmos, edit
 /// the lighting and post-processing, design the game's UI, attach C# scripts (edited in Visual Studio Code or any other
-/// editor), sculpt terrain, press Play to try it and Compile to write the whole game to the project's <c>generated-game/</c> folder.
+/// editor), sculpt terrain, press Play to try it and Save to write the whole game to the project's <c>generated-game/</c> folder.
 /// </summary>
 public sealed partial class MapEditor : IDisposable
 {
@@ -348,6 +348,11 @@ public sealed partial class MapEditor : IDisposable
         if (ctrl && letter == "Y")
         {
             Redo();
+            return;
+        }
+        if (ctrl && letter == "S")
+        {
+            Compile();
             return;
         }
         MarkEdited();
@@ -719,15 +724,15 @@ public sealed partial class MapEditor : IDisposable
     /// <summary>Compiles the scripts, swaps the new versions onto their objects, and writes the generated map.</summary>
     public void Compile() => TryCompileGame();
 
-    /// <summary>Compile: the scripts, then the game written into generated-game. False if either failed.</summary>
+    /// <summary>Save: the scripts, then the game written into generated-game. False if either failed.</summary>
     public bool TryCompileGame()
     {
-        if (Playing) { Say("Stop playing before compiling.", error: true); return false; }
+        if (Playing) { Say("Stop playing before saving.", error: true); return false; }
         if (Paths == null) { Say("Project folder (SolciteEngine.csproj) not found.", error: true); return false; }
 
         if (!CompileScripts(announceSuccess: true))
         {
-            Say("Map not written: fix the script errors first.", error: true);
+            Say("Not saved: fix the script errors first (see the Console).", error: true);
             return false;
         }
 
@@ -735,7 +740,7 @@ public sealed partial class MapEditor : IDisposable
         {
             Scene.Volume.CaptureFrom(_window.Renderer.Post);   // the open scene's post-processing as it is now
             var result = new Export.GameExporter(_scenes, Paths, _window.GameUi).Generate();
-            Say($"Wrote {result.Files.Count} files to {Path.GetRelativePath(Paths.Root, result.Folder)}: " +
+            Say($"Saved: wrote {result.Files.Count} files to {Path.GetRelativePath(Paths.Root, result.Folder)}: " +
                 $"{result.Scenes} scene(s) (the game starts with '{_scenes[0].Name}'), " +
                 $"{result.Objects} object(s), {result.Terrains} terrain(s), {result.Waters} water body(ies), " +
                 $"{result.Sounds} sound(s), {result.UiElements} UI element(s); {result.CopiedFiles} asset file(s) shipped " +

@@ -65,7 +65,7 @@ public enum TextAlign
 
 /// <summary>
 /// An immediate-mode UI drawn with Skia: call widgets every frame from your update/draw code and they both draw and
-/// return what the user did (<c>if (gui.Button("Compile")) ...</c>). Windows are recorded as pictures and composited in
+/// return what the user did (<c>if (gui.Button("Save")) ...</c>). Windows are recorded as pictures and composited in
 /// z-order, so floating windows overlap correctly. See <see cref="UiHost"/> for how it is wired to the window.
 /// </summary>
 public sealed partial class Gui : IDisposable

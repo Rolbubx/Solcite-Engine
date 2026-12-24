@@ -232,8 +232,8 @@ public sealed partial class MapEditor
         if (!Playing)
         {
             g.SameLine();
-            if (g.IconTextButton(IconKind.Compile, "Compile", 120f)) Compile();
-            g.Tooltip("Compile the scripts, then write the game (every scene) into the generated-game folder,\nwith the models, textures and sounds it needs. Ship it with: dotnet publish <generated-game> -c Release -r <platform> (only the game and its runtime, no editor)");
+            if (g.IconTextButton(IconKind.Save, "Save", 100f)) Compile();
+            g.Tooltip("Save (Ctrl+S): compile the scripts, then write the game (every scene) into the generated-game folder,\nwith the models, textures and sounds it needs. Ship it with: dotnet publish <generated-game> -c Release -r <platform> (only the game and its runtime, no editor)");
             g.SameLine();
             if (WantsMenu("build")) _buildOpen = true;
             if (g.IconTextButton(IconKind.Cube, "Build", 100f, _buildOpen ? ButtonStyle.Primary : ButtonStyle.Normal)) ToggleBuildWindow();
@@ -287,8 +287,8 @@ public sealed partial class MapEditor
         g.Heading(Paths?.Name ?? "No project");
         if (Paths != null) g.TextWrapped(Paths.Root, dim: true);
         g.Spacing(4f);
-        g.TextWrapped("Opens the project launcher again, to open another project or create a new one. Press Compile first: " +
-                      "the map is saved only by Compile.", dim: true);
+        g.TextWrapped("Opens the project launcher again, to open another project or create a new one. Press Save first: " +
+                      "switching does not keep unsaved changes.", dim: true);
         g.Spacing(4f);
         if (g.Button("Switch project...", 0f, ButtonStyle.Primary)) SwitchProject();
 

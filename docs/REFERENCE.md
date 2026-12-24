@@ -51,7 +51,7 @@ Project-MyGame/
     Models/ Textures/ Sounds/ Skybox/ Prefabs/ Shaders/Custom/
     tree.glb
     tree.glb.reference       the asset's identity (GUID, type), next to every asset
-  generated-game/            what Compile writes: the whole game (scenes, UI) as a small C# project
+  generated-game/            what Save writes: the whole game (scenes, UI) as a small C# project
   cache/                     asset index and editor settings; rebuilt by the editor, safe to delete
 ```
 
@@ -59,7 +59,7 @@ Every file in `assets/` gets a `<file>.reference` companion with a stable GUID a
 by the editor (orphans are removed, and `cache/asset-index.json` maps GUIDs to paths). Move or rename an asset together
 with its `.reference` file to keep its identity. References are not shipped with a game.
 
-**Compile** saves the map into `generated-game/`. Reopening the project compiles it in memory and shows the map as it was
+**Save** (or Ctrl+S) writes the map into `generated-game/`. Reopening the project compiles it in memory and shows the map as it was
 left. The folder button in the toolbar returns to the launcher. Recent projects are stored in
 `recent-projects.json` in the same user data folder.
 
@@ -68,7 +68,7 @@ left. The folder button in the toolbar returns to the launcher. Recent projects 
 Each project can live in a git repository (GitHub or any other remote). In the editor, the toolbar's **up-arrow** button
 opens the version control panel: start a repository (`cache/` and the build folders are ignored), commit all changes with
 a message, set the GitHub remote URL, then pull and push. It needs `git` on the PATH, and git signed in to GitHub
-(credential manager or SSH key). Press **Compile** before committing: the map is saved only by Compile.
+(credential manager or SSH key). Press **Save** before committing: only what is saved gets committed.
 
 ## MCP server (drive the editor from an AI client)
 
@@ -87,7 +87,7 @@ Start the editor with `--mcp [port]` (default `8765`), or use **Start MCP server
 | `get_tree` | | The scene as JSON: objects, transforms, scripts, lights, available script types |
 | `attach_component` | `type`, `path`, `where` | Attaches a script class (or a PointLight/SpotLight) to the object at `path`; `where` is `self` (default) or `children` |
 | `create_script` | `content`, `name` | Writes `Scripts/<name>.cs` in the project and compiles the scripts (errors are returned) |
-| `compile_game` | | Same as the Compile button: scripts, then the game into `generated-game/` |
+| `compile_game` | | Same as the Save button: scripts, then the game into `generated-game/` |
 | `set_camera` | `position`, `target`, `fov` | Moves the editor's camera; any argument left out keeps its value |
 | `focus_object` | `name`, `from`, `distance` | Frames an object or light, like the F key; `from` is the direction to look from (e.g. `[0,1,1]`) |
 | `screenshot` | `ui`, `width`, `position`, `target`, `focus` | A PNG of the 3D view (no panels), or of the whole window with `ui: true`; can move the camera first. Returned as an MCP image, at most `width` pixels wide (default 1024) |
@@ -133,13 +133,13 @@ it ever contains one.
 
 ## The Build window
 
-The **Build** button next to Compile opens a window with the settings of the shipped game. They are saved in `build.json` in
-the project folder (commit it) and applied by **Compile**:
+The **Build** button next to Save opens a window with the settings of the shipped game. They are saved in `build.json` in
+the project folder (commit it) and applied by **Save**:
 
 | Setting | Choices |
 |---|---|
 | Compilation type | `ReadyToRun` (trimmed single-file exe, the default), `Native AOT` (machine code, nothing to decompile, needs the C++ build tools to publish), `Standard` (plain .NET, the player needs the .NET 8 runtime) |
-| Assets | `Loose files` (the default: one file each in `Assets/Game`), `Compressed pack, fast` or `Compressed pack, smallest`: one `Assets.pak` (Brotli, every file compressed on its own). The game **streams** it: a file is unpacked the first time it is asked for (a model with its textures at once) into a cache folder in the user's local app data, and with *Unpack in the background* spare threads unpack the rest while the game runs. The next start finds the cache ready, and a new version of the game replaces the old cache. Already compressed files (png, jpg, ogg, mp3) are stored as they are. Compile reuses the last pack when no asset changed. |
+| Assets | `Loose files` (the default: one file each in `Assets/Game`), `Compressed pack, fast` or `Compressed pack, smallest`: one `Assets.pak` (Brotli, every file compressed on its own). The game **streams** it: a file is unpacked the first time it is asked for (a model with its textures at once) into a cache folder in the user's local app data, and with *Unpack in the background* spare threads unpack the rest while the game runs. The next start finds the cache ready, and a new version of the game replaces the old cache. Already compressed files (png, jpg, ogg, mp3) are stored as they are. Save reuses the last pack when no asset changed. |
 | Executable name | the name of the exe (`MyGame` gives `MyGame.exe`); empty keeps `GeneratedGame` |
 | Icon | a png / jpg / ico (drop it on the icon frame): the Windows exe's icon (an `.ico` with every size is made for you) and the game window's icon on every platform |
 | Splash screen | the SolciteEngine splash, your own picture (drop a png / jpg on the window while Build is open), or none |
@@ -234,13 +234,13 @@ SolciteEngine/
   Core/Physics/         PhysicsWorld: the BepuPhysics simulation behind Rigidbody (fixed step, static world, queries)
   Scripting/            Script (base class), Game (the API for scripts), Rigidbody and the joints, NavMeshSurface and NavMeshAgent, Animator, ScriptCompiler (Roslyn, editor only)
   Player/Data/          SaveData: game saves (DataSave, DataLoad, DataUpdate, DataDelete), one JSON file per save
-  Editor/               the map editor, project launcher and loader, exporter (Compile), importers, gizmos
+  Editor/               the map editor, project launcher and loader, exporter (Save), importers, gizmos
   Gui/                  the immediate-mode UI toolkit (SkiaSharp)
   UI/                   debug panels, parameter editor, the game's own UI (HUD, menus)
   Utils/                primitives, asset helpers, logging, maths
   Shaders/              GLSL shaders and custom shaders (.shader)
   Assets/               fonts and engine assets copied next to the executable
-  Generated/            the engine's own saved game (Compile output)
+  Generated/            the engine's own saved game (Save output)
 ```
 
 ## The map editor and the generated map
@@ -248,8 +248,8 @@ SolciteEngine/
 Start the editor with the **Editor** build configuration (or `--editor`; `--game` forces game mode). It opens the
 project launcher, then the chosen project (see [Projects](#projects)).
 
-**Workflow:** build the map in the editor, press **Play** to try it (**Stop** restores the scene), press **Compile**,
-run the game (`dotnet run --project Generated/GeneratedGame`). Compile (1) compiles `Scripts/*.cs` and reports errors, and (2) writes the whole scene to
+**Workflow:** build the map in the editor, press **Play** to try it (**Stop** restores the scene), press **Save**,
+run the game (`dotnet run --project Generated/GeneratedGame`). Save (1) compiles `Scripts/*.cs` and reports errors, and (2) writes the whole scene to
 `Generated/GeneratedGame/`, a small game project (a `.csproj` and one C# file) that rebuilds it: terrain heights and paint, every object with its model,
 material, texture, transform, collision mode and attached scripts, water, sun, sky, clouds and lights. Models and
 textures from anywhere on your disk are copied into the project so it is self-contained. When a project is opened again,
@@ -258,7 +258,7 @@ the editor compiles the saved game in memory and shows the map as it was left.
 | In the editor | |
 |---|---|
 | **Fly** | hold the right mouse button and use WASD / QE, Shift to sprint, scroll to zoom |
-| **Import models** | drop `.fbx` `.gltf` `.glb` `.obj` `.dae` files from your file manager onto the window; they load from where they are and are copied into `Assets/Models/` on Compile |
+| **Import models** | drop `.fbx` `.gltf` `.glb` `.obj` `.dae` files from your file manager onto the window; they load from where they are and are copied into `Assets/Models/` on Save |
 | **Add things** | the **+** button of the **Hierarchy** (shapes, point light, water, player, camera, sound), or drag a tile from the **Project** panel into the viewport (it lands where the mouse points) |
 | **Select** | click an object or light in the viewport, or pick anything in the **Hierarchy**: objects, lights, water, sounds, the scene's **Volume** (post-processing) and **Environment** (sun, sky, rain, fog). The **Inspector** edits whatever is selected |
 | **Move / Rotate / Scale** | tools **W / E / R** (Q = select). **Drag an object itself** to slide it over the ground (Shift + drag = up/down; works with Q and W). Arrows move along one axis, rings rotate, cube handles scale per axis and the centre cube scales uniformly. The toolbar switches World/Local axes and turns on **Snap** (moves land on the grid; steps in the gear menu) |
@@ -283,7 +283,7 @@ them to resize.
 
 A game has one or more scenes, each with its own environment, objects, sounds and **Volume** (post-processing). The scene
 button at the top of the Hierarchy switches between them, adds new ones, renames them and picks the one the game starts
-with. Compile writes every scene (`Generated/GeneratedGame/Scenes/<Name>/`). Scripts switch scenes like Unity's
+with. Save writes every scene (`Generated/GeneratedGame/Scenes/<Name>/`). Scripts switch scenes like Unity's
 SceneManager; the new scene starts fresh at the end of the frame:
 
 ```csharp
@@ -309,10 +309,10 @@ ready-made HUD / Menu preset), click it in the viewport to select it, drag it to
 (`Snap` rounds to 8 px). Elements nest inside panels and are placed from an **anchor** of their parent (corners, edges,
 centre or stretch) plus an offset, so they stay in place at any window size; *UI scale* enlarges everything. The properties
 tab sets text, font size, colours, border, corners, value range, image and what a button does. Drop an image file on the
-window to use it (it is copied to `Assets/UI` on Compile).
+window to use it (it is copied to `Assets/UI` on Save).
 
 A button's **Action** is `quit`, `show:Name`, `hide:Name`, `toggle:Name`, `cursor:on`, `cursor:off`, or any other text,
-which reaches your code. Play shows the UI working; Compile writes it into the generated game, which builds it at
+which reaches your code. Play shows the UI working; Save writes it into the generated game, which builds it at
 start. Scripts reach it by name:
 
 ```csharp
@@ -361,7 +361,7 @@ The game's UI is written in **Liberation Sans**, the default font of Unity's Tex
 `Assets/Fonts` (SIL Open Font License); the editor's own interface keeps Inter. `Bold = true` uses Liberation Sans Bold.
 
 The editor's UI tab adds the same elements (ImageButton and Shape buttons included) and has a **Props** section to add or
-remove a CornerProp and a GradientProp on the selected element; Compile writes them into the generated game.
+remove a CornerProp and a GradientProp on the selected element; Save writes them into the generated game.
 
 Not saved in the map: C# lambdas set in code (`OnUpdate`, `OnKeyDown`...). Each scene's Volume (post-processing settings) is saved; the effects themselves are added in
 `Program.cs`. Everything else in the scene is written, including objects you created in code.
@@ -376,7 +376,7 @@ its own history, used while the **UI** tab is in front.
 Not undone:
 
 - creating, deleting, renaming or reordering **scenes**;
-- **files**: saved prefabs, created or edited scripts, imported assets, what Compile writes;
+- **files**: saved prefabs, created or edited scripts, imported assets, what Save writes;
 - anything done while **playing** or during a **live collaboration** session (undo is off; a session clears the history);
 - objects a script destroyed with `Destroy()` (for example through MCP `execute_script`).
 
@@ -460,7 +460,7 @@ with `AddLight` are put back.
 
 `Scripts/_Usings.cs` gives every script the engine, scripting and OpenTK maths namespaces and `Keys`. The engine includes
 `Buoyancy`, `PlayerController` and `GameCamera`. In the editor scripts are compiled live with **Roslyn**
-(`Microsoft.CodeAnalysis.CSharp`; only the editor uses it) when you press Compile or save a script file, and the new version replaces the old one on every object, keeping its settings. The game build compiles the
+(`Microsoft.CodeAnalysis.CSharp`; only the editor uses it) when you press Save or a script file changes, and the new version replaces the old one on every object, keeping its settings. The game build compiles the
 same files normally. Scripts only run while the editor is playing (always in the game). A script that throws is
 disabled and the error is logged.
 
@@ -622,7 +622,7 @@ if (Scene.PhysicsRaycast(origin, direction, 100f, out var hit))   // the physics
 
 `Decal.Orientation(normal, spin)` gives the rotation alone, to place a decal object of your own.
 
-The images are shipped with the game by Compile and with a prefab when one is saved. The MCP `create_object` tool takes
+The images are shipped with the game by Save and with a prefab when one is saved. The MCP `create_object` tool takes
 `type: "Decal"`, and its `properties` may also set the decal's settings (`Texture`, `Color`, `Opacity`...); to change
 them later, `set_properties` with `component: "Decal"`. `screenshot` (with `focus` to frame it) shows the result.
 
@@ -829,7 +829,7 @@ surface
 | **library** | `noise(p)`, `fbm(p, octaves)`, `voronoi(p)` (distance, cell id, edge), `hash(p)`, `hash2(p)`, `remap`, `saturate`, `rotate(p, angle)`, `hsv(c)`, `rgbToHsv(c)`, `fresnel(normal, view, power)`, `stripes`, `checker`, `circle`, `triplanar(tex, position, normal, scale)`, `bump(normal, position, height, strength)` (surface only) |
 
 Examples in `Shaders/Custom`: **Pulse** (glow), **Dissolve** (noise + cut-out + burning edge), **Sway** (wind in grass,
-plants and flags, a vertex block), **Hologram** (fresnel rim, screen-space scanlines, a texture param). Compile ships the
+plants and flags, a vertex block), **Hologram** (fresnel rim, screen-space scanlines, a texture param). Save ships the
 `.shader` files and their textures with the game.
 
 ### Screen shaders (the whole picture: PS1, CRT...)
@@ -948,7 +948,7 @@ material, texture, custom shader, tag, collision and scripts (with their setting
 - **From code**: `Game.SpawnPrefab("Enemy", position)` in a script, or `Prefab.Spawn(scene, "Enemy", position)`.
 
 `Prefabs/Player.prefab` is an example: the walking capsule with `PlayerController`. The build copies `Prefabs/` next
-to the executable, and copies keep their link (`GameObject.PrefabName`) through Compile.
+to the executable, and copies keep their link (`GameObject.PrefabName`) through Save.
 
 ## Performance
 
@@ -1022,7 +1022,7 @@ to the executable, and copies keep their link (`GameObject.PrefabName`) through 
   big mesh takes seconds, so for a mesh of 5,000 triangles or more they are built once and kept in `lod-cache/` in the
   engine's user data folder (`%LocalAppData%/SolciteEngine` on Windows; at most 1 GB, the files unused for longest go
   first; it can be deleted at any time). A file is named after a hash of the geometry and of the build settings, so a
-  changed model or a new engine version that builds differently never reads an old file. **Compile** ships the files of
+  changed model or a new engine version that builds differently never reads an old file. **Save** ships the files of
   the meshes in the scenes (`Assets/Game/LodCache`), so a player's first start does not build them; a model that only a
   script or a prefab brings in is built then and kept in the player's own cache. With a generated torus of a million
   triangles, the levels took about 9 s to build and 0.1 s to read back (the model file itself still takes Assimp 2 s).
@@ -1049,8 +1049,8 @@ to the executable, and copies keep their link (`GameObject.PrefabName`) through 
 **Texture compression (SATS)**: with OpenGL 4.3, textures of models and of `ModelCache.GetTexture` are compressed to
 BC7 (normal maps of models to BC5, whose Z the shader rebuilds), a quarter of the video memory. A texture is shown
 uncompressed first, encoded once in the background and then swapped in; a large one takes minutes, and the log says when
-it is done. Results are kept in `%LocalAppData%/SolciteEngine/tex-cache` (up to 2 GB, safe to delete). Compile waits for the
-ones of the scenes' materials and ships them with their mipmaps, so the first Compile of a project with large textures
+it is done. Results are kept in `%LocalAppData%/SolciteEngine/tex-cache` (up to 2 GB, safe to delete). Save waits for the
+ones of the scenes' materials and ships them with their mipmaps, so the first Save of a project with large textures
 can take many minutes (the editor does not respond meanwhile; the log counts them). UI images, fonts, LUTs, decal images
 and textures with a side under 64 pixels stay uncompressed, and so does everything on 4.1 (`--gl41`, macOS). In a custom
 shader, read a normal map with `tangentNormal(map, uv)`.
@@ -1102,7 +1102,7 @@ have the setting, has it off. Setting any of the three wind values turns it off,
 
 **In the editor**: Terrain tab > Grass > **Paint grass** (or the Grass brush of the Terrain tool): left-drag on any ground,
 terrain or not, to grow grass up to the chosen density; Shift removes it. It never grows under water and follows the
-terrain when you sculpt. Compile saves every blade with the map.
+terrain when you sculpt. Save saves every blade with the map.
 
 ## Object API
 
@@ -1228,7 +1228,7 @@ green, yellow or red for its fine, middle and wide level (greyed out with "Needs
 - Every static mesh is measured once, on background threads, up to 64 points a side. The results are kept in
   `%LocalAppData%/SolciteEngine/distance-fields` (at most 512 MB; can be deleted at any time). A mesh of 400,000 triangles
   without simplified versions can take some seconds; until then it is missing from the field.
-- Compile ships the fields of all meshes in the scenes with SAAIL on (`Assets/Game/DistanceFields`). A game measures only
+- Save ships the fields of all meshes in the scenes with SAAIL on (`Assets/Game/DistanceFields`). A game measures only
   what is not there, such as a mesh made by a script.
 - A compute shader merges them around the camera, one level per grid of probes, with 8 points between two probes. Only the parts
   that enter or where something moved are merged again.
@@ -1315,7 +1315,7 @@ shadows from the sky and from bounces have their right shape, and small things r
   it is. Something new in view starts out blurry and gets sharp within a second.
 - Normal maps show in it: a bump is brighter on the side the light comes from. Its colour stays that of the flat surface.
 - The probes stay underneath: they give the further bounces, and the light of water, grass and transparent objects.
-- **Compile** ships how the meshes of 5,000 triangles or more in the scenes with `Advanced` on are divided for rays
+- **Save** ships how the meshes of 5,000 triangles or more in the scenes with `Advanced` on are divided for rays
   (`Assets/Game/TriangleTrees`, about 8 bytes per triangle), so a player's first start does not work it out. Terrains, small
   meshes and those a script makes are made ready in the game.
 - The triangles are made ready in the background when it is turned on. Until then SAAIL's `Detail` stands in.

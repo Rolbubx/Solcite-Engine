@@ -75,7 +75,7 @@ public sealed class AssetShipper
 
         try
         {
-            // Already shipped by an earlier Compile (it lives in the build output as Assets/Game/<category>/<name>)?
+            // Already shipped by an earlier Save (it lives in the build output as Assets/Game/<category>/<name>)?
             string? relative = _paths.ToProjectRelative(full);
             string prefix = $"{GamePrefix}/{category}/";
             string name = relative != null && relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)

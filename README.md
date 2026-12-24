@@ -200,7 +200,7 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 - **You never wait for it.** A texture appears at once, is encoded in the background, then swapped in.
 - **The right format for each texture.** BC7 for colour and data maps, BC5 for normal maps.
 - **Sharp where it matters.** Mipmaps are filtered in linear light, and surfaces seen at an angle stay crisp.
-- **Encoded once.** The result is kept on disk, and Compile finishes the textures of the scenes' materials and ships them with the game.
+- **Encoded once.** The result is kept on disk, and Save finishes the textures of the scenes' materials and ships them with the game.
 
 <sub>Needs OpenGL 4.3. See the [full reference](docs/REFERENCE.md#performance).</sub>
 
