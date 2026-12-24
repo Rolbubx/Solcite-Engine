@@ -30,7 +30,7 @@ vec3 uViewPos;   // gi_probes.glsl looks up the light a little towards the viewe
 #include "sky_light.glsl"
 #include "lights.glsl"
 #include "sun_shadow.glsl"
-#include "spot_shadow.glsl"
+#include "smls_shadow.glsl"
 #include "cloud_field.glsl"
 #include "cloud_shadow.glsl"
 #include "gi_probes.glsl"
@@ -74,7 +74,7 @@ vec3 lightAt(vec3 p, vec3 n, out vec3 unsunned)
             continue;
         }
         int at = i;
-        i += b.w < 0.5 ? 2 : b.w < 1.5 ? 4 : 8;
+        i += b.w < 0.5 ? 2 : b.w < 1.5 ? 4 : b.w < 2.75 ? 8 : 5;   // 3 + side: a point light with shadows
         vec3 toLight = a.xyz - p;
         float dist = length(toLight);
         if (dist >= a.w) continue;
@@ -82,7 +82,7 @@ vec3 lightAt(vec3 p, vec3 n, out vec3 unsunned)
         float nl = dot(n, l);
         if (nl <= 0.0) continue;
         float strength = nl * rangeAttenuation(dist, a.w);
-        if (b.w > 0.5)
+        if (b.w > 0.5 && b.w < 2.75)
         {
             vec4 axis = lightTexel(at + 2), cone = lightTexel(at + 3);
             strength *= clamp((dot(l, -axis.xyz) - axis.w) / max(cone.x - axis.w, 1e-4), 0.0, 1.0);
@@ -90,9 +90,11 @@ vec3 lightAt(vec3 p, vec3 n, out vec3 unsunned)
             if (b.w > 1.5)
             {
                 mat4 lightSpace = mat4(lightTexel(at + 4), lightTexel(at + 5), lightTexel(at + 6), lightTexel(at + 7));
-                strength *= 1.0 - spotShadow(lightSpace, cone.yz, cone.w, a.w, p, n, l);
+                strength *= 1.0 - spotShadow(lightSpace, cone.yz, b.w - 2.0, cone.w, a.w, p, n, l);
             }
         }
+        else if (b.w > 2.75)
+            strength *= 1.0 - pointShadow(at + 2, b.w - 3.0, a.xyz, a.w, p, n, l);
         light += b.rgb * strength;
         unsunned += b.rgb * strength;
     }

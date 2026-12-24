@@ -141,9 +141,6 @@ public sealed partial class Renderer : IDisposable
     private float CloudQuality => Quality switch { 0 => 1f, 1 => 0.75f, 2 => 0.55f, _ => 0.4f };
 
     public ShadowMap Shadow { get; }
-    public SpotShadowAtlas SpotShadows { get; } = new();
-    private readonly Dictionary<SpotLight, LightTree.SpotShadow> _spotShadows = new();
-    private readonly List<(float distance, SpotLight spot)> _spotCasters = new();
     private readonly LightBuffer _lights = new();
 
     /// <summary>Point and spot lights lit this frame.</summary>
@@ -454,8 +451,8 @@ public sealed partial class Renderer : IDisposable
         bool basic = View == DebugView.Basic;   // one pass: no shadow map, no reflections
         bool shadows = !basic && ShadowsEnabled && scene.Sun is { CastShadow: true, IsEmitting: true };
         if (shadows) RenderShadowPass(scene.Sun!, camera);
-        RenderSpotShadowPass(scene, camera.Position);
-        _lights.Update(scene, _spotShadows, camera.Position);
+        RenderLightShadows(scene, camera);
+        _lights.Update(scene, _lightShadows, camera.Position);
 
         // Water is hidden from below (there is no underwater view).
         _activeWaters.Clear();
@@ -1090,48 +1087,6 @@ public sealed partial class Renderer : IDisposable
     }
 
     private readonly HashSet<GameObject> _shadowCasters = new();
-
-    /// <summary>
-    /// Depth maps for the spot lights that cast shadows: one tile of the atlas each. When there are more of them than
-    /// tiles, the closest to the camera get them.
-    /// </summary>
-    private void RenderSpotShadowPass(Scene scene, Vector3 viewer)
-    {
-        _spotShadows.Clear();
-        if (!ShadowsEnabled) return;
-
-        _spotCasters.Clear();
-        foreach (var spot in scene.SpotLights)
-            if (spot is { Enabled: true, CastShadow: true }) _spotCasters.Add(((spot.Position - viewer).Length - spot.Range, spot));
-        if (_spotCasters.Count == 0) return;
-        if (_spotCasters.Count > SpotShadowAtlas.MaxSpots) _spotCasters.Sort((a, b) => a.distance.CompareTo(b.distance));
-
-        int count = Math.Min(_spotCasters.Count, SpotShadowAtlas.MaxSpots);
-        SpotShadows.Begin(count);
-        GL.Disable(EnableCap.CullFace);
-        GL.Enable(EnableCap.PolygonOffsetFill);   // slope-scaled bias against shadow acne
-        GL.PolygonOffset(2f, 4f);
-        SetPolygonMode(false);
-        Depth.Use();
-        for (int tile = 0; tile < count; tile++)
-        {
-            var spot = _spotCasters[tile].spot;
-            var matrix = SpotShadowAtlas.LightMatrix(spot, out float tanHalf);
-            _spotShadows[spot] = new LightTree.SpotShadow(SpotShadows.Corner(tile), tanHalf, matrix);
-            SpotShadows.SelectTile(tile);
-            Depth.SetMatrix4("uLightSpace", matrix);
-            ClusterCuller.Current?.SetPass(matrix);
-            var frustum = new Frustum(matrix);
-            foreach (var obj in _visible)
-            {
-                if (!obj.CastShadow || !obj.Visible) continue;
-                if (FrustumCulling && !frustum.Intersects(obj.Bounds)) continue;
-                if (!Instancing || !_batcher.AddDepth(obj, culling: false)) obj.DrawShadow(Depth);
-            }
-            _batcher.DrawDepth(Depth, culling: false);   // this tile's batches, before the next tile is selected
-        }
-        GL.Disable(EnableCap.PolygonOffsetFill);
-    }
 
     // ---- reflection probes ------------------------------------------------------------------------
 
@@ -1979,14 +1934,13 @@ public sealed partial class Renderer : IDisposable
         shader.SetFloat("uIblDiffuse", scene.IblDiffuse);
     }
 
-    /// <summary>The point and spot lights (lights.glsl), and the spots' shadows (spot_shadow.glsl).</summary>
+    /// <summary>The point and spot lights (lights.glsl), and their shadows (smls_shadow.glsl).</summary>
     private void SetPlacedLights(Shader shader)
     {
         _lights.SetUniforms(shader);
-        if (_spotShadows.Count == 0) return;
+        if (_lightShadows.Count == 0) return;
         shader.SetInt("uSpotShadowMap", 13);
-        shader.SetFloat("uSpotTile", 1f / SpotShadows.Tiles);
-        SpotShadows.Bind(TextureUnit.Texture13);
+        _smlsAtlas!.BindDepthTexture(TextureUnit.Texture13);
     }
 
     private static readonly string[] ShHarmonicFields = Enumerable.Range(0, 9).Select(i => $"uSH[{i}]").ToArray();
@@ -2003,7 +1957,7 @@ public sealed partial class Renderer : IDisposable
         Custom.Dispose();
         Post.Dispose();
         Shadow.Dispose();
-        SpotShadows.Dispose();
+        _smlsAtlas?.Dispose();
         _lights.Dispose();
         _probeFilter.Dispose();
         _irradianceCapture?.Dispose();

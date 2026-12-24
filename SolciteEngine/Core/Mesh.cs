@@ -26,6 +26,9 @@ public sealed class Mesh : IDisposable
     public MeshSkin? Skin { get; private set; }
 
     private int _skinVbo;
+
+    /// <summary>Counts the calls to <see cref="UpdateVertices"/>: what was drawn of an earlier shape is out of date.</summary>
+    internal int Revision { get; private set; }
     private UInt128? _geometryKey;
 
     private MeshLod[] _lods = Array.Empty<MeshLod>();
@@ -432,6 +435,7 @@ public sealed class Mesh : IDisposable
             GL.BufferSubData(BufferTarget.ArrayBuffer, IntPtr.Zero, Vertices.Length * Vertex.SizeInBytes, Vertices);
         }
         Edited = true;
+        Revision++;
         // Not hashed again: the terrain brush lands here every frame, and an edited mesh rarely has a twin
         _geometryKey = MemoryMarshal.Read<UInt128>(Guid.NewGuid().ToByteArray());
         _lods = Array.Empty<MeshLod>();   // made for the old shape

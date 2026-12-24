@@ -13,13 +13,18 @@ namespace SolciteEngine.Core;
 /// <remarks>
 /// Nodes are vec4s in depth-first order (read by lightTree in lit.frag). A branch: (box minimum, index after its subtree),
 /// (box maximum, -1). A point light: (position, range), (colour, 0). A spot light: (position, range), (colour, 1 or
-/// 2 with a shadow), (direction, cos outer), (cos inner, corner of its shadow tile, tan of half the shadow's field of view),
-/// then the shadow matrix (4 texels) if it has one.
+/// 2 + the side of its shadow tile), (direction, cos outer), (cos inner, corner of its shadow tile, tan of half the shadow's
+/// field of view), then the shadow matrix (4 texels) if it has one. A point light with shadows: (position, range),
+/// (colour, 3 + the side of its shadow tiles), then the corners of its six tiles (3 texels). Sides and corners are 0..1 of
+/// the atlas.
 /// </remarks>
 internal sealed class LightTree
 {
-    /// <summary>Where a spot light's shadow map is.</summary>
-    internal readonly record struct SpotShadow(Vector2 Corner, float TanHalf, Matrix4 Matrix);
+    /// <summary>
+    /// Where a light's shadow maps are: tiles of side <paramref name="Size"/> of the atlas. A spot has one tile with a
+    /// matrix, a point light the six corners in <paramref name="Faces"/>.
+    /// </summary>
+    internal readonly record struct LightShadow(float Size, Vector2 Corner, float TanHalf, Matrix4 Matrix, Vector2[]? Faces = null);
 
     private struct Item
     {
@@ -35,7 +40,7 @@ internal sealed class LightTree
     private uint[] _codes = new uint[16];
     private int[] _order = new int[16];   // the lights along a curve through space
     private int _count;
-    private IReadOnlyDictionary<SpotLight, SpotShadow>? _shadows;
+    private IReadOnlyDictionary<Light, LightShadow>? _shadows;
 
     /// <summary>The nodes, for the GPU.</summary>
     public ReadOnlySpan<Vector4> Texels => CollectionsMarshal.AsSpan(_texels);
@@ -45,7 +50,7 @@ internal sealed class LightTree
 
     /// <summary>Builds the tree. If it would not fit in <paramref name="maxTexels"/>, the lights farthest from the viewer are left out.</summary>
     public void Build(IReadOnlyList<PointLight> points, IReadOnlyList<SpotLight> spots,
-        IReadOnlyDictionary<SpotLight, SpotShadow> shadows, Vector3 viewer, int maxTexels)
+        IReadOnlyDictionary<Light, LightShadow> shadows, Vector3 viewer, int maxTexels)
     {
         _count = 0;
         _texels.Clear();
@@ -60,7 +65,7 @@ internal sealed class LightTree
 
         int total = 0;
         foreach (var point in points)
-            if (point.Enabled) Add(point, point.Position, point.Range, point.Position, point.Range, 2);
+            if (point.Enabled) Add(point, point.Position, point.Range, point.Position, point.Range, shadows.ContainsKey(point) ? 5 : 2);
         foreach (var spot in spots)
         {
             if (!spot.Enabled) continue;
@@ -156,17 +161,20 @@ internal sealed class LightTree
     private void WriteLight(Light light)
     {
         var color = MathUtil.ToLinear(light.Color) * light.Intensity;
+        bool casts = _shadows!.TryGetValue(light, out var shadow);
         if (light is PointLight point)
         {
             _texels.Add(new Vector4(point.Position, point.Range));
-            _texels.Add(new Vector4(color, 0f));
+            _texels.Add(new Vector4(color, casts ? 3f + shadow.Size : 0f));
+            if (!casts) return;
+            var faces = shadow.Faces!;
+            for (int i = 0; i < 6; i += 2) _texels.Add(new Vector4(faces[i].X, faces[i].Y, faces[i + 1].X, faces[i + 1].Y));
             return;
         }
 
         var spot = (SpotLight)light;
-        bool casts = _shadows!.TryGetValue(spot, out var shadow);
         _texels.Add(new Vector4(spot.Position, spot.Range));
-        _texels.Add(new Vector4(color, casts ? 2f : 1f));
+        _texels.Add(new Vector4(color, casts ? 2f + shadow.Size : 1f));
         _texels.Add(new Vector4(spot.Direction, MathF.Cos(spot.OuterAngle * MathUtil.Deg2Rad)));
         _texels.Add(new Vector4(MathF.Cos(spot.InnerAngle * MathUtil.Deg2Rad), shadow.Corner.X, shadow.Corner.Y, shadow.TanHalf));
         if (!casts) return;
@@ -230,7 +238,7 @@ internal sealed class LightBuffer : IDisposable
     public int Count => _tree.Count;
 
     /// <summary>Takes in the scene's lights as they are now. The GPU is only sent something if they changed.</summary>
-    public void Update(Scene scene, IReadOnlyDictionary<SpotLight, LightTree.SpotShadow> shadows, Vector3 viewer)
+    public void Update(Scene scene, IReadOnlyDictionary<Light, LightTree.LightShadow> shadows, Vector3 viewer)
     {
         _tree.Build(scene.PointLights, scene.SpotLights, shadows, viewer, _capacity);
         var texels = _tree.Texels;

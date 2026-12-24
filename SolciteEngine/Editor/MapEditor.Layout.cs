@@ -829,6 +829,7 @@ public sealed partial class MapEditor
                     if (point.Follow != null) point.AttachTo(point.Follow);
                 });
                 g.Slider("Range", point.Range, 1f, 60f, v => point.Range = v, "0.0");
+                g.Check("Cast shadow", point.CastShadow, v => point.CastShadow = v);
                 break;
             case SpotLight spot:
                 DrawAttachment(spot.Follow, () => spot.AttachTo(null), "light");

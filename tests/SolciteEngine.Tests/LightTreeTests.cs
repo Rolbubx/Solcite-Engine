@@ -7,7 +7,7 @@ namespace SolciteEngine.Tests;
 /// <summary>The tree the lit shader walks must give every point the lights that reach it, whatever their number.</summary>
 public class LightTreeTests
 {
-    private static readonly Dictionary<SpotLight, LightTree.SpotShadow> NoShadows = new();
+    private static readonly Dictionary<Light, LightTree.LightShadow> NoShadows = new();
 
     private static (List<PointLight> points, List<SpotLight> spots) Lights(int count)
     {
@@ -106,12 +106,12 @@ public class LightTreeTests
     public void ASpotWithAShadowCarriesItsMatrix()
     {
         var spot = new SpotLight(new Vector3(0f, 5f, 0f), -Vector3.UnitY);
-        var matrix = SpotShadowAtlas.LightMatrix(spot, out float tanHalf);
+        var matrix = SmlsAtlas.SpotMatrix(spot, out float tanHalf);
         var tree = new LightTree();
         tree.Build(Array.Empty<PointLight>(), new[] { spot },
-            new Dictionary<SpotLight, LightTree.SpotShadow> { [spot] = new(new Vector2(0.25f, 0.5f), tanHalf, matrix) }, Vector3.Zero, int.MaxValue);
+            new Dictionary<Light, LightTree.LightShadow> { [spot] = new(0.25f, new Vector2(0.25f, 0.5f), tanHalf, matrix) }, Vector3.Zero, int.MaxValue);
         Assert.Equal(8, tree.Texels.Length);
-        Assert.Equal(2f, tree.Texels[1].W);
+        Assert.Equal(2.25f, tree.Texels[1].W);   // 2 + the side of its tile
         Assert.Equal(new Vector3(0.25f, 0.5f, tanHalf), tree.Texels[3].Yzw);
         Assert.Equal(matrix, new Matrix4(tree.Texels[4], tree.Texels[5], tree.Texels[6], tree.Texels[7]));
     }
