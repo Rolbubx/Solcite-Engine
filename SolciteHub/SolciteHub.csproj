@@ -19,4 +19,10 @@
         <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
     </ItemGroup>
 
+    <!-- The licences go with the app -->
+    <ItemGroup>
+        <None Include="..\LICENSE;..\PROPRIETARY.md;..\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest"
+              CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" Link="%(Filename)%(Extension)" />
+    </ItemGroup>
+
 </Project>
