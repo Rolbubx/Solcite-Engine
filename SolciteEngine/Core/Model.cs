@@ -77,9 +77,13 @@ public sealed class Model : IDisposable
 
     internal TriangleBvh GetBoxBvh() => _boxBvh ??= TriangleBvh.FromBox(Bounds);
 
+    /// <summary>Goes up each time the shape of the model changed (<see cref="InvalidateCollision"/>).</summary>
+    internal int CollisionVersion { get; private set; }
+
     /// <summary>Forget the cached collision data after the mesh changed (it is rebuilt on the next query).</summary>
     public void InvalidateCollision()
     {
+        CollisionVersion++;
         _meshBvhTask = null;   // a build still running uses the old mesh: drop it
         _meshBvh = null;
         _boxBvh = null;

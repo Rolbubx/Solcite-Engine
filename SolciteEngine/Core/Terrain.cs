@@ -214,9 +214,13 @@ public sealed class Terrain : IDisposable
         });
     }
 
+    /// <summary>Goes up each time the heights may have changed (<see cref="Apply"/>).</summary>
+    internal int Version { get; private set; }
+
     /// <summary>Refreshes normals and uploads the edited vertices (cheap enough to call every frame while brushing).</summary>
     public void Apply()
     {
+        Version++;
         var vertices = Vertices;
         for (int z = 0; z < _stride; z++)
         for (int x = 0; x < _stride; x++)

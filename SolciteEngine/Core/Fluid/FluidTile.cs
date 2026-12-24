@@ -19,6 +19,9 @@ internal sealed class FluidTile
 
     public bool Awake;
 
+    /// <summary>How many of its cells have a space (only counted above the first layer: the columns that need links).</summary>
+    public int Spaces;
+
     /// <summary>Steps in a row in which nothing worth simulating happened.</summary>
     public int CalmSteps;
 

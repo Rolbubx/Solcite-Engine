@@ -38,6 +38,7 @@ internal sealed class FluidSolver
     private readonly List<FluidTile> _awake = new();
     private readonly List<FluidTile[]> _tiles = new();   // per layer
     private readonly List<Link> _links = new();
+    private readonly Dictionary<(int a, int b, int layerA, int layerB), float> _oldFlows = new();
     private readonly Action<FluidTile> _flows, _limits, _applyLimits, _depths;
     private readonly Action<int> _runBatch;
     private Action<FluidTile> _pass;
@@ -224,26 +225,46 @@ internal sealed class FluidSolver
 
     // ---- links between layers ------------------------------------------------------------------------
 
+    /// <summary>
+    /// Lists the links again. Only columns with more than one space can have any. Links that were there keep their flow, or
+    /// a waterfall would stop each time something moves anywhere.
+    /// </summary>
     private void FindLinks()
     {
         _linksDirty = false;
+        _oldFlows.Clear();
+        foreach (ref var link in CollectionsMarshal.AsSpan(_links))
+        {
+            Layers[link.TileA.Layer].LinkOut[link.A] = 0f;
+            Layers[link.TileB.Layer].LinkOut[link.B] = 0f;
+            if (link.Flow != 0f) _oldFlows[(link.A, link.B, link.TileA.Layer, link.TileB.Layer)] = link.Flow;
+        }
         _links.Clear();
         if (Layers.Count == 1) return;
-        foreach (var layer in Layers) Array.Clear(layer.LinkOut);
+
         int nx = TilesX * FluidTile.Size, nz = TilesZ * FluidTile.Size;
-        for (int z = 0; z < nz; z++)
-        for (int x = 0; x < nx; x++)
+        for (int i = 0; i < _tiles[1].Length; i++)
         {
-            if (x > 0) LinkColumns(x - 1, z, x, z);
-            if (z > 0) LinkColumns(x, z - 1, x, z);
+            if (_tiles[1][i].Spaces == 0) continue;
+            int x0 = i % TilesX * FluidTile.Size, z0 = i / TilesX * FluidTile.Size;
+            for (int z = z0; z < z0 + FluidTile.Size; z++)
+            for (int x = x0; x < x0 + FluidTile.Size; x++)
+            {
+                if (!Several(x, z)) continue;
+                if (x > 0) LinkColumns(x - 1, z, x, z);
+                if (z > 0) LinkColumns(x, z - 1, x, z);
+                // The next column lists the link itself if it has several spaces too
+                if (x + 1 < nx && !Several(x + 1, z)) LinkColumns(x, z, x + 1, z);
+                if (z + 1 < nz && !Several(x, z + 1)) LinkColumns(x, z, x, z + 1);
+            }
         }
     }
+
+    private bool Several(int x, int z) => Layers[1].Floor[Cell(x, z)] < Solid;
 
     private void LinkColumns(int ax, int az, int bx, int bz)
     {
         int cellA = Cell(ax, az), cellB = Cell(bx, bz);
-        // Columns fill their layers from the first: with one space each, there is nothing across layers
-        if (Layers[1].Floor[cellA] >= Solid && Layers[1].Floor[cellB] >= Solid) return;
         for (int i = 0; i < Layers.Count; i++)
         for (int j = 0; j < Layers.Count; j++)
         {
@@ -251,7 +272,8 @@ internal sealed class FluidSolver
             var a = Layers[i];
             var b = Layers[j];
             if (MathF.Max(a.Floor[cellA], b.Floor[cellB]) >= MathF.Min(a.Ceiling[cellA], b.Ceiling[cellB])) continue;
-            _links.Add(new Link { TileA = TileOf(i, ax, az), TileB = TileOf(j, bx, bz), A = cellA, B = cellB });
+            _oldFlows.TryGetValue((cellA, cellB, i, j), out float flow);
+            _links.Add(new Link { TileA = TileOf(i, ax, az), TileB = TileOf(j, bx, bz), A = cellA, B = cellB, Flow = flow });
         }
     }
 

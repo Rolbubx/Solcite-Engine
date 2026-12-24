@@ -1,10 +1,15 @@
 using OpenTK.Mathematics;
+using SolciteEngine.Core;
 using SolciteEngine.Core.Fluid;
+using SolciteEngine.Scripting;
+using SolciteEngine.Utils;
 
 namespace SolciteEngine.Tests;
 
 public sealed class FluidTests
 {
+    static FluidTests() => Mesh.Headless = true;   // no graphics context here: meshes keep only their CPU data
+
     private static void Run(FluidVolume fluid, float seconds)
     {
         for (int i = 0; i < seconds * 60f; i++) fluid.Step();
@@ -236,5 +241,219 @@ public sealed class FluidTests
         var slow = Simulate(1f / 32f, 32);
         var fast = Simulate(1f / 128f, 128);
         Assert.Equal(slow.GetDepth(new Vector3(2f, 1f, 0f)), fast.GetDepth(new Vector3(2f, 1f, 0f)));
+    }
+
+    // ---- in a scene ----------------------------------------------------------------------------------
+
+    private static GameObject Box(Scene scene, Vector3 center, Vector3 size, float turn = 0f, CollisionMode mode = CollisionMode.Mesh)
+    {
+        var box = new GameObject(Primitives.Cube(1f), center) { Collision = mode, Scale = size };
+        if (turn != 0f) box.RotateY(turn);
+        scene.Add(box);
+        return box;
+    }
+
+    private static (Scene scene, FluidVolume fluid) World(float size = 8f, float ground = 0f)
+    {
+        var scene = new Scene { Simulate = true };
+        var fluid = new FluidVolume(0f, ground, 0f, size, size);
+        scene.Add(fluid);
+        return (scene, fluid);
+    }
+
+    private static void Run(Scene scene, float seconds)
+    {
+        for (int i = 0; i < seconds * 60f; i++) scene.Update(FluidVolume.FixedDelta);
+    }
+
+    /// <summary>Four walls around the middle, each side 4 m long, turned by some degrees.</summary>
+    private static void Basin(Scene scene, float thickness, float turn)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            var side = Vector3.Transform(new Vector3(2f, 5f, 0f), Quaternion.FromAxisAngle(Vector3.UnitY, MathHelper.DegreesToRadians(turn + i * 90f)));
+            Box(scene, side, new Vector3(thickness, 10f, 4f + thickness), turn + i * 90f);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.5f, 0f)]
+    [InlineData(0.1f, 0f)]
+    [InlineData(0.03f, 0f)]    // a glass pane between two columns
+    [InlineData(0.03f, 45f)]
+    [InlineData(0.1f, 17f)]
+    [InlineData(0.01f, 71f)]
+    public void Walls_HoldWater_HoweverThin_AndWhicheverWayTheyStand(float thickness, float turn)
+    {
+        var (scene, fluid) = World(12f);
+        fluid.Damping = 1f;
+        Basin(scene, thickness, turn);
+        scene.Update(0f);
+        fluid.AddWater(new Vector3(0f, 0.5f, 0f), 12f, 1f);
+        Run(scene, 20f);
+        float level = 12f / ((4f - thickness) * (4f - thickness));   // or a bit more: a thin wall takes a column's width
+        Assert.InRange(fluid.GetDepth(new Vector3(0f, 0.5f, 0f)), level * 0.95f, level * 1.2f);
+        for (int i = 0; i < 16; i++)
+        {
+            var outside = Vector3.Transform(new Vector3(4f, 0.5f, 0f), Quaternion.FromAxisAngle(Vector3.UnitY, i * MathF.Tau / 16f));
+            Assert.Equal(0f, fluid.GetDepth(outside));
+        }
+        Assert.Equal(12.0, fluid.TotalVolume, 2);
+    }
+
+    [Fact]
+    public void ThickBlocks_AreNotMadeFatter()
+    {
+        var (scene, fluid) = World();
+        Box(scene, new Vector3(0f, 1f, 0f), new Vector3(1f, 2f, 1f));   // 4 x 4 columns
+        scene.Update(0f);
+        fluid.AddWater(new Vector3(3f, 0.5f, 3f), 1f);
+        int solid = 0;
+        for (int z = 0; z < fluid.CellsZ; z++)
+        for (int x = 0; x < fluid.CellsX; x++)
+        {
+            var c = fluid.ColumnCenter(x, z);
+            // A spoonful at ground level only finds a floor there if the column is open below the top of the block
+            if (fluid.AddWater(new Vector3(c.X, 0.1f, c.Y), 1e-5f, 0f) == 0f) solid++;
+        }
+        Assert.Equal(16, solid);
+    }
+
+    [Fact]
+    public void ARoofInTheRain_KeepsTheRoomDry()
+    {
+        // A thin slab at 40 degrees, wider than the room under it
+        var (scene, fluid) = World(12f);
+        var roof = Box(scene, new Vector3(0f, 4f, 0f), new Vector3(6f, 0.05f, 12f));
+        roof.RotateZ(40f);
+        for (int i = -1; i <= 1; i += 2) fluid.Sources.Add(new FluidSource { Position = new Vector3(i * 1.5f, 8f, 0f), Rate = 0.02f, Radius = 0.4f });
+        for (int i = 0; i < 300; i++)
+        {
+            scene.Update(FluidVolume.FixedDelta);
+            // Until it has run down and off the low edge, nothing may drip through
+            if (i < 60) Assert.Equal(0f, fluid.GetDepth(new Vector3(0f, 0.1f, 0f)));
+        }
+        Assert.InRange(fluid.GetDepth(new Vector3(1.5f, 8f, 0f)), 1e-4f, 0.2f);
+        Assert.Equal(0.2, fluid.TotalVolume, 3);
+    }
+
+    [Fact]
+    public void OpeningADoor_LetsTheWaterOut()
+    {
+        var (scene, fluid) = World();
+        Box(scene, new Vector3(0f, 5f, -2.5f), new Vector3(0.2f, 10f, 3f));
+        Box(scene, new Vector3(0f, 5f, 2.5f), new Vector3(0.2f, 10f, 3f));
+        var door = Box(scene, new Vector3(0f, 5f, 0f), new Vector3(0.2f, 10f, 2f));
+        scene.Update(0f);
+        fluid.AddWater(new Vector3(-2f, 0.5f, 0f), 16f, 1.5f);
+        Run(scene, 10f);
+        Assert.Equal(0f, fluid.GetDepth(new Vector3(2f, 0.5f, 0f)));
+
+        door.Enabled = false;
+        Run(scene, 20f);
+        Assert.InRange(fluid.GetDepth(new Vector3(2f, 0.5f, 0f)), 0.2f, 0.3f);
+        Assert.Equal(16.0, fluid.TotalVolume, 2);
+    }
+
+    [Fact]
+    public void ABlockLoweredIntoAPool_RaisesTheWater_AndLosesNone()
+    {
+        var (scene, fluid) = World();
+        fluid.Damping = 1f;
+        var block = Box(scene, new Vector3(0f, 6f, 0f), new Vector3(4f, 3f, 4f));
+        scene.Update(0f);
+        fluid.AddWater(new Vector3(3f, 0.1f, 3f), 64f, 0.8f);
+        Run(scene, 30f);
+        Assert.Equal(1f, Surface(fluid, 2, 2, 1f), 0.02f);
+
+        for (int i = 0; i < 240; i++)
+        {
+            block.Y -= 4.5f / 240f;
+            scene.Update(FluidVolume.FixedDelta);
+        }
+        Run(scene, 30f);
+        Assert.Equal(64.0, fluid.TotalVolume, 1);
+        Assert.Equal(64f / 48f, Surface(fluid, 2, 2, 1f), 0.03f);   // it stands on 16 of the 64 m²
+
+        block.Y = 1.5f + 6f;   // and out again at once
+        Run(scene, 30f);
+        Assert.Equal(1f, Surface(fluid, 16, 16, 1f), 0.02f);
+        Assert.Equal(64.0, fluid.TotalVolume, 1);
+    }
+
+    [Fact]
+    public void ABlockDroppedInAtOnce_PushesTheWaterOutEvenly()
+    {
+        var (scene, fluid) = World();
+        scene.Update(0f);
+        fluid.AddWater(Vector3.Zero, 64f, 20f);
+        double before = fluid.TotalVolume;
+        Box(scene, new Vector3(0f, 1.5f, 0f), new Vector3(2f, 3f, 2f));
+        scene.Update(0f);
+        Assert.Equal(before, fluid.TotalVolume, 3);
+        Assert.Equal(0f, fluid.GetDepth(At(fluid, 16, 16)));
+        Assert.Equal(1f + 64f / 32f, fluid.GetDepth(At(fluid, 11, 16)), 1e-3f);   // 64 columns' water over the 32 around them
+        Assert.Equal(1f + 64f / 32f, fluid.GetDepth(At(fluid, 20, 16)), 1e-3f);
+    }
+
+    [Fact]
+    public void Terrain_HoldsWater_AndDiggingMovesOnlyWhatIsNear()
+    {
+        var (scene, fluid) = World(32f, -10f);
+        var land = new Terrain(40f, 40f, 80);
+        scene.Add(land);
+        land.CarveBasin(new Vector3(-8f, 0f, 0f), 4f, 4f, -2f);
+        scene.Update(0f);
+        fluid.AddWater(new Vector3(-8f, 0f, 0f), 15f, 1f);
+        Run(scene, 30f);
+        float level = Surface(fluid, 32, 64);
+        Assert.InRange(level, -1.8f, -0.2f);
+        Assert.Equal(0f, fluid.GetDepth(new Vector3(0f, 1f, 0f)));
+
+        var world = new FluidWorld(scene);
+        world.Sync();
+        Assert.Equal(64, world.TilesShaped);
+        world.Sync();
+        Assert.Equal(0, world.TilesShaped);
+        // Before the brush stroke ends, so while sculpting
+        for (int i = 0; i < 30; i++) land.Sculpt(TerrainBrush.Lower, new Vector3(-2f, 0f, 0f), 4f, 6f, 1f / 30f);
+        land.Apply();
+        world.Sync();
+        Assert.InRange(world.TilesShaped, 4, 16);
+        Run(scene, 30f);
+        Assert.True(fluid.GetDepth(new Vector3(-2f, 1f, 0f)) > 0.1f);   // it ran over into the new hole
+        Assert.Equal(15.0, fluid.TotalVolume, 2);
+    }
+
+    [Fact]
+    public void SwimmersAndBodies_AreNoWalls()
+    {
+        var (scene, fluid) = World();
+        Box(scene, new Vector3(-2f, 0.5f, 0f), Vector3.One).AddScript<Rigidbody>();
+        Box(scene, new Vector3(2f, 0.5f, 0f), Vector3.One).AddScript<Buoyancy>();
+        Box(scene, new Vector3(0f, 0.5f, 2f), Vector3.One, mode: CollisionMode.None);
+        var lift = Box(scene, new Vector3(0f, 0.5f, -2f), Vector3.One);
+        lift.AddScript<Rigidbody>().IsKinematic = true;
+        new FluidWorld(scene).Sync();
+        fluid.AddWater(Vector3.Zero, 16f, 20f);
+        Assert.True(fluid.GetDepth(new Vector3(-2f, 0.1f, 0f)) > 0f);
+        Assert.True(fluid.GetDepth(new Vector3(2f, 0.1f, 0f)) > 0f);
+        Assert.True(fluid.GetDepth(new Vector3(0f, 0.1f, 2f)) > 0f);
+        Assert.Equal(0f, fluid.GetDepth(new Vector3(0f, 0.1f, -2f)));
+    }
+
+    [Fact]
+    public void ItOnlyRuns_WhileTheSceneDoes()
+    {
+        var (scene, fluid) = World();
+        scene.Simulate = false;
+        fluid.Sources.Add(new FluidSource { Position = Vector3.Zero, Rate = 1f });
+        Run(scene, 1f);
+        Assert.Equal(0.0, fluid.TotalVolume);
+        scene.Simulate = true;
+        Run(scene, 1f);
+        Assert.Equal(1.0, fluid.TotalVolume, 1);
+        scene.Clear();
+        Assert.Empty(scene.Fluids);
     }
 }

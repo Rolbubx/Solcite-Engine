@@ -27,6 +27,8 @@ public sealed class FluidSource
 /// <para>The volume is a grid of columns. Each has one or more open spaces one above the other
 /// (<see cref="SetColumn"/>), so there can be water on a bridge and under it. The borders of the volume are walls. Where
 /// nothing moves the water sleeps, and costs next to nothing.</para>
+/// <para>Add it to a scene (<c>scene.Add(new FluidVolume(...))</c>) and it runs with the game, held back by the terrains and
+/// solid objects there.</para>
 /// </summary>
 public sealed class FluidVolume
 {
@@ -44,7 +46,7 @@ public sealed class FluidVolume
 
     /// <summary>
     /// A volume centred on (<paramref name="x"/>, <paramref name="z"/>), with flat ground at <paramref name="ground"/> and
-    /// no water yet. Sizes are in metres, rounded up to whole cells.
+    /// no water yet. In a scene that is the lowest the water can get, so put it under the terrain. Sizes are in metres, rounded up to whole cells.
     /// </summary>
     public FluidVolume(float x, float ground, float z, float width, float depth, float cellSize = 0.25f)
     {
@@ -87,6 +89,12 @@ public sealed class FluidVolume
 
     /// <summary>Use several threads (the result is the same).</summary>
     public bool Multithreaded { get; set; } = true;
+
+    /// <summary>
+    /// The terrains and solid objects of the scene hold the water back (when it is in a scene). Off = only the ground set
+    /// with <see cref="SetGround"/> and <see cref="SetColumn"/>.
+    /// </summary>
+    public bool CollideWithScene { get; set; } = true;
 
     /// <summary>What pours into the volume and drains it.</summary>
     public List<FluidSource> Sources { get; } = new();
@@ -146,16 +154,23 @@ public sealed class FluidVolume
         {
             var center = ColumnCenter(x, z);
             span[0] = new FluidSpan(height(center.X, center.Y));
-            SetColumn(x, z, span);
+            ChangeColumn(x, z, span);
         }
+        PushAside();
     }
 
     /// <summary>
-    /// Sets the open spaces of a column, from the lowest up (none = solid all the way). The water in it stays, in the
-    /// space closest to where it was; if the column becomes solid it is pushed into the columns next to it. Only water
-    /// walled in on every side is lost.
+    /// Sets the open spaces of a column, from the lowest up (none = solid all the way). The water in it stays if the ground
+    /// is still under its surface. If not, it is pushed out to the sides. Only water walled in on every side is lost.
     /// </summary>
     public void SetColumn(int x, int z, ReadOnlySpan<FluidSpan> spans)
+    {
+        ChangeColumn(x, z, spans);
+        PushAside();
+    }
+
+    /// <summary><see cref="SetColumn"/> for many columns at once: call <see cref="PushAside"/> after the last one.</summary>
+    internal void ChangeColumn(int x, int z, ReadOnlySpan<FluidSpan> spans)
     {
         if (!Inside(x, z)) throw new ArgumentOutOfRangeException(nameof(x), $"There is no column ({x}, {z}).");
         if (spans.Length > MaxLayers) throw new ArgumentException($"A column has at most {MaxLayers} spaces.", nameof(spans));
@@ -178,37 +193,101 @@ public sealed class FluidVolume
         if (!changed) return;
 
         // Lift the water out, change the column, put it back
-        Span<(float middle, float depth)> water = stackalloc (float, float)[MaxLayers];
+        Span<(float floor, float depth)> water = stackalloc (float, float)[MaxLayers];
         int count = 0;
         for (int i = 0; i < _solver.Layers.Count; i++)
         {
             var layer = _solver.Layers[i];
-            if (layer.Depth[cell] > 0f) water[count++] = (layer.Floor[cell] + layer.Depth[cell] * 0.5f, layer.Depth[cell]);
+            var tile = _solver.TileOf(i, x, z);
+            bool was = layer.Floor[cell] < FluidSolver.Solid;
+            if (layer.Depth[cell] > 0f) water[count++] = (layer.Floor[cell], layer.Depth[cell]);
             (layer.Floor[cell], layer.Ceiling[cell]) = Local(spans, i);
             layer.Depth[cell] = 0f;
-            _solver.Wake(_solver.TileOf(i, x, z));
+            bool open = layer.Floor[cell] < FluidSolver.Solid;
+            tile.Spaces += (open ? 1 : 0) - (was ? 1 : 0);
+            if (open || was) _solver.Wake(tile);
         }
         _solver.SpacesChanged();
 
-        Span<(int x, int z)> sides = stackalloc (int, int)[4];
-        foreach (var (middle, depth) in water[..count])
+        foreach (var (floor, depth) in water[..count])
         {
-            if (spans.Length > 0)
-            {
-                AddDepth(x, z, ClosestLayer(x, z, middle), depth);
-                continue;
-            }
-            sides[0] = (x - 1, z);
-            sides[1] = (x + 1, z);
-            sides[2] = (x, z - 1);
-            sides[3] = (x, z + 1);
-            int open = 0;
-            foreach (var side in sides)
-                if (Inside(side.x, side.z) && ClosestLayer(side.x, side.z, middle) >= 0) sides[open++] = side;
-            foreach (var side in sides[..open])
-                AddDepth(side.x, side.z, ClosestLayer(side.x, side.z, middle), depth / open);
+            int layer = ClosestLayer(x, z, floor + depth * 0.5f);
+            if (layer >= 0 && _solver.Layers[layer].Floor[cell] < floor + depth) AddDepth(x, z, layer, depth);
+            else _pushed[(x, z)] = _pushed.TryGetValue((x, z), out var more)
+                ? (MathF.Max(more.surface, floor + depth), more.depth + depth)
+                : (floor + depth, depth);
         }
     }
+
+    private readonly Dictionary<(int x, int z), (float surface, float depth)> _pushed = new();
+    private readonly List<(int x, int z)> _patch = new();
+    private readonly List<(int x, int z, int layer)> _rim = new();
+    private readonly HashSet<(int x, int z)> _rimSeen = new();
+
+    /// <summary>
+    /// Spreads the water that lost its place over the open columns around it: everything a crate pushes away rises evenly
+    /// around the crate, instead of piling up on one side.
+    /// </summary>
+    internal void PushAside()
+    {
+        while (_pushed.Count > 0)
+        {
+            // Columns that touch give up their water together
+            _patch.Clear();
+            _rim.Clear();
+            _rimSeen.Clear();
+            using (var first = _pushed.Keys.GetEnumerator())
+            {
+                first.MoveNext();
+                _patch.Add(first.Current);
+            }
+            float total = 0f, surface = float.MinValue;
+            var waters = new List<(float surface, float depth)>();
+            waters.Add(Take(_patch[0]));
+            for (int i = 0; i < _patch.Count; i++)
+            {
+                var (x, z) = _patch[i];
+                total += waters[i].depth;
+                surface = MathF.Max(surface, waters[i].surface);
+                foreach (var side in Sides(x, z))
+                {
+                    if (_pushed.ContainsKey(side))
+                    {
+                        _patch.Add(side);
+                        waters.Add(Take(side));
+                    }
+                }
+            }
+            foreach (var (x, z) in _patch) _rimSeen.Add((x, z));
+            foreach (var (x, z) in _patch)
+                foreach (var side in Sides(x, z))
+                {
+                    if (!Inside(side.x, side.z) || !_rimSeen.Add(side)) continue;
+                    int layer = ClosestLayer(side.x, side.z, surface);
+                    if (layer >= 0 && _solver.Layers[layer].Floor[_solver.Cell(side.x, side.z)] < surface) _rim.Add((side.x, side.z, layer));
+                }
+
+            if (_rim.Count > 0)
+            {
+                foreach (var (x, z, layer) in _rim) AddDepth(x, z, layer, total / _rim.Count);
+                continue;
+            }
+            for (int i = 0; i < _patch.Count; i++)   // nowhere to go: it is carried up, if the column is open at all
+            {
+                var (x, z) = _patch[i];
+                int layer = ClosestLayer(x, z, waters[i].surface);
+                if (layer >= 0) AddDepth(x, z, layer, waters[i].depth);
+            }
+        }
+    }
+
+    private (float surface, float depth) Take((int x, int z) column)
+    {
+        _pushed.Remove(column, out var water);
+        return water;
+    }
+
+    private static (int x, int z)[] Sides(int x, int z) => new[] { (x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1) };
 
     private (float floor, float ceiling) Local(ReadOnlySpan<FluidSpan> spans, int layer) =>
         layer >= spans.Length
