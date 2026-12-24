@@ -99,3 +99,43 @@ public class AnimationProjectTests : IDisposable
         Assert.Equal(5f, Sequencer.Path(1f, (0f, a), (2f, b)).X, 4);
     }
 }
+
+public class BuiltInScriptTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "solcite-builtin-" + Guid.NewGuid().ToString("N"));
+
+    public BuiltInScriptTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (IOException) { /* a temp folder: the OS cleans it */ }
+    }
+
+    [Fact]
+    public void NewProjectHasThePlayerAndCameraScripts()
+    {
+        var project = ProjectPaths.Create(_root, "Game", ProjectKind.Game, out string error);
+        Assert.True(project != null, error);
+        using var scripts = new ScriptWorkspace(project);
+        Assert.True(scripts.Compile().Success);
+
+        // "+ > Player" and "Add script" look the engine's scripts up by name: a new project has no copy of them.
+        foreach (var name in new[] { "PlayerController", "GameCamera", "Buoyancy" })
+            Assert.Single(scripts.AllTypes, t => t.Name == name);
+    }
+
+    [Fact]
+    public void AProjectScriptReplacesTheBuiltInOneOfTheSameName()
+    {
+        var project = ProjectPaths.Create(_root, "Own", ProjectKind.Game, out string error);
+        Assert.True(project != null, error);
+        File.WriteAllText(Path.Combine(project!.Scripts, "PlayerController.cs"), "public class PlayerController : Script { }");
+        using var scripts = new ScriptWorkspace(project);
+        var result = scripts.Compile();
+        Assert.True(result.Success, string.Join("\n", result.Errors));
+
+        var found = Assert.Single(scripts.AllTypes, t => t.Name == "PlayerController");
+        Assert.NotEqual(typeof(PlayerController), found);
+    }
+}

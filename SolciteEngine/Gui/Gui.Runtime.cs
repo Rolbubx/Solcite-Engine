@@ -240,9 +240,9 @@ public sealed partial class Gui
         foreach (var p in new[] { (rect.X, rect.Y), (rect.Right, rect.Y), (rect.X, rect.Bottom), (rect.Right, rect.Bottom) })
         {
             _paint.Color = SKColors.White;
-            Overlay.DrawRect(p.Item1 - 4f, p.Item2 - 4f, p.Item1 + 4f, p.Item2 + 4f, _paint);
+            Overlay.DrawRect(new SKRect(p.Item1 - 4f, p.Item2 - 4f, p.Item1 + 4f, p.Item2 + 4f), _paint);
             _paint.Color = Theme.Accent;
-            Overlay.DrawRect(p.Item1 - 3f, p.Item2 - 3f, p.Item1 + 3f, p.Item2 + 3f, _paint);
+            Overlay.DrawRect(new SKRect(p.Item1 - 3f, p.Item2 - 3f, p.Item1 + 3f, p.Item2 + 3f), _paint);
         }
     }
 }

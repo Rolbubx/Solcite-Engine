@@ -218,7 +218,7 @@ public sealed partial class MapEditor
         _collabStatus = "";
     }
 
-    private CollabSync NewSync() => new(() => _sharedScene!, Paths, name => Scripts.Types.FirstOrDefault(t => t.FullName == name), Say, OnSyncRemoving, _window.Renderer.Post.Saail);
+    private CollabSync NewSync() => new(() => _sharedScene!, Paths, name => Scripts.AllTypes.FirstOrDefault(t => t.FullName == name), Say, OnSyncRemoving, _window.Renderer.Post.Saail);
 
     private void OnSyncRemoving(object removed)
     {
