@@ -48,6 +48,10 @@ If you added it before tokens existed, run `claude mcp remove solcite` first. Th
 | `set_camera`, `focus_object` | move the editor camera |
 | `screenshot` | a picture of the view |
 | `get_logs` | recent log lines |
+| `play`, `stop` | start and stop the game |
+| `send_input` | hold keys, mouse or controller input while playing |
+| `wait_and_capture` | wait, then object positions, new errors and a picture |
+| `describe_type` | the settings of an object, component or Volume effect |
 
 Refused requests: `401` bad token, `403` comes from a web page or wrong host, `413` over 4 MB, `415` not JSON.
 

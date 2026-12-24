@@ -620,13 +620,7 @@ public sealed partial class MapEditor : IDisposable
 
     public void Update(float deltaTime)
     {
-        // Each MCP call is a step of its own, apart from what was done by hand before it
-        if (_mcp is { HasWork: true })
-        {
-            CommitHistory();
-            _mcp.Pump();
-            MarkEdited();
-        }
+        PumpMcp();
         TickCollab(deltaTime);
         TickHistory();
 
@@ -735,6 +729,7 @@ public sealed partial class MapEditor : IDisposable
         if (!Playing) return;
         Playing = false;
         _window.Scenes.LoadOverride = null;
+        _window.Game.Simulated.Clear();   // releases simulated input and answers the calls waiting on it
 
         // Back to the scene Play started in (scripts may have loaded others), with its own post-processing.
         if (_playStartScene != null && _playStartScene != Scene) OpenScene(_playStartScene, keepVolume: false);
