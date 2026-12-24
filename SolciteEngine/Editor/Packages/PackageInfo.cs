@@ -46,7 +46,7 @@ public static partial class PackageRules
         new("Zlib", "zlib License", "https://opensource.org/license/zlib"),
     };
 
-    /// <summary>The licences accepted for art (textures, models, sounds...).</summary>
+    /// <summary>The licences accepted for art (textures, models, sounds...) on top of <see cref="CodeLicences"/>: many repositories have one licence for everything.</summary>
     public static readonly IReadOnlyList<Licence> ArtLicences = new Licence[]
     {
         new("CC0-1.0", "CC0 1.0 (public domain)", "https://creativecommons.org/publicdomain/zero/1.0/"),
@@ -95,11 +95,11 @@ public static partial class PackageRules
             if (!IsSafeFile(file.Path)) return $"it contains '{file.Path}', which a package may not carry.";
         if (!package.HasCode && !package.HasArt) return "it has no scripts, shaders or art to install.";
         if (package.HasCode && WhyNot(package.License, CodeLicences, "code", "MIT, Apache-2.0, BSD or zlib") is { } code) return code;
-        if (package.HasArt && WhyNot(package.EffectiveArtLicense, ArtLicences, "art", "CC0 or CC-BY") is { } art) return art;
+        if (package.HasArt && WhyNot(package.EffectiveArtLicense, ArtLicences.Concat(CodeLicences), "art", "CC0, CC-BY, MIT, Apache-2.0, BSD or zlib") is { } art) return art;
         return null;
     }
 
-    private static string? WhyNot(string id, IReadOnlyList<Licence> accepted, string what, string names)
+    private static string? WhyNot(string id, IEnumerable<Licence> accepted, string what, string names)
     {
         if (accepted.Any(l => l.Id.Equals(id, StringComparison.OrdinalIgnoreCase))) return null;
         return string.IsNullOrWhiteSpace(id)

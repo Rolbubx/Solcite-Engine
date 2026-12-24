@@ -1054,8 +1054,9 @@ licence, version, files) on the right. For now the list shows made-up **sample p
 - **Install [Third-party]** first warns that the package comes from someone else, then installs it into a folder of its own,
   `assets/Third-party/<name>/` (`<name>` is the repository's name). Its scripts, shaders, models, sounds and prefabs are used from there.
 - **Remove** deletes that folder, with everything in it. **Update** replaces it, so keep your own changes elsewhere.
-- **Licences:** code (scripts, shaders) must be MIT, Apache-2.0, BSD (2 or 3 clauses) or zlib, and art CC0 or CC-BY. A package
-  with both names one licence for each. Anything else is refused, and the window says why.
+- **Licences:** code (scripts, shaders) must be MIT, Apache-2.0, BSD (2 or 3 clauses) or zlib. Art can have
+  one of those too, or CC0 or CC-BY. A package can name a second licence for its art. Anything else is refused, and the window
+  says why.
 - **Credits:** Save writes `CREDITS.txt` (author, licence and licence text of every installed package) into the generated game,
   and it ships next to the executable. Packages dropped as a `SolcitePackage_*.zip` say no licence, so they are not in it.
 - **Links:** Solcite Hub opens `solcite://add?repo=owner/name` links (Windows and Linux, once the Hub has been started). It asks,

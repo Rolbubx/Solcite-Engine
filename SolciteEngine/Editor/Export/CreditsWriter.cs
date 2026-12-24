@@ -31,7 +31,7 @@ public static class CreditsWriter
                 text.Append('\n').Append(File.ReadAllText(file).ReplaceLineEndings("\n").Trim()).Append('\n');
             }
             // CC0 asks for nothing and CC-BY for a link; the code licences want their own text to go along
-            if (!found && PackageRules.CodeLicences.Any(l => l.Id.Equals(package.License, StringComparison.OrdinalIgnoreCase)))
+            if (!found && PackageRules.CodeLicences.Any(l => l.Id.Equals(package.License, StringComparison.OrdinalIgnoreCase) || l.Id.Equals(package.ArtLicense, StringComparison.OrdinalIgnoreCase)))
                 warnings.Add($"{package.Name} has no licence file: {FileName} only links to its licence, add the text yourself.");
         }
         return text.ToString();

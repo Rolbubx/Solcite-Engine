@@ -38,15 +38,22 @@ public sealed class ThirdPartyPackageTests : IDisposable
     [InlineData("CC-BY-4.0", true)]
     [InlineData("CC-BY-SA-4.0", false)]
     [InlineData("CC-BY-NC-4.0", false)]
-    [InlineData("MIT", false)]
+    [InlineData("MIT", true)]
+    [InlineData("Apache-2.0", true)]
+    [InlineData("BSD-3-Clause", true)]
+    [InlineData("Zlib", true)]
+    [InlineData("GPL-3.0-only", false)]
+    [InlineData("", false)]
     public void ArtLicences(string license, bool accepted) =>
         Assert.Equal(accepted, PackageRules.WhyRefused(Package(license, files: "Textures/a.png")) == null);
 
     [Fact]
-    public void CodeWithArtNeedsALicenceForEach()
+    public void CodeWithArtCanHaveOneLicenceOrTwo()
     {
         string[] both = { "Scripts/A.cs", "Textures/a.png" };
-        Assert.Contains("art is under MIT", PackageRules.WhyRefused(Package("MIT", files: both)));
+        Assert.Null(PackageRules.WhyRefused(Package("MIT", files: both)));
+        Assert.Contains("art is under CC-BY-NC-4.0", PackageRules.WhyRefused(Package("MIT", art: "CC-BY-NC-4.0", files: both)));
+        Assert.Contains("code is under CC0-1.0", PackageRules.WhyRefused(Package("CC0-1.0", files: both)));
         Assert.Null(PackageRules.WhyRefused(Package("MIT", art: "CC0-1.0", files: both)));
     }
 
