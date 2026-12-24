@@ -273,7 +273,7 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 
 | Area | Included |
 |---|---|
-| **Rendering** | PBR materials, image-based lighting, reflection probes, real-time indirect light (SAAIL, ASAIL, irradiance volumes), cascaded, spot and contact shadows, water with buoyancy and wakes, puddles, rain, grass, volumetric fog and clouds, decals |
+| **Rendering** | PBR materials, image-based lighting, reflection probes, real-time indirect light (SAAIL, ASAIL, irradiance volumes), cascaded, spot and contact shadows, water with buoyancy, wakes and an underwater view, puddles, rain, grass, volumetric fog and clouds, decals |
 | **Performance** | Mesh LODs, cluster LOD (SAOS), texture compression (SATS), instancing, frustum and Hi-Z occlusion culling, shader cache |
 | **Post-processing** | TAA, SSAO, SSGI, SSR, bloom, depth of field, motion blur, sun shafts, lens flare, ACES / AgX / Reinhard tone mapping, colour grading and LUTs, custom screen shaders |
 | **Input** | Keyboard, mouse, gamepads (Xbox, PlayStation, Switch and others), rumble, DualSense adaptive triggers |
@@ -382,7 +382,6 @@ SolciteEngine is at an early stage (0.1):
 - **No multiplayer for games**: live co-editing is for the editor only, and its traffic is not encrypted.
 - **No mobile, web or console builds**, and OpenGL only (no Vulkan, DirectX or Metal).
 - **No ready-made macOS download**: build from source.
-- **No underwater view**.
 
 macOS has limitations as it doesn't support OpenGL 4.3, thanks Apple !
 

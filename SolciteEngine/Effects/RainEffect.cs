@@ -12,7 +12,7 @@ public sealed class RainEffect : SinglePassEffect
 {
     protected override string ShaderName => "fx_rain";
 
-    public override bool ShouldRun(PostContext context) => context.Scene.RainAmount > 0f;
+    public override bool ShouldRun(PostContext context) => context.Scene.RainAmount > 0f && !context.Scene.Submerged;
 
     protected override void SetUniforms(Shader shader, PostContext context)
     {

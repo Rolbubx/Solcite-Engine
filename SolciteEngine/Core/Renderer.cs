@@ -499,14 +499,21 @@ public sealed partial class Renderer : IDisposable
         RenderLightShadows(scene, camera);
         _lights.Update(scene, _lightShadows, camera.Position);
 
-        // Water is hidden from below (there is no underwater view).
+        // From below, water only shows with the underwater effect
+        bool submerged = false;
+        var corner = Vector4.TransformRow(new Vector4(1f, 1f, -1f, 1f), Matrix4.Invert(camera.ProjectionMatrix));
+        scene.WaterAroundCamera = View == DebugView.Final && Post.Get<UnderwaterEffect>() is { Enabled: true }
+            ? UnderwaterEffect.Around(scene.Waters, camera.Position, (corner.Xyz / corner.W).Length, out submerged) : null;
+        scene.Submerged = submerged;
         _activeWaters.Clear();
         foreach (var water in scene.Waters)
-            if (!basic && water.Enabled && camera.Position.Y > water.Level + 0.02f &&
+            if (!basic && water.Enabled && (camera.Position.Y > water.Level + 0.02f || water == scene.WaterAroundCamera) &&
                 (!FrustumCulling || water.ReachHorizon || new Frustum(camera.ViewMatrix * camera.ProjectionMatrix).Intersects(water.Bounds)))
                 _activeWaters.Add(water);   // a lake out of view needs no reflection pass either
         foreach (var water in _activeWaters)
-            if (water.ReflectionEnabled) RenderReflection(water, scene, camera, shadows);
+            if (water.ReflectionEnabled && !Hidden(water)) RenderReflection(water, scene, camera, shadows);
+
+        bool Hidden(Water water) => scene.Submerged && water == scene.WaterAroundCamera;   // its upper side, that mirrors
 
         // Puddles on the ground mirror the world too (one extra pass, only while the ground is wet).
         _puddleReady = false;
@@ -983,7 +990,13 @@ public sealed partial class Renderer : IDisposable
             shader.Use();
             var ocean = water.Ocean!;
 
-            bool reflect = water.ReflectionEnabled && water.ReflectionBuffer != null;
+            // In the water, or half in it: both sides of the surface show
+            bool around = water == scene.WaterAroundCamera;
+            if (around) GL.Disable(EnableCap.CullFace);
+            else GL.Enable(EnableCap.CullFace);
+            shader.SetBool("uUnderside", around);
+
+            bool reflect = water.ReflectionEnabled && water.ReflectionBuffer != null && !(around && scene.Submerged);
             shader.SetBool("uReflect", reflect);
             if (reflect) water.ReflectionBuffer!.BindColorTexture(TextureUnit.Texture0);
 
@@ -1041,6 +1054,7 @@ public sealed partial class Renderer : IDisposable
                 DrawCalls++;
             }
         }
+        GL.Enable(EnableCap.CullFace);
         SetPolygonMode(Wireframe);
         Lit.Use(); // later passes (transparent objects, highlight) set uniforms on and draw with the lit shader
     }
@@ -1936,7 +1950,7 @@ public sealed partial class Renderer : IDisposable
     private static void SetFogUniforms(Shader shader, Scene scene)
     {
         // The volumetric fog effect does the real thing; without it the shaders blend a simple distance fog.
-        shader.SetFloat("uFogDensity", scene.VolumetricFogActive ? 0f : scene.FogDensity);
+        shader.SetFloat("uFogDensity", scene.VolumetricFogActive || scene.Submerged ? 0f : scene.FogDensity);
         shader.SetFloat("uFogReflect", scene.FogDensity);
         shader.SetFloat("uStorm", scene.Storm);
         shader.SetVector3("uFogColor", scene.FogColor);

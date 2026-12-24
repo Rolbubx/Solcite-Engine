@@ -168,6 +168,13 @@ public sealed class Scene : IDisposable
 
     /// <summary>Set (with a timestamp) by the volumetric fog effect while it runs; the shaders then skip their simple fog.</summary>
     internal long VolumetricFogTick { get; set; }
+
+    /// <summary>Set by the renderer each frame: the water the camera is in, at least partly (null with no underwater view).</summary>
+    internal Water? WaterAroundCamera { get; set; }
+
+    /// <summary>The whole picture is under water: no rain, no fog of the air.</summary>
+    internal bool Submerged { get; set; }
+
     internal bool VolumetricFogActive => Environment.TickCount64 - VolumetricFogTick < 300;
 
     /// <summary>Seconds of weather animation (rain ripples on wet ground).</summary>

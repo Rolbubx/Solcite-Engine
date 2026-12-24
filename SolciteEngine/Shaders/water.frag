@@ -257,6 +257,40 @@ float linearDepth(float d)
 #include "water_surf.glsl"
 #include "gi_probes.glsl"
 
+uniform bool uUnderside;     // the camera is in this water, or half in it
+
+// The surface seen from in the water. Straight up the sky shows through, in the round window light can leave the water by
+// (Snell); around it the surface is a mirror of the deep. N points up; density = foam floating on it.
+vec3 fromBelow(vec3 N, vec2 uv, float fragDepth, float viewDistance, float foam)
+{
+    const float ETA = 1.333;
+    vec3 I = normalize(vWorldPos - uViewPos);
+    float cosI = clamp(dot(I, N), 0.0, 1.0);
+    float sinT2 = ETA * ETA * (1.0 - cosI * cosI);
+    float mirror = 1.0;
+    float sun = 0.0;
+    if (sinT2 < 1.0)
+    {
+        float cosT = sqrt(1.0 - sinT2);
+        float rs = (ETA * cosI - cosT) / (ETA * cosI + cosT);
+        float rp = (cosI - ETA * cosT) / (cosI + ETA * cosT);
+        mirror = clamp(0.5 * (rs * rs + rp * rp), 0.0, 1.0);
+        sun = pow(max(dot(refract(I, -N, ETA), uSunDir), 0.0), 600.0);
+    }
+
+    vec2 through = clamp(uv + N.xz * uRefractionStrength * 3.0 / (1.0 + viewDistance * 0.06), vec2(0.001), vec2(0.999));
+    if (linearDepth(texture(uSceneDepth, through).r) < fragDepth) through = uv;
+    vec3 air = texture(uSceneColor, through).rgb + uSunColor * sun * 6.0;
+
+    // The mirror shows the water below: lighter where a wave turns it towards the shallows, darker straight down
+    vec3 light = giAmbient(uAmbient, vWorldPos, vec3(0.0, 1.0, 0.0)) + uSunColor * max(uSunDir.y, 0.0) * 0.35;
+    float down = clamp(-reflect(I, -N).y, 0.0, 1.0);
+    vec3 deep = mix(uShallowColor, uDeepColor, 0.45 + 0.55 * down) * light;
+
+    vec3 color = mix(air, deep, mirror);
+    return mix(color, light * 0.45, clamp(foam, 0.0, 1.0) * 0.7);   // foam lets some light through
+}
+
 // How a value measured per pixel (the depth of the water) changes per metre across the ground (x, z): its change
 // from pixel to pixel, divided by how far apart those pixels are on the water. Kept to a 45 degree bed.
 vec2 depthGradient(float d, vec2 p)
@@ -303,6 +337,16 @@ void main()
     slope += rainRipples(p, uTime, uRain, footprint, rainSplash);
     float splashFoam;
     slope += splashRipples(p, splashFoam);
+
+    if (uUnderside && !gl_FrontFacing)
+    {
+        vec3 up = normalize(vec3(waveN.x + slope.x, waveN.y, waveN.z + slope.y));
+        vec3 below = fromBelow(up, uv, fragDepth, viewDistance, foamCover(p, flow, (breaking * 0.6 + splashFoam) * uFoamAmount, footprint));
+        if (uEdgeFade > 0.0)
+            below = mix(texture(uSceneColor, uv).rgb, below, smoothstep(0.0, max(uEdgeFade, viewDistance * 0.08), min(inside.x, inside.y)));
+        FragColor = vec4(below, 1.0);
+        return;
+    }
 
     vec3 V = normalize(uViewPos - vWorldPos);
 

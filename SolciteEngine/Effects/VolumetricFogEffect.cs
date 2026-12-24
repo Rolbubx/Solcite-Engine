@@ -33,7 +33,7 @@ public sealed class VolumetricFogEffect : SinglePassEffect
 
     public override bool ShouldRun(PostContext context)
     {
-        bool on = context.Scene.FogDensity * Strength > 1e-5f;
+        bool on = context.Scene.FogDensity * Strength > 1e-5f && !context.Scene.Submerged;
         if (on) context.Scene.VolumetricFogTick = Environment.TickCount64;
         return on;
     }

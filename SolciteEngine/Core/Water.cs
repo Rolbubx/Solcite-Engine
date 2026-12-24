@@ -8,7 +8,7 @@ namespace SolciteEngine.Core;
 /// the scene and sky, refraction of what is under the surface, depth-based colour, foam and soft shores. Add it with
 /// <c>scene.Add(new Water(x, level, z, width, depth))</c>; every setting is a plain property (and can also be set by
 /// name through <see cref="ParameterAccess"/>), the size included. With <see cref="ReachHorizon"/> it is a sea that
-/// follows the camera out to the horizon. The surface is hidden while the camera is below it.
+/// follows the camera out to the horizon. From inside it the camera sees through the <see cref="Effects.UnderwaterEffect"/>.
 /// It is drawn as a quadtree of tiles: small, dense tiles near the camera and ever larger ones further away (each with
 /// the same grid), so even a sea of several kilometres takes only a few dozen draw calls.
 /// </summary>
@@ -208,6 +208,12 @@ public sealed class Water : IDisposable
     /// <summary>Seconds a splash's rings travel before they have faded away.</summary>
     internal const float SplashLife = 4f;
 
+    /// <summary>
+    /// How far down the water goes below its level, for the underwater view (metres): a camera further down, as in a cellar
+    /// under a pond, is not in it. 0 = no underwater view, the surface is hidden from below.
+    /// </summary>
+    public float UnderwaterDepth { get; set; } = 100f;
+
     /// <summary>Brightness of the caustics: the dancing light the waves focus onto everything under the water (0 = none).</summary>
     public float Caustics { get; set; } = 1f;
 
@@ -366,6 +372,10 @@ public sealed class Water : IDisposable
     /// <summary>The rectangle covered this frame, (min x, min z, max x, max z).</summary>
     internal Vector4 Coverage => new(_coverMin.X, _coverMin.Y, _coverMax.X, _coverMax.Y);
 
+    /// <summary>Metres between two vertices of the nearest tiles, and where one of them is before the waves move it.</summary>
+    internal float Spacing => MinTile / Math.Max(_gridCells, 1);
+    internal Vector2 GridOrigin { get; private set; }
+
     private float MinTile => MathF.Max(TileSize, 1f);
     private float Ranges => MathF.Max(LodDistance, MinTile * 2f);
 
@@ -411,6 +421,8 @@ public sealed class Water : IDisposable
         var start = ReachHorizon
             ? new Vector2(MathF.Floor(_coverMin.X / rootSize) * rootSize, MathF.Floor(_coverMin.Y / rootSize) * rootSize)
             : _coverMin;
+
+        GridOrigin = start;
 
         _nodes.Clear();
         for (float z = start.Y; z < _coverMax.Y; z += rootSize)

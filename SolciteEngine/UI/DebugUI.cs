@@ -748,6 +748,7 @@ public sealed class DebugUI : IDisposable
                 g.Slider("Surf period (s)", water.SurfPeriod, 2f, 20f, v => water.SurfPeriod = v, "0.0");
                 g.Slider("Surf depth", water.SurfDepth, 0.2f, 5f, v => water.SurfDepth = v);
                 g.Slider("Swash height", water.SwashHeight, 0f, 0.5f, v => water.SwashHeight = v, "0.00");
+                g.Slider("Underwater depth", water.UnderwaterDepth, 0f, 500f, v => water.UnderwaterDepth = v, "0");
                 g.Slider("Wet sand height", water.WetSandHeight, 0f, 1f, v => water.WetSandHeight = v, "0.00");
                 g.Slider("Caustics", water.Caustics, 0f, 3f, v => water.Caustics = v);
             }

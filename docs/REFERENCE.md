@@ -1711,7 +1711,17 @@ Every setting is a property, so it can also be set by name: `ParameterAccess.Try
 Water panel in the debug UI has live sliders. `Primitives.Heightmap(width, depth, subdivisions, height, color?)` builds
 terrain from a height function (with optional vertex colours, used for the sandy lake bed).
 
-Limits: no underwater view (the surface is hidden while the camera is below it), transparent objects are drawn after the
+**Underwater**: let the camera go below the surface and it sees from in the water, with nothing to set up. Colours fade with
+distance and depth, red first, into the haze of the water; the surface shows from below, with the sky in the window
+overhead and a mirror of the deep around it. A camera half in the water sees both, split along the waves. The look comes from
+the water itself: less `Absorption` is clearer water, `ShallowColor` and `DeepColor` tint it. In the scene's Volume,
+**Underwater** tunes it for every water: `Density` (0.5 = see twice as far), `DepthDimming` (darker further down), `Distortion`
+(the picture sways) and `Waterline` (thickness of the line). `UnderwaterDepth` (100 m) is how far down a water goes: set it for a
+pond with a cellar or a tunnel under it, or to 0 for no underwater view. To work on a lake bed with a clear view, switch the effect
+off: the surface is then hidden from below. Flowing water (`FluidVolume`) has no underwater view, there are no light shafts in the
+water, and right at a shore with surf the waterline can be a little off the waves.
+
+Limits: transparent objects are drawn after the
 water so they do not show through it or in its reflection, the reflection is rendered at reduced resolution, and
 objects do not make ripples or float by themselves.
 
@@ -1745,6 +1755,7 @@ post.Remove(someEffect);
 | `SsaoEffect` | HDR | `Radius Intensity Power Bias FadeStart FadeEnd Blur BlurSharpness` (ambient occlusion from the depth buffer, depth-aware blur; runs before fog) |
 | `SsrEffect` | HDR | `MaxDistance Thickness Intensity Steps FadeStart FadeEnd` (screen-space reflections: glossy / metallic surfaces reflect what is on screen, from their Metallic and Roughness; a miss keeps the sky / probe reflection; must stay first in the chain) |
 | `ContactShadowsEffect` | HDR | `Length Thickness Intensity Steps FadeStart FadeEnd` (short screen-space ray towards the sun: small sharp shadows under rocks, stems, props; fades with distance and at sunset; runs after SSAO) |
+| `UnderwaterEffect` | HDR | `Density DepthDimming Distortion Waterline` (the view from in the water; does nothing while the camera is out of it; on by default) |
 | `SunRaysEffect` | HDR | volumetric shafts in the air (the sun's shadow map + the clouds), seen in every direction; plus the glare around the sun while it is on screen |
 | `ChromaticAberrationEffect` | HDR | `Strength` |
 | `ColorCorrectionEffect` | LDR | `Exposure Temperature Tint HueShift Saturation Vibrance Contrast Brightness Lift Gamma Gain` (all neutral by default) |
