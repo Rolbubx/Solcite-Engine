@@ -32,8 +32,8 @@ public sealed partial class MapEditor
     private float _diskCheck;
     private bool _exitWarned;
 
-    /// <summary>True while a file is in front of the 3D view.</summary>
-    private bool CodeMode => _activeDocument != null;
+    /// <summary>True while a file is in front of the 3D view. The game UI is hidden then, so it can't draw over the code.</summary>
+    public bool CodeMode => _activeDocument != null;
 
     private static bool IsCodeFile(string path) =>
         path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(ShaderLibrary.Extension, StringComparison.OrdinalIgnoreCase);

@@ -546,7 +546,9 @@ public sealed class Window : GameWindow
         if (Offline != null) { DrawOffline(dt); return; }
         if (Editor != null) Editor.Draw(dt);
         else DebugUI.Draw(dt);
-        GameUi.Draw(Ui.Gui, Viewport, interactive: Editor == null || Editor.Playing);
+        // A script in front of the 3D view covers it, so the game UI is not drawn (or clickable) over the code (issue #3).
+        if (Editor == null || !Editor.CodeMode)
+            GameUi.Draw(Ui.Gui, Viewport, interactive: Editor == null || Editor.Playing);
         if (_splash != null)
         {
             double t = _splash.Elapsed.TotalSeconds;
