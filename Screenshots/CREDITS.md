@@ -10,3 +10,6 @@ All pictures are rendered by SolciteEngine, without retouching.
   colours of leather for the books, darker armchairs, a paler carpet. SAAIL and ASAIL are on `High`, `Distance` at 48 m.
   In all three pictures the haze's sky light is turned down, which took a small change to the engine: its fog takes the
   sky's light indoors too.
+
+`forest-asail.png`: the scene had more triangles than fit for rays on the machine that rendered it, so ASAIL's rays missed
+some of the models. It does not show all that ASAIL can do there.

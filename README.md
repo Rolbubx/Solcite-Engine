@@ -117,6 +117,17 @@ OpenGL 4.3; on 4.1 the probes take small pictures of the scene instead, and foll
 
 <sub>Measured on the indirect light of a sunlit test room, against a path traced reference.</sub>
 
+[![A wood-panelled library lit by one tall window with ASAIL: the sun on the red carpet warms the walls and ceiling](docs/library-asail.jpg)](Screenshots/library-asail.png)
+
+<sub>A library lit by its window, with ASAIL. Below, the same picture without indirect light, then with SAAIL.</sub>
+
+| Without | SAAIL |
+|:---:|:---:|
+| [![The library without indirect light: pale walls and white objects that ignore the red carpet](docs/library-without.jpg)](Screenshots/library-without.png) | [![The library with SAAIL: red light from the carpet on the walls and ceiling](docs/library-saail.jpg)](Screenshots/library-saail.png) |
+
+<sub>Models and textures from [Poly Haven](https://polyhaven.com) (CC0). The haze is turned down with a small change to the
+engine: see the [credits](Screenshots/CREDITS.md).</sub>
+
 </div>
 
 ASAIL is SAAIL's advanced mode, for when you want the light to be *right*. Rays leave the points on screen and travel through
@@ -215,10 +226,13 @@ Features merged recently may reach the downloadable release slightly after the s
 
 <div align="center">
 
-[![A stream through a misty fir forest in the rain, with a lantern glowing on a mossy stump](docs/forest.jpg)](Screenshots/forest-saail.png)
+| SAAIL | ASAIL |
+|:---:|:---:|
+| [![A stream through a misty fir forest in the rain, with a lantern glowing on a mossy stump, lit by SAAIL](docs/forest-saail.jpg)](Screenshots/forest-saail.png) | [![The same forest lit by ASAIL](docs/forest-asail.jpg)](Screenshots/forest-asail.png) |
 
-<sub>Rain, fog, water and foliage, with SAAIL lighting the scene. Models and textures from
-[Poly Haven](https://polyhaven.com) (CC0), [adapted](Screenshots/CREDITS.md). Click a picture to see it in full quality.</sub>
+<sub>Rain, fog, water and foliage. The scene had too many triangles for all of them to be in ASAIL's rays here, so it does not
+show all that ASAIL can do. Models and textures from [Poly Haven](https://polyhaven.com) (CC0),
+[adapted](Screenshots/CREDITS.md). Click a picture to see it in full quality.</sub>
 
 </div>
 
