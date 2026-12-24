@@ -136,6 +136,9 @@ public sealed class FluidVolume
     /// <summary>How much the surface bends what is seen through it.</summary>
     public float RefractionStrength { get; set; } = 0.05f;
 
+    /// <summary>How much things that move through the water push it along and make it splash (0 = not at all).</summary>
+    public float Interaction { get; set; } = 1f;
+
     /// <summary>Amount of foam where the water runs fast, tumbles or falls (0 = none).</summary>
     public float FoamAmount { get; set; } = 1f;
 
@@ -351,6 +354,97 @@ public sealed class FluidVolume
             _solver.Wake(_solver.TileOf(layer, x, z));
         }
         return there * part;
+    }
+
+    // ---- stirring ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Something falls in at <paramref name="position"/>: the water jumps aside, and rings run out from there. Strength 1 is a
+    /// stone thrown in, 3 a boulder.
+    /// </summary>
+    public void Splash(Vector3 position, float strength = 1f, float radius = 0.5f)
+    {
+        if (strength > 0f) Stir(position, radius, Vector2.Zero, 0f, MathF.Min(strength, 5f) * 1.2f);
+    }
+
+    /// <summary>
+    /// Moves the water around <paramref name="position"/> along: it gets closer to <paramref name="velocity"/> (m/s along x and
+    /// z) by <paramref name="amount"/> (0 = not at all, 1 = all the way), less so towards the edge of the disc.
+    /// </summary>
+    public void Push(Vector3 position, Vector2 velocity, float radius = 0.5f, float amount = 1f)
+    {
+        if (amount > 0f) Stir(position, radius, velocity, MathF.Min(amount, 1f), 0f);
+    }
+
+    // Changes only how it flows, never how much there is: the next step keeps the flows out of walls and dry columns
+    private void Stir(Vector3 position, float radius, Vector2 velocity, float amount, float outward)
+    {
+        if (!float.IsFinite(position.X + position.Y + position.Z + velocity.X + velocity.Y)) return;
+        radius = MathF.Max(radius, 1.5f * CellSize);
+        float cx = position.X - Corner.X, cz = position.Z - Corner.Z;
+        int x0 = (int)Math.Clamp(MathF.Floor((cx - radius) / CellSize), 0f, CellsX), x1 = (int)Math.Clamp(MathF.Ceiling((cx + radius) / CellSize), -1f, CellsX - 1);
+        int z0 = (int)Math.Clamp(MathF.Floor((cz - radius) / CellSize), 0f, CellsZ), z1 = (int)Math.Clamp(MathF.Ceiling((cz + radius) / CellSize), -1f, CellsZ - 1);
+        for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++)
+        {
+            int layer = LayerBelow(x, z, position.Y);
+            if (layer < 0) continue;
+            var l = _solver.Layers[layer];
+            int cell = _solver.Cell(x, z);
+            float depth = MathF.Min(l.Depth[cell], l.Ceiling[cell] - l.Floor[cell]);
+            if (depth <= FluidSolver.Film) continue;
+
+            // Through the west and the north side
+            float dx = x * CellSize - cx, dz = (z + 0.5f) * CellSize - cz;
+            bool changed = Change(ref l.FlowX[cell], velocity.X, dx, dx * dx + dz * dz);
+            dx = (x + 0.5f) * CellSize - cx;
+            dz = z * CellSize - cz;
+            changed |= Change(ref l.FlowZ[cell], velocity.Y, dz, dx * dx + dz * dz);
+            if (changed) _solver.Wake(_solver.TileOf(layer, x, z));
+
+            bool Change(ref float flow, float speed, float away, float distance2)
+            {
+                float weight = 1f - distance2 / (radius * radius);
+                if (weight <= 0f) return false;
+                flow += (speed * depth - flow) * amount * weight + outward * away / radius * weight * MathF.Min(depth, radius);
+                return true;
+            }
+        }
+    }
+
+    // Where the things that move through the water were
+    private readonly Dictionary<GameObject, (Vector3 position, bool inside)> _movers = new();
+    private readonly List<GameObject> _gone = new();
+
+    /// <summary>What falls in splashes, and what moves through the water drags it along. Called by <see cref="Scene.Update"/>.</summary>
+    internal void TrackMovers(IEnumerable<GameObject> movers, float deltaTime)
+    {
+        if (Interaction <= 0f || deltaTime <= 0f) return;
+        foreach (var obj in movers)
+        {
+            var bounds = obj.Bounds;
+            var center = bounds.Center;
+            bool inside = TryGetSurface(center, out float surface) && bounds.Min.Y < surface;
+            bool known = _movers.TryGetValue(obj, out var before);
+            _movers[obj] = (center, inside);
+            if (!inside || !known) continue;
+
+            var velocity = (center - before.position) / deltaTime;
+            if (velocity.LengthSquared > 50f * 50f) continue;   // put somewhere else
+            float radius = MathF.Max(bounds.Size.X, bounds.Size.Z) * 0.5f;
+            if (!before.inside && velocity.Y < -0.5f)
+                Splash(center, MathF.Min(-velocity.Y * 0.35f, 3f) * Interaction, radius * 1.5f);
+
+            // Only what overtakes the water: what drifts with it has nothing to add
+            var over = velocity.Xz - GetVelocity(center);
+            if (velocity.Xz.LengthSquared < 0.1f || over.LengthSquared < 0.1f) continue;
+            float filled = MathF.Min((surface - bounds.Min.Y) / MathF.Max(GetDepth(center), 0.01f), 1f);   // of the depth
+            Push(center, velocity.Xz, radius * 1.3f, (1f - MathF.Exp(-6f * deltaTime)) * filled * Interaction);
+        }
+
+        foreach (var obj in _movers.Keys) if (obj.IsDestroyed || obj.Scene == null) _gone.Add(obj);
+        foreach (var obj in _gone) _movers.Remove(obj);
+        _gone.Clear();
     }
 
     private void AddDepth(int x, int z, int layer, float depth)

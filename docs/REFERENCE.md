@@ -552,6 +552,8 @@ one-sided, so use closed models (or a thin `Box`) for walls. The editor outlines
 | `IsKinematic` | you move it (its Transform); it pushes bodies aside and carries them, nothing pushes it: lifts, platforms, a player moved with `MoveAndSlide` |
 | `IsTrigger` | a zone: nothing bumps into it, but it reports who enters and leaves |
 | `LockRotation` | keeps it upright |
+| `FloatDensity` | how it floats in water, whatever its mass: 0.5 = half under (default), 0.2 = high like a cork, above 1 it sinks, 0 = water does nothing to it |
+| `WaterDrag` | how hard water holds it back, and how readily a current takes it along |
 | `FastMoving` | continuous collision detection, for bullets that would otherwise tunnel through walls |
 
 **From scripts**
@@ -1705,7 +1707,8 @@ outer border of a rectangle of water fade out instead of ending in a hard straig
 
 **Floating**: attach the `Buoyancy` script (Scripts/Buoyancy.cs): the object bobs on the real waves, tilts with their
 slope, drifts with the wind and settles; `Density` sets how it floats (0.2 high like a cork, 0.5 half under, above 1 it
-sinks), `Drag`, `Tilt` and `Drift` tune it. Out of the water it falls until it lands.
+sinks), `Drag`, `Tilt` and `Drift` tune it. Out of the water it falls until it lands. It goes through walls; an object that
+has to bump into things gets a `Rigidbody` instead, which floats by itself (`FloatDensity`). Do not use both on one object.
 
 Every setting is a property, so it can also be set by name: `ParameterAccess.TrySet(lake, "WaveHeight", 0.1f)`. The
 Water panel in the debug UI has live sliders. `Primitives.Heightmap(width, depth, subdivisions, height, color?)` builds
@@ -1721,9 +1724,36 @@ pond with a cellar or a tunnel under it, or to 0 for no underwater view. To work
 off: the surface is then hidden from below. Flowing water (`FluidVolume`) has no underwater view, there are no light shafts in the
 water, and right at a shore with surf the waterline can be a little off the waves.
 
-Limits: transparent objects are drawn after the
-water so they do not show through it or in its reflection, the reflection is rendered at reduced resolution, and
-objects do not make ripples or float by themselves.
+### Water that flows (`FluidVolume`)
+
+`Water` is a surface with waves. A `FluidVolume` is an amount of water that runs downhill, fills holes, pours over ledges and
+comes to rest level, held back by the terrains and solid objects of the scene. For now it is made from code:
+
+```csharp
+var river = new FluidVolume(x, ground, z, width, depth);   // ground: under everything the water can reach
+river.Sources.Add(new FluidSource { Position = spring, Rate = 0.5f });   // m³ per second; below 0 it drains
+Scene.Add(river);
+```
+
+From scripts (positions are in the world; amounts in cubic metres, a bucket is 0.01):
+
+| Call | What it does |
+|---|---|
+| `Game.AddWater(position, amount, radius)` | pours water onto the ground under the position; returns how much was added |
+| `Game.RemoveWater(position, amount, radius)` | takes water away; returns how much there was to take |
+| `Game.TryGetWaterSurface(position, out height)` | the surface over or under a point, of a sea or of flowing water |
+| `Game.WaterDepth(position)` | metres the point is under water (0 = not in it), of either kind |
+| `Game.WaterFlow(position)` | the current there in m/s |
+| `Game.Splash(position, strength)` | rings, in either kind |
+| `Game.FluidAt(position)` | the volume itself: `GetDepth`, `Push(position, velocity, radius, amount)`, its `Sources`... |
+
+A `Rigidbody` floats in it, tilts, drifts with the current and goes to sleep when the water is calm. What falls in splashes, and
+what moves through the water drags it along (`Interaction`, 0 = not at all). Bodies do not hold the water back.
+
+### Limits
+
+Transparent objects are drawn after the water, so they do not show through it or in its reflection, and the reflection is
+rendered at reduced resolution. Only objects with a `Rigidbody` or the `Buoyancy` script float.
 
 ## Post-processing effects
 

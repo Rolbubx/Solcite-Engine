@@ -526,4 +526,152 @@ public sealed class FluidTests
         fluid.SetColumn(20, 20, default);   // solid all the way up
         Assert.False(FluidRenderer.HasLedge(fluid, 0, 1, 1));
     }
+
+    // ---- things in the water -------------------------------------------------------------------------------
+
+    /// <summary>A pool of 8 x 8 m filled to 2 m, with a crate over it.</summary>
+    private static (Scene scene, FluidVolume fluid, GameObject crate, Rigidbody body) Pool(Action<Rigidbody>? configure = null, float y = 2.5f)
+    {
+        var scene = new Scene { Simulate = true };
+        var fluid = new FluidVolume(0f, 0f, 0f, 8f, 8f) { Damping = 1f };
+        fluid.AddWater(Vector3.Zero, 128f, 20f);
+        scene.Add(fluid);
+        var floor = new GameObject(Primitives.Cube(1f), 0f, -0.5f, 0f) { Scale = new Vector3(40f, 1f, 40f) };
+        scene.Add(floor);
+        var crate = new GameObject(Primitives.Cube(1f), 0f, y, 0f);
+        var body = crate.AddScript<Rigidbody>();
+        configure?.Invoke(body);
+        scene.Add(crate);
+        return (scene, fluid, crate, body);
+    }
+
+    [Theory]
+    [InlineData(0.5f, 1f)]
+    [InlineData(0.5f, 500f)]   // how heavy it is makes no difference
+    [InlineData(0.2f, 30f)]
+    [InlineData(0.9f, 30f)]
+    public void ABody_FloatsAsDeepAsItsDensity(float density, float mass)
+    {
+        var (scene, fluid, crate, _) = Pool(b => (b.FloatDensity, b.Mass, b.LockRotation) = (density, mass, true));
+        Run(scene, 12f);
+        Assert.Equal(2f + 0.5f - density, crate.Position.Y, 0.05f);
+        Assert.Equal(128.0, fluid.TotalVolume, 1);
+    }
+
+    [Fact]
+    public void ABody_Sinks_WhenDense_AndIgnoresTheWater_WithoutADensity()
+    {
+        var (scene, _, crate, _) = Pool(b => b.FloatDensity = 3f);
+        Run(scene, 0.5f);
+        Assert.True(crate.Position.Y > 0.9f);   // slower than through the air
+        Run(scene, 6f);
+        Assert.Equal(0.5f, crate.Position.Y, 0.05f);
+
+        (scene, _, crate, _) = Pool(b => b.FloatDensity = 0f);
+        Run(scene, 0.8f);
+        Assert.Equal(0.5f, crate.Position.Y, 0.05f);
+    }
+
+    [Fact]
+    public void ABody_AlsoFloatsInALake()
+    {
+        var scene = new Scene { Simulate = true };
+        scene.Add(new Water(0f, 3f, 0f, 20f, 20f));
+        var crate = new GameObject(Primitives.Cube(1f), 0f, 5f, 0f);
+        crate.AddScript<Rigidbody>();
+        scene.Add(crate);
+        Run(scene, 10f);
+        Assert.Equal(3f, crate.Position.Y, 0.05f);
+    }
+
+    [Fact]
+    public void ABody_StaysPut_WhenAFlatRaftLiesLevel_AndSleeps_UntilTheWaterRises()
+    {
+        var (scene, fluid, raft, body) = Pool();
+        raft.Destroy();
+        raft = new GameObject(Primitives.Cube(1f), 0f, 2.2f, 0f) { Scale = new Vector3(2f, 0.4f, 2f) };
+        raft.Rotation = Quaternion.FromAxisAngle(Vector3.UnitX, 0.3f);
+        body = raft.AddScript<Rigidbody>();
+        scene.Add(raft);
+        Run(scene, 30f);
+        Assert.True(Vector3.Transform(Vector3.UnitY, raft.Rotation).Y > 0.999f);
+        Assert.Equal(2f, raft.Position.Y, 0.05f);
+        Assert.True(body.IsSleeping);
+
+        fluid.AddWater(Vector3.Zero, 32f, 20f);
+        Run(scene, 10f);
+        Assert.Equal(2.5f, raft.Position.Y, 0.05f);
+    }
+
+    [Fact]
+    public void ACurrent_TakesBodiesAlong()
+    {
+        var scene = new Scene { Simulate = true };
+        var fluid = new FluidVolume(0f, 0f, 0f, 24f, 2f);
+        fluid.SetGround((x, _) => 1f - x * 0.03f);
+        fluid.CollideWithScene = false;
+        fluid.Sources.Add(new FluidSource { Position = new Vector3(-11f, 5f, 0f), Rate = 2f, Radius = 0.8f });
+        fluid.Sources.Add(new FluidSource { Position = new Vector3(11f, 5f, 0f), Rate = -20f, Radius = 0.8f });
+        scene.Add(fluid);
+        Run(scene, 20f);
+        var flow = fluid.GetVelocity(new Vector3(0f, 2f, 0f));
+        Assert.True(flow.X > 0.5f);
+
+        fluid.TryGetSurface(new Vector3(-5f, 5f, 0f), out float surface);
+        var barrel = new GameObject(Primitives.Cube(1f), -5f, surface, 0f) { Scale = new Vector3(0.3f) };
+        var body = barrel.AddScript<Rigidbody>();
+        body.FloatDensity = 0.3f;
+        scene.Add(barrel);
+        Run(scene, 4f);
+        Assert.InRange(body.Velocity.X, flow.X * 0.6f, flow.X * 1.4f);
+        Assert.True(barrel.Position.X > -3.5f);
+    }
+
+    [Fact]
+    public void AFallingBody_MakesWaves_AndNoWaterIsLost()
+    {
+        var (scene, fluid, _, _) = Pool(y: 6f);
+        Run(scene, 0.3f);
+        Assert.Equal(0, fluid.Solver.Layers[0].FlowX.Count(q => MathF.Abs(q) > 0.01f));
+        Run(scene, 1f);
+        Assert.True(MathF.Abs(fluid.GetVelocity(new Vector3(0.9f, 3f, 0f)).X) > 0.02f);
+        Run(scene, 20f);
+        Assert.Equal(128.0, fluid.TotalVolume, 1);
+    }
+
+    [Fact]
+    public void PushAndSplash_MoveTheWater_WithinItsWalls()
+    {
+        var fluid = new FluidVolume(0f, 0f, 0f, 8f, 8f);
+        fluid.AddWater(Vector3.Zero, 32f, 20f);
+        fluid.SetColumn(20, 16, default);   // a pillar in the way
+        fluid.Push(new Vector3(0f, 1f, 0f), new Vector2(2f, 0f), 1.5f);
+        fluid.Splash(new Vector3(3.9f, 1f, 3.9f), 5f, 2f);        // against the border
+        fluid.Splash(new Vector3(100f, 1f, 0f), 5f, 2f);           // outside
+        fluid.Splash(new Vector3(float.NaN, 1f, 0f), 5f, 2f);
+        fluid.Step();
+        Assert.True(fluid.GetVelocity(new Vector3(-0.3f, 1f, 0f)).X > 1f);
+        double volume = fluid.TotalVolume;
+        for (int i = 0; i < 300; i++) fluid.Step();
+        Assert.Equal(volume, fluid.TotalVolume, 2);
+        Assert.All(fluid.Solver.Layers[0].Depth, d => Assert.True(d >= 0f && d < 10f));
+    }
+
+    [Fact]
+    public void TheHighestWater_Counts_WhateverItsKind()
+    {
+        var scene = new Scene();
+        Assert.False(scene.TryGetWater(Vector3.Zero, out _, out _));
+        var fluid = new FluidVolume(0f, 0f, 0f, 8f, 8f);
+        fluid.AddWater(Vector3.Zero, 64f, 20f);
+        scene.Add(fluid);
+        scene.Add(new Water(0f, 0.5f, 0f, 20f, 20f) { UnderwaterDepth = 2f });
+        Assert.True(scene.TryGetWater(new Vector3(0f, 0.2f, 0f), out float surface, out _));
+        Assert.Equal(1f, surface, 0.001f);
+        Assert.True(scene.TryGetWater(new Vector3(8f, 0.2f, 0f), out surface, out _));
+        Assert.Equal(0.5f, surface, 0.001f);
+        Assert.False(scene.TryGetWater(new Vector3(8f, -3f, 0f), out _, out _));   // in the cellar
+        Assert.Same(fluid, scene.FluidAt(Vector3.UnitY));
+        Assert.Null(scene.FluidAt(new Vector3(8f, 1f, 0f)));
+    }
 }

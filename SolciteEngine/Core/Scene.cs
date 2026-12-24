@@ -443,13 +443,14 @@ public sealed class Scene : IDisposable
         foreach (var obj in Traverse()) obj.UpdateFoliage(Wind, WeatherTime, ViewPosition);
 
         // Things that move (driven by a script or OnUpdate) splash into water and leave wakes behind them.
-        if (_waters.Count > 0 && Simulate)
+        if (_waters.Count + _fluids.Count > 0 && Simulate)
         {
             _moverBuffer.Clear();
             foreach (var obj in Traverse())
                 if (obj.Enabled && !obj.EditorOnly && (obj.Scripts.Count > 0 || obj.OnUpdate != null) && obj.Model.Parts.Count > 0)
                     _moverBuffer.Add(obj);
             foreach (var water in _waters) if (water.Enabled) water.TrackMovers(_moverBuffer, deltaTime);
+            foreach (var fluid in _fluids) fluid.TrackMovers(_moverBuffer, deltaTime);
         }
     }
 
@@ -463,6 +464,43 @@ public sealed class Scene : IDisposable
             if (water.Enabled && water.Contains(position.X, position.Z) && (found == null || water.Level > found.Level))
                 found = water;
         return found;
+    }
+
+    /// <summary>The volume of flowing water with water under <paramref name="position"/> (the highest if several have), or null.</summary>
+    public FluidVolume? FluidAt(Vector3 position)
+    {
+        FluidVolume? found = null;
+        float highest = float.MinValue;
+        foreach (var fluid in _fluids)
+        {
+            if (!fluid.TryGetSurface(position, out float surface) || surface <= highest) continue;
+            highest = surface;
+            found = fluid;
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The water at a point, of either kind: a sea or lake (<see cref="Water"/>, waves included) or water that flows
+    /// (<see cref="FluidVolume"/>). <paramref name="surface"/> is the height of its surface, over or under the point, and
+    /// <paramref name="flow"/> its current in m/s along x and z. False if there is none over or under the point.
+    /// </summary>
+    public bool TryGetWater(Vector3 position, out float surface, out Vector2 flow)
+    {
+        surface = float.MinValue;
+        flow = Vector2.Zero;
+        if (FluidAt(position) is { } fluid)
+        {
+            fluid.TryGetSurface(position, out surface);
+            flow = fluid.GetVelocity(position);
+        }
+        if (WaterAt(position) is { } water)
+        {
+            float height = water.GetHeightAt(position.X, position.Z);
+            bool below = water.UnderwaterDepth > 0f && position.Y < water.Level - water.UnderwaterDepth;   // in a cellar under it
+            if (!below && height > surface) (surface, flow) = (height, Vector2.Zero);
+        }
+        return surface > float.MinValue;
     }
 
     private static float MoveToward(float value, float target, float maxStep) =>

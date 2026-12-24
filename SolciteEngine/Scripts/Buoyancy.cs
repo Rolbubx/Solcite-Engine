@@ -2,7 +2,8 @@
 /// Makes its object float: it bobs on the waves (the real wave heights of the water it is on), tilts with their slope,
 /// drifts with the wind and slows down in the water. Density decides how it floats: 0.5 rides half under, 0.2 high
 /// like a cork, above 1 it sinks. Out of the water it falls until it lands on the ground. The water shows the splash
-/// when it falls in and the wake when it moves.
+/// when it falls in and the wake when it moves. In water that flows (FluidVolume) the current takes it along.
+/// It goes through walls: for something that bumps into things use a Rigidbody instead, which floats by itself.
 /// </summary>
 public class Buoyancy : Script
 {
@@ -36,23 +37,24 @@ public class Buoyancy : Script
     {
         if (deltaTime <= 0f) return;
         var position = Self.WorldPosition;
-        var water = Game.WaterAt(position);
+        bool water = Self.Scene!.TryGetWater(position, out float surface, out var flow);
 
         // How much of the object is under the surface: 0 (above) .. 1 (all of it).
-        float surface = water?.GetHeightAt(position.X, position.Z) ?? float.MinValue;
-        float submerged = water == null ? 0f : Math.Clamp((surface - (position.Y - _halfHeight)) / (2f * _halfHeight), 0f, 1f);
+        float submerged = !water ? 0f : Math.Clamp((surface - (position.Y - _halfHeight)) / (2f * _halfHeight), 0f, 1f);
 
         // Archimedes: the water pushes up with the weight of the water moved aside. At rest, submerged == Density.
         float lift = Gravity * submerged / MathF.Max(Density, 0.01f);
         _velocity.Y += (lift - Gravity) * deltaTime;
-        _velocity *= MathF.Exp(-Drag * (0.15f + submerged) * deltaTime);
+        // The water holds it back, and takes it along where it flows
+        var current = new Vector3(flow.X, 0f, flow.Y) * (submerged / (0.15f + submerged));
+        _velocity = current + (_velocity - current) * MathF.Exp(-Drag * (0.15f + submerged) * deltaTime);
         // Bobbing up and down loses energy fast in water (it pushes water around): light objects settle instead of
         // bouncing out of it.
         _velocity.Y *= MathF.Exp(-4f * submerged / MathF.Max(MathF.Sqrt(Density), 0.3f) * deltaTime);
 
-        if (water != null && submerged > 0f)
+        if (submerged > 0f && Game.WaterAt(position) is { } sea)
         {
-            var wind = water.WindDirection.LengthSquared > 1e-6f ? water.WindDirection.Normalized() : Vector2.Zero;
+            var wind = sea.WindDirection.LengthSquared > 1e-6f ? sea.WindDirection.Normalized() : Vector2.Zero;
             _velocity += new Vector3(wind.X, 0f, wind.Y) * Drift * submerged * deltaTime;
         }
 
@@ -68,14 +70,21 @@ public class Buoyancy : Script
             position.Y = ground + _halfHeight;
             _velocity = Vector3.Zero;
         }
+        else if (submerged > 0f && ground > position.Y - _halfHeight && ground < position.Y + _halfHeight)
+        {
+            position.Y = ground + _halfHeight;   // in shallow water, or sunk: it slides over the bed
+            _velocity.Y = MathF.Max(_velocity.Y, 0f);
+        }
         Self.Position = position;
 
         // Tilt with the waves: the surface slope across the object's width.
-        if (water != null && submerged > 0f && Tilt > 0f)
+        if (submerged > 0f && Tilt > 0f)
         {
             float r = _halfWidth;
-            float dx = (water.GetHeightAt(position.X + r, position.Z) - water.GetHeightAt(position.X - r, position.Z)) / (2f * r);
-            float dz = (water.GetHeightAt(position.X, position.Z + r) - water.GetHeightAt(position.X, position.Z - r)) / (2f * r);
+            float HeightAt(float x, float z) =>   // where there is none, at the shore, the water next to it
+                Self.Scene!.TryGetWater(new Vector3(x, position.Y, z), out float height, out _) ? height : surface;
+            float dx = (HeightAt(position.X + r, position.Z) - HeightAt(position.X - r, position.Z)) / (2f * r);
+            float dz = (HeightAt(position.X, position.Z + r) - HeightAt(position.X, position.Z - r)) / (2f * r);
             var up = Vector3.Normalize(new Vector3(-dx * Tilt, 1f, -dz * Tilt));
             var axis = Vector3.Cross(Vector3.UnitY, up);
             float angle = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.UnitY, up), -1f, 1f));

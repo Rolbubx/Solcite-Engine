@@ -74,6 +74,15 @@ public class Rigidbody : Script
     /// <summary>Ask for continuous collision detection: needed for bullets and other tiny, very fast things that would tunnel through walls.</summary>
     public bool FastMoving;
 
+    /// <summary>
+    /// How it floats, as its density compared with water, whatever its <see cref="Mass"/>: 0.5 rides half under, 0.2 high like
+    /// a cork, above 1 it sinks. 0 = water does nothing to it. Counts in seas and lakes and in water that flows.
+    /// </summary>
+    public float FloatDensity = 0.5f;
+
+    /// <summary>How hard water holds it back, and how readily a current takes it along.</summary>
+    public float WaterDrag = 1.5f;
+
     // ---- runtime state (never saved) ---------------------------------------------------------------
 
     private PhysicsWorld.Collider? _body;
@@ -87,6 +96,10 @@ public class Rigidbody : Script
     private float _appliedMass;
     private bool _appliedKinematic;
     private bool _wasAwake = true;
+    private float _waterSeen = float.MinValue;   // the surface and the current when it last moved
+    private Vector2 _flowSeen;
+    private Vector3 _floatSize;
+    private bool _floatsByScript;
 
     internal PhysicsWorld.Collider? Body => _body;
 
@@ -211,6 +224,8 @@ public class Rigidbody : Script
         _prevRotation = _currentRotation = pose.Orientation;
         _lastPosition = obj.Transform.WorldPosition;
         _lastRotation = obj.Transform.WorldRotation;
+        _floatSize = obj.Model.Bounds.Size * obj.Transform.WorldMatrix.ExtractScale();
+        _floatsByScript = obj.Scripts.Any(s => s.GetType().Name == "Buoyancy");   // a script of the project: it moves the object itself
     }
 
     public override void OnDestroy()
@@ -279,8 +294,61 @@ public class Rigidbody : Script
 
             if (_force != NVec3.Zero) { reference.ApplyLinearImpulse(_force * dt); reference.Awake = true; }
             if (_torque != NVec3.Zero) { reference.ApplyAngularImpulse(_torque * dt); reference.Awake = true; }
+            if (FloatDensity > 0f && !_floatsByScript) Float(reference, dt);
         }
         _force = _torque = NVec3.Zero;
+    }
+
+    /// <summary>
+    /// Water lifts the body, slows it down and carries it along. Its box is cut into eight, each part pushed for how much
+    /// of it is under: so it also tilts with the waves, and rolls over if it is top-heavy.
+    /// </summary>
+    private void Float(BodyReference reference, float dt)
+    {
+        var scene = Scene;
+        if (scene.Waters.Count == 0 && scene.Fluids.Count == 0) return;
+
+        // A sleeping body wakes up when the water that reaches it changes
+        var middle = PhysicsWorld.FromN(reference.Pose.Position);
+        if (!scene.TryGetWater(middle, out float level, out var stream)) level = float.MinValue;
+        float reach = _floatSize.Length * 0.5f;
+        level = Math.Clamp(level, middle.Y - reach, middle.Y + reach);
+        if (level <= middle.Y - reach) stream = Vector2.Zero;
+        if (!reference.Awake)
+        {
+            if (MathF.Abs(level - _waterSeen) < 0.02f && (stream - _flowSeen).Length < 0.15f) return;
+            reference.Awake = true;
+        }
+        (_waterSeen, _flowSeen) = (level, stream);
+
+        var rotation = reference.Pose.Orientation;
+        var quarter = PhysicsWorld.ToN(_floatSize) * 0.25f;
+        var x = NVec3.Transform(new NVec3(quarter.X, 0f, 0f), rotation);
+        var y = NVec3.Transform(new NVec3(0f, quarter.Y, 0f), rotation);
+        var z = NVec3.Transform(new NVec3(0f, 0f, quarter.Z), rotation);
+        float half = MathF.Max(MathF.Abs(x.Y) + MathF.Abs(y.Y) + MathF.Abs(z.Y), 0.005f);   // height of a part, halved
+
+        float density = MathF.Max(FloatDensity, 0.05f);
+        float weight = UseGravity ? scene.Gravity.Length : 0f;
+        var up = weight > 0f ? PhysicsWorld.ToN(-scene.Gravity) / weight : NVec3.UnitY;
+        float settle = 4f / MathF.Max(MathF.Sqrt(density), 0.3f);   // bobbing pushes water around and dies out fast
+        float part = 0.125f / reference.LocalInertia.InverseMass;
+        for (int i = 0; i < 8; i++)
+        {
+            var offset = ((i & 1) == 0 ? x : -x) + ((i & 2) == 0 ? y : -y) + ((i & 4) == 0 ? z : -z);
+            var point = PhysicsWorld.FromN(reference.Pose.Position + offset);
+            if (!scene.TryGetWater(point, out float surface, out var flow)) continue;
+            float under = Math.Clamp((surface - point.Y + half) / (2f * half), 0f, 1f);
+            if (under <= 0f) continue;
+
+            float speed = flow.Length;
+            if (speed > 8f) flow *= 8f / speed;
+            var slip = new NVec3(flow.X, 0f, flow.Y) - reference.Velocity.Linear - NVec3.Cross(reference.Velocity.Angular, offset);
+            float hold = MathF.Max(WaterDrag, 0f) * (1f + 0.5f * slip.Length()) * under * dt;
+            float sideways = 1f - MathF.Exp(-hold), vertical = 1f - MathF.Exp(-hold - (WaterDrag > 0f ? settle : 0f) * under * dt);
+            var push = new NVec3(slip.X * sideways, slip.Y * vertical, slip.Z * sideways) + up * (weight * under / density * dt);
+            reference.ApplyImpulse(push * part, offset);
+        }
     }
 
     internal void SavePose()
