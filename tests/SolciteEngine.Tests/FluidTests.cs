@@ -456,4 +456,74 @@ public sealed class FluidTests
         scene.Clear();
         Assert.Empty(scene.Fluids);
     }
+
+    // ---- what the renderer takes from it -------------------------------------------------------------------
+
+    private static void Uploaded(FluidVolume fluid)
+    {
+        foreach (var tiles in fluid.Solver.Tiles)
+            foreach (var tile in tiles) tile.WaterChanged = tile.SpacesChanged = false;
+    }
+
+    private static List<(int x0, int z0, int x1, int z1)> Changed(FluidVolume fluid, bool spaces)
+    {
+        var areas = new List<(int x0, int z0, int x1, int z1)>();
+        FluidRenderer.Changed(fluid.Solver, 0, all: false, spaces, areas);
+        return areas;
+    }
+
+    [Fact]
+    public void Drawing_SendsOnlyWhatChanged()
+    {
+        var fluid = new FluidVolume(0f, 0f, 0f, 32f, 32f);   // 8 x 8 tiles
+        fluid.Step();
+        Uploaded(fluid);
+        Assert.Empty(Changed(fluid, spaces: false));
+
+        fluid.SetColumn(20, 40, stackalloc[] { new FluidSpan(0.5f) });   // tile (1, 2)
+        Assert.Equal(new[] { (17, 33, 33, 49) }, Changed(fluid, spaces: true));
+        Uploaded(fluid);
+
+        fluid.AddWater(At(fluid, 8, 8), 0.1f, 0f);
+        fluid.AddWater(At(fluid, 120, 120), 0.1f, 0f);
+        Assert.Equal(new[] { (1, 1, 17, 17), (113, 113, 129, 129) }, Changed(fluid, spaces: false));   // not all that lies between
+        Assert.Empty(Changed(fluid, spaces: true));
+    }
+
+    /// <summary>What the graphics card has must always be what the simulation has, also after the water fell asleep.</summary>
+    [Fact]
+    public void Drawing_NeverMissesAChange()
+    {
+        var fluid = new FluidVolume(0f, 0f, 0f, 24f, 24f) { Damping = 1f };
+        fluid.SetGround(Hills);
+        fluid.AddWater(new Vector3(-6f, 5f, 4f), 12f, 1f);
+        fluid.Step();
+        Uploaded(fluid);
+        var sent = (float[])fluid.Solver.Layers[0].Depth.Clone();
+        for (int i = 0; i < 2400; i++)
+        {
+            fluid.Step();
+            if (i == 1500) fluid.RemoveWater(new Vector3(-6f, 5f, 4f), 2f, 1f);
+            var depth = fluid.Solver.Layers[0].Depth;
+            foreach (var (x0, z0, x1, z1) in Changed(fluid, spaces: false))
+                for (int z = z0; z < z1; z++) Array.Copy(depth, z * fluid.Solver.Stride + x0, sent, z * fluid.Solver.Stride + x0, x1 - x0);
+            Uploaded(fluid);
+            Assert.True(depth.AsSpan().SequenceEqual(sent), $"step {i}");
+        }
+    }
+
+    [Fact]
+    public void Drawing_FindsLedges_ButNotSlopesOrWalls()
+    {
+        var fluid = new FluidVolume(0f, 0f, 0f, 16f, 16f);   // 64 x 64 columns
+        fluid.SetGround((x, _) => x * 0.5f);
+        Assert.False(FluidRenderer.HasLedge(fluid, 0, 1, 1));
+
+        fluid.SetColumn(20, 20, stackalloc[] { new FluidSpan(10f) });
+        Assert.True(FluidRenderer.HasLedge(fluid, 0, 1, 1));
+        Assert.False(FluidRenderer.HasLedge(fluid, 0, 2, 1));
+
+        fluid.SetColumn(20, 20, default);   // solid all the way up
+        Assert.False(FluidRenderer.HasLedge(fluid, 0, 1, 1));
+    }
 }

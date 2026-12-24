@@ -25,6 +25,9 @@ internal sealed class FluidTile
     /// <summary>Steps in a row in which nothing worth simulating happened.</summary>
     public int CalmSteps;
 
+    /// <summary>Its water, or its floors and ceilings, are no longer those the renderer has.</summary>
+    public bool WaterChanged = true, SpacesChanged = true;
+
     // Written by the last step
     public float FastestFlow;     // m²/s through a face
     public float FastestChange;   // m/s of the water level

@@ -114,6 +114,31 @@ public sealed class FluidVolume
         }
     }
 
+    internal FluidSolver Solver => _solver;
+
+    // ---- look ----------------------------------------------------------------------------------------
+
+    /// <summary>Colour of shallow water (sRGB).</summary>
+    public Color4 ShallowColor { get; set; } = new(0.12f, 0.58f, 0.58f, 1f);
+
+    /// <summary>Colour of deep water (sRGB).</summary>
+    public Color4 DeepColor { get; set; } = new(0.02f, 0.14f, 0.24f, 1f);
+
+    /// <summary>How fast red, green and blue light are absorbed per metre of depth (red goes first).</summary>
+    public Vector3 Absorption { get; set; } = new(0.42f, 0.12f, 0.07f);
+
+    /// <summary>How quickly shallow colour turns into deep colour with depth (per metre).</summary>
+    public float DepthColorRate { get; set; } = 0.35f;
+
+    /// <summary>Strength of the fine ripples carried along by the flow.</summary>
+    public float RippleStrength { get; set; } = 1f;
+
+    /// <summary>How much the surface bends what is seen through it.</summary>
+    public float RefractionStrength { get; set; } = 0.05f;
+
+    /// <summary>Amount of foam where the water runs fast, tumbles or falls (0 = none).</summary>
+    public float FoamAmount { get; set; } = 1f;
+
     // ---- time ----------------------------------------------------------------------------------------
 
     /// <summary>Moves the water on by <paramref name="deltaTime"/> seconds, in fixed steps.</summary>
@@ -205,6 +230,7 @@ public sealed class FluidVolume
             layer.Depth[cell] = 0f;
             bool open = layer.Floor[cell] < FluidSolver.Solid;
             tile.Spaces += (open ? 1 : 0) - (was ? 1 : 0);
+            tile.SpacesChanged = true;
             if (open || was) _solver.Wake(tile);
         }
         _solver.SpacesChanged();

@@ -70,6 +70,8 @@ internal sealed class FluidSolver
     public List<FluidLayer> Layers { get; } = new();
     public int AwakeTiles => _awake.Count;
 
+    public IReadOnlyList<FluidTile[]> Tiles => _tiles;
+
     public int Cell(int x, int z) => (z + 1) * Stride + x + 1;
 
     public FluidTile TileOf(int layer, int x, int z) => _tiles[layer][z / FluidTile.Size * TilesX + x / FluidTile.Size];
@@ -93,6 +95,7 @@ internal sealed class FluidSolver
     public void Wake(FluidTile tile)
     {
         tile.CalmSteps = 0;
+        tile.WaterChanged = true;
         if (tile.Awake) return;
         tile.Awake = true;
         _awake.Add(tile);
@@ -138,6 +141,7 @@ internal sealed class FluidSolver
         for (int i = _awake.Count - 1; i >= 0; i--)
         {
             var tile = _awake[i];
+            tile.WaterChanged = true;
             bool calm = tile.FastestFlow < CalmFlow && tile.FastestChange < CalmChange;
             tile.CalmSteps = calm ? tile.CalmSteps + 1 : 0;
             if (tile.CalmSteps < CalmStepsToSleep) continue;
