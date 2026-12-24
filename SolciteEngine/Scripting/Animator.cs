@@ -174,6 +174,13 @@ public class Animator : Script
     /// <paramref name="fade"/> seconds (default: <see cref="FadeTime"/>). Asking for the clip that already plays does
     /// nothing. Returns false if the model has no such clip.
     /// </summary>
+    /// <example>
+    /// <code>
+    /// var animator = Self.GetScript&lt;Animator&gt;();
+    /// animator.Play("Run", fade: 0.2f);       // blends into the run
+    /// animator.Play("Jump", loop: false);     // plays once
+    /// </code>
+    /// </example>
     public bool Play(string clip, float fade = -1f, bool loop = true)
     {
         var found = Self.Model.Animations.FirstOrDefault(a => string.Equals(a.Name, clip, StringComparison.OrdinalIgnoreCase));

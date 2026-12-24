@@ -60,6 +60,7 @@ public sealed partial class MapEditor
     private string _newShaderName = "MyShader";
     private string _apiFilter = "";
     private ApiReference? _api;
+    private string _apiScripts = "";
 
     private void DrawBottomPanel(UiRect area, WindowFlags dock)
     {
@@ -416,19 +417,31 @@ public sealed partial class MapEditor
     private void DrawApi()
     {
         var g = G;
-        _api ??= new ApiReference();
-        g.InputTextBare("##apifilter", ref _apiFilter, "Search the API: rain, sound, position, LoadScene...", 420f);
+        // Rebuilt when the project changes: the members are ranked by the uses in this project's scripts.
+        string scripts = Paths?.Scripts ?? "";
+        if (_api == null || _apiScripts != scripts) { _api = new ApiReference(scripts); _apiScripts = scripts; }
+        g.InputTextBare("##apifilter", ref _apiFilter, "Search the API: rain, sound, push, controller, LoadScene...", 420f);
         g.Spacing(2f);
 
         bool filtering = !string.IsNullOrWhiteSpace(_apiFilter);
+        string? topic = null;
         foreach (var type in _api.Search(_apiFilter))
         {
+            if (type.Topic != topic)
+            {
+                topic = type.Topic;
+                g.SeparatorText(topic);
+            }
             if (!g.CollapsingHeader($"{type.Name}##api{type.Name}", defaultOpen: filtering)) continue;
             if (type.Summary.Length > 0) g.TextWrapped(type.Summary, dim: true);
+            if (type.Example.Length > 0)
+                foreach (var line in type.Example.Split('\n').Take(12)) g.TextWrapped("   " + line, dim: true);
             foreach (var member in type.Members.Take(filtering ? 60 : 200))
             {
                 g.TextWrapped(member.Signature);
                 if (member.Summary.Length > 0) g.TextWrapped("   " + member.Summary, dim: true);
+                if (member.Example.Length > 0)
+                    foreach (var line in member.Example.Split('\n').Take(6)) g.TextWrapped("   " + line, dim: true);
             }
         }
     }

@@ -59,6 +59,13 @@ public class NavMeshAgent : Script
     /// Sends the agent to <paramref name="destination"/>. Returns false (and the agent stays put) if there is no navigation
     /// mesh or the destination is too far from it. When the destination cannot be reached the agent goes as close as it can.
     /// </summary>
+    /// <example>
+    /// <code>
+    /// var agent = Self.GetScript&lt;NavMeshAgent&gt;();
+    /// if (!agent.SetDestination(new Vector3(10f, 0f, 5f)))
+    ///     Game.Log("no path to the door");
+    /// </code>
+    /// </example>
     public bool SetDestination(Vector3 destination)
     {
         var mesh = Scene.NavMesh;

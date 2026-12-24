@@ -130,6 +130,13 @@ public sealed class Sound : IDisposable
     // ---- control ---------------------------------------------------------------------------------
 
     /// <summary>Starts from the beginning (or continues if it was paused).</summary>
+    /// <example>
+    /// <code>
+    /// var click = new Sound("Assets/Sounds/click.wav");
+    /// scene.Add(click);
+    /// click.Play();
+    /// </code>
+    /// </example>
     public void Play()
     {
         if (!Enabled) return;
