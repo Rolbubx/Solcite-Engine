@@ -48,7 +48,7 @@ Real-time bounced light, all around the camera, down to where things touch.
 |:---:|:---:|:---:|
 | ![A room with sun on the floor and flat, blue shadows](Screenshots/room-without.png) | ![The same room, filled with warm light bouncing off the floor](Screenshots/room-saail.png) | ![The same room with ASAIL: smoother light and more exact shading](Screenshots/room-asail.png) |
 
-<sub>Same room, same sun, no lamps. Straight from the engine, with SSAO, SSGI and the other lighting effects off, and Distance at 60 m.<br>Look around the table: SAAIL can leak a little light near corners, ASAIL holds it back.</sub>
+<sub>Same room, same sun, no lamps. Straight from the engine, with SSAO, SSGI and the other lighting effects off, and Distance at 60 m.</sub>
 
 </div>
 

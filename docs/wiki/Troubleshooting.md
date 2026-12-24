@@ -41,7 +41,7 @@ The editor scales by 0.01 a model that looks like it is in centimetres (larger t
 
 ## No bounced light
 
-Tick **SAAIL** in the Volume. See [Lighting](Lighting.md) for leaks and pale patches.
+Tick **SAAIL** in the Volume. See [Lighting](Lighting.md) for pale patches.
 
 ## The game is slow
 

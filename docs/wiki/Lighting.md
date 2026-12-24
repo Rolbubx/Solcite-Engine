@@ -16,7 +16,7 @@ Game.Saail.Enabled = true;
 
 ## Which one to pick
 
-**Start with SAAIL.** Move to ASAIL if light leaks through walls, or if you care about exact interiors.
+**Start with SAAIL.** Move to ASAIL if you care about exact interiors.
 
 | | SAAIL (`Standard` mode) | ASAIL (`Advanced` mode) |
 |---|---|---|
@@ -86,7 +86,6 @@ see; needs 4.3).
 
 ## Limits of SAAIL
 
-- Light can leak behind walls thinner than the space between probes.
 - Pale patches in a room: the wide grid is lighting it. Raise `Distance` (30 to 60 for an 8 m room) or use ASAIL.
 - Models with bones, glass, water and grass receive the light but do not block or bounce it (with `Detail`,
   models with bones do, up close).
