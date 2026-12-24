@@ -439,6 +439,7 @@ public sealed class Game
         _timers.Clear();
         _newTimers.Clear();
         _addedLights.Clear();
+        _window.Gamepads.Silence();
     }
 
     /// <summary>Undoes what scripts changed through this API, when the editor stops playing.</summary>
