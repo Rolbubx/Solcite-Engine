@@ -25,6 +25,7 @@ internal sealed class BlendShape
         // A shape of a face leaves most of it alone: only what moves is kept
         float largest = 0f;
         foreach (var p in positions) largest = MathF.Max(largest, p.LengthSquared);
+        Reach = MathF.Sqrt(largest);
         _vertices = Enumerable.Range(0, positions.Length).Where(v => positions[v].LengthSquared > largest * 1e-10f || normals[v].LengthSquared > 1e-6f).ToArray();
         _positions = _vertices.Select(v => positions[v]).ToArray();
         _normals = _vertices.Select(v => normals[v]).ToArray();
@@ -37,8 +38,21 @@ internal sealed class BlendShape
 
     public int VertexCount { get; }
 
+    /// <summary>How far it moves the vertex it moves most.</summary>
+    public float Reach { get; }
+
     /// <summary>How many vertices it moves.</summary>
     public int MovedCount => _vertices.Length;
+
+    /// <summary>Moves <paramref name="positions"/>, one per vertex, by <paramref name="weight"/> times this shape.</summary>
+    public void AddTo(System.Numerics.Vector3[] positions, float weight)
+    {
+        for (int i = 0; i < _vertices.Length; i++)
+        {
+            var by = _positions[i] * weight;
+            positions[_vertices[i]] += new System.Numerics.Vector3(by.X, by.Y, by.Z);
+        }
+    }
 
     /// <summary>Adds <paramref name="weight"/> times this shape to <paramref name="sum"/>: two entries per vertex, position then normal.</summary>
     public void AddTo(Vector4[] sum, float weight)

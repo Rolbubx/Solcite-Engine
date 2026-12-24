@@ -12,7 +12,7 @@ public enum CollisionMode
     /// <summary>The model's bounding sphere.</summary>
     Sphere,
 
-    /// <summary>Every triangle of the model (exact; uses a BVH so large imported models stay fast).</summary>
+    /// <summary>Every triangle of the model (exact; uses a BVH so large imported models stay fast), following its animation.</summary>
     Mesh,
 
     /// <summary>

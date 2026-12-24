@@ -367,7 +367,7 @@ public sealed class Scene : IDisposable
         var box = new Aabb(center - new Vector3(radius), center + new Vector3(radius));
         var objects = new List<GameObject>();
         CollectEnabled(objects);
-        objects.RemoveAll(o => o.Collision == CollisionMode.None || !o.Bounds.Intersects(box));
+        objects.RemoveAll(o => o.Collision == CollisionMode.None || !o.ColliderBounds.Intersects(box));
         return objects;
     }
 

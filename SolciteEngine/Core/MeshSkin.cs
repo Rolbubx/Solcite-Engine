@@ -36,4 +36,25 @@ public sealed class MeshSkin
 
     /// <summary>Takes a vertex from the model's rest shape into the space of its bone (the inverse of the bone's rest pose).</summary>
     public Matrix4[] BoneOffsets { get; }
+
+    private Aabb[]? _boxes;
+
+    /// <summary>For each bone, the box around the vertices it moves, in the rest shape (not valid for a bone that moves none).</summary>
+    internal Aabb[] Boxes(ReadOnlySpan<Vertex> vertices)
+    {
+        if (_boxes != null) return _boxes;
+        var boxes = new Aabb[BoneNodes.Length];
+        Array.Fill(boxes, Aabb.Empty);
+        for (int v = 0; v < Vertices.Length; v++)
+            for (int i = 0; i < 4; i++)
+                if (Vertices[v].Weights[i] > 0f)
+                {
+                    ref var box = ref boxes[(int)(Vertices[v].Bones[i] + 0.5f)];
+                    box = box.Encapsulate(vertices[v].Position);
+                }
+        return _boxes = boxes;
+    }
+
+    /// <summary>The mesh was edited: work the boxes out again.</summary>
+    internal void ForgetBoxes() => _boxes = null;
 }

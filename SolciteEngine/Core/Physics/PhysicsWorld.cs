@@ -226,6 +226,7 @@ public sealed class PhysicsWorld : IDisposable
         EnsureCapacity(handle.Value);
         _bodies.Add(info);
         _bodyByObject[obj] = info;
+        if (shape.Inertia == null) Animate(info);
         return info;
     }
 
@@ -234,6 +235,7 @@ public sealed class PhysicsWorld : IDisposable
         if (_disposed || !_bodies.Remove(body)) return;
         if (body.Object != null) _bodyByObject.Remove(body.Object);
         Simulation.Bodies.Remove(body.BodyHandle);
+        StopAnimating(body);
         _bodyInfos[body.BodyHandle.Value] = null;
         if (_bodies.Count == 0) _scene.ReleasePhysics(this);
     }
@@ -331,7 +333,12 @@ public sealed class PhysicsWorld : IDisposable
     private bool TryBuildMesh(GameObject obj, Vector3 scale, out BepuMesh mesh)
     {
         mesh = default;
-        var bvh = obj.Model.GetMeshBvh();
+        return TryBuildMesh(obj.Model.GetMeshBvh(), scale, out mesh);
+    }
+
+    private bool TryBuildMesh(TriangleBvh bvh, Vector3 scale, out BepuMesh mesh)
+    {
+        mesh = default;
         if (bvh.TriangleCount == 0) return false;
         _pool.Take<Triangle>(bvh.TriangleCount, out var triangles);
         for (int i = 0; i < bvh.TriangleCount; i++)
@@ -391,21 +398,25 @@ public sealed class PhysicsWorld : IDisposable
             if (_statics.TryGetValue(obj, out var existing))
             {
                 stale.Remove(obj);
-                if (existing.LastWorld == world && existing.Mode == obj.Collision) continue;
-                Simulation.Statics.Remove(existing.StaticHandle);
-                _staticInfos[existing.StaticHandle.Value] = null;
-                _statics.Remove(obj);
+                if (existing.LastWorld == world && existing.Mode == obj.Collision && (existing.Pose == null || existing.Pose == obj.Pose)) continue;
+                if (Carry(existing, obj, world)) continue;
+                RemoveStatic(obj, existing);
             }
             AddStatic(obj, world);
         }
 
         foreach (var obj in stale)
         {
-            var entry = _statics[obj];
-            Simulation.Statics.Remove(entry.StaticHandle);
-            _staticInfos[entry.StaticHandle.Value] = null;
-            _statics.Remove(obj);
+            RemoveStatic(obj, _statics[obj]);
         }
+    }
+
+    private void RemoveStatic(GameObject obj, Collider collider)
+    {
+        Simulation.Statics.Remove(collider.StaticHandle);
+        StopAnimating(collider);
+        _staticInfos[collider.StaticHandle.Value] = null;
+        _statics.Remove(obj);
     }
 
     private void AddStatic(GameObject obj, Matrix4 world)
@@ -432,6 +443,139 @@ public sealed class PhysicsWorld : IDisposable
         };
         Set(_staticInfos, handle.Value, info);
         _statics[obj] = info;
+        Animate(info);
+    }
+
+    // ---- animated meshes -----------------------------------------------------------------------------
+
+    private readonly List<Collider> _animated = new();   // the Mesh colliders whose model has a pose
+
+    /// <summary>How many animated colliders were moved to a new pose so far.</summary>
+    internal int PosesFollowed { get; private set; }
+
+    /// <summary>How many of them have a shape of their own.</summary>
+    internal int OwnShapes => _animated.Count(c => c.OwnShape != null);
+
+    /// <summary>From now on this collider follows its object's animation, if it is a mesh that has one.</summary>
+    private void Animate(Collider collider)
+    {
+        var obj = collider.Object!;
+        if (obj.Collision != CollisionMode.Mesh || obj.Pose is not { } pose || obj.Model.GetMeshBvh().TriangleCount == 0) return;
+        collider.Pose = pose;
+        collider.Box = obj.Model.Bounds;
+        _animated.Add(collider);
+    }
+
+    /// <summary>To be called once the collider is out of the simulation: its own shape goes with it.</summary>
+    private void StopAnimating(Collider collider)
+    {
+        if (collider.Pose == null) return;
+        _animated.Remove(collider);
+        collider.Pose = null;
+        if (collider.OwnShape is { } shape) Simulation.Shapes.RemoveAndDispose(shape, _pool);
+        collider.OwnShape = null;
+    }
+
+    /// <summary>
+    /// Moves the animated meshes to their current pose: those <paramref name="asked"/> wants to know about (given the box they
+    /// were and are in), or with null those a body is near. The others wait, so a crowd far from everything costs next to nothing.
+    /// </summary>
+    private void FollowPoses(Func<Aabb, bool>? asked)
+    {
+        foreach (var collider in _animated)
+        {
+            int version = collider.Pose!.Solid.Version;
+            if (version == collider.PoseVersion) continue;
+            var obj = collider.Object!;
+            var box = collider.Pose.Solid.Bounds;
+            var both = box.Encapsulate(collider.Box).Transformed(obj.Transform.WorldMatrix);   // near where it was counts too: something may still lie there
+            if (asked != null ? !asked(both) : !BodyNear(collider, both)) continue;
+
+            FollowPose(collider, obj);
+            collider.PoseVersion = version;
+            collider.Box = box;
+            PosesFollowed++;
+            Wake(collider, both);
+        }
+    }
+
+    /// <summary>
+    /// A character that walks: its shape goes along, instead of being made again each frame. False if that is not all that changed.
+    /// </summary>
+    private bool Carry(Collider collider, GameObject obj, Matrix4 world)
+    {
+        if (collider.OwnShape is not { } shape || collider.Pose != obj.Pose || collider.Mode != obj.Collision) return false;
+        if ((world.ExtractScale() - collider.LastWorld.ExtractScale()).LengthSquared > 1e-10f * world.ExtractScale().LengthSquared) return false;
+        Place(collider, shape, world);
+        collider.LastWorld = world;
+        return true;
+    }
+
+    /// <summary>Puts a static mesh in the world with the shape as it is now, and wakes what is around it.</summary>
+    private void Place(Collider collider, TypedIndex shape, Matrix4 world)
+    {
+        var pose = new RigidPose(ToN(Vector3.TransformPosition(Vector3.Zero, world)), ToN(world.ExtractRotation()));
+        Simulation.Statics.ApplyDescription(collider.StaticHandle, new StaticDescription(pose, shape, ContinuousDetection.Passive));
+    }
+
+    private void FollowPose(Collider collider, GameObject obj)
+    {
+        var tree = obj.SolidMesh;
+        if (collider.OwnShape is not { } shape)
+        {
+            // Until now it shared the shape of the rest pose with every object of the same model
+            var scale = obj.Transform.WorldMatrix.ExtractScale();
+            TryBuildMesh(tree, new Vector3(MathF.Abs(scale.X), MathF.Abs(scale.Y), MathF.Abs(scale.Z)), out var own);
+            shape = Simulation.Shapes.Add(own);
+            collider.OwnShape = shape;
+            if (collider.IsStatic) Place(collider, shape, obj.Transform.WorldMatrix);
+            else Simulation.Bodies.SetShape(collider.BodyHandle, shape);
+            return;
+        }
+
+        ref var mesh = ref Simulation.Shapes.GetShape<BepuMesh>(shape.Index);
+        for (int i = 0; i < tree.TriangleCount; i++)
+        {
+            var (a, b, c) = tree.Triangle(i);
+            NVec3 na = ToN(a), nb = ToN(b), nc = ToN(c);
+            mesh.Triangles[i] = new Triangle(na, nc, nb);   // clockwise, as in TryBuildMesh
+            var leaf = mesh.Tree.Leaves[i];
+            ref var child = ref Unsafe.Add(ref mesh.Tree.Nodes[leaf.NodeIndex].A, leaf.ChildIndex);
+            child.Min = NVec3.Min(na, NVec3.Min(nb, nc));
+            child.Max = NVec3.Max(na, NVec3.Max(nb, nc));
+        }
+        mesh.Tree.Refit();
+        if (collider.IsStatic) Place(collider, shape, obj.Transform.WorldMatrix);
+        else Simulation.Bodies.UpdateBounds(collider.BodyHandle);
+    }
+
+    private bool BodyNear(Collider collider, Aabb box)
+    {
+        foreach (var body in _bodies)
+        {
+            if (body == collider) continue;
+            var reference = Reference(body);
+            float reach = 0.1f + reference.Velocity.Linear.Length() * FixedDelta * MaxStepsPerFrame;   // where it can get before the next look
+            if (BoxOf(reference, reach).Intersects(box)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>What sleeps on an animated mesh has to notice that it moved.</summary>
+    private void Wake(Collider collider, Aabb box)
+    {
+        foreach (var body in _bodies)
+        {
+            if (body == collider || body.IsTrigger) continue;
+            var reference = Reference(body);
+            if (!reference.Awake && !reference.Kinematic && BoxOf(reference, 0.05f).Intersects(box)) reference.Awake = true;
+        }
+    }
+
+    private static Aabb BoxOf(BodyReference body, float grow)
+    {
+        var bounds = body.BoundingBox;
+        return new Aabb(FromN(bounds.Min) - new Vector3(grow), FromN(bounds.Max) + new Vector3(grow));
     }
 
     private bool HasRigidbody(GameObject obj)
@@ -496,6 +640,7 @@ public sealed class PhysicsWorld : IDisposable
         if (_syncedFrame == _frame) return;
         _syncedFrame = _frame;
         SyncStatics();
+        FollowPoses(null);
     }
 
     /// <summary>
@@ -508,6 +653,8 @@ public sealed class PhysicsWorld : IDisposable
         if (_disposed || direction.LengthSquared < 1e-12f) return false;
         SyncStaticsOncePerFrame();
         var dir = Vector3.Normalize(direction);
+        var ray = new Ray(origin, dir);
+        FollowPoses(box => box.IntersectRay(ray, out float near) && near <= maxDistance);
         var handler = new ClosestHit { World = this, T = float.MaxValue, Ignore = ignore };
         Simulation.RayCast(ToN(origin), ToN(dir), maxDistance, ref handler);
         if (handler.Hit?.Object == null) return false;
@@ -522,6 +669,9 @@ public sealed class PhysicsWorld : IDisposable
         if (_disposed || direction.LengthSquared < 1e-12f || radius <= 0f) return false;
         SyncStaticsOncePerFrame();
         var dir = Vector3.Normalize(direction);
+        var ray = new Ray(origin, dir);
+        var wide = new Vector3(radius);
+        FollowPoses(box => new Aabb(box.Min - wide, box.Max + wide).IntersectRay(ray, out float near) && near <= maxDistance);
         var handler = new SweepHandler { World = this, T = float.MaxValue, Ignore = ignore };
         var sphere = new Sphere(radius);
         var pose = new RigidPose(ToN(origin));
@@ -541,6 +691,8 @@ public sealed class PhysicsWorld : IDisposable
         var found = new List<GameObject>();
         if (_disposed || radius <= 0f) return found;
         SyncStaticsOncePerFrame();
+        var around = new Aabb(center - new Vector3(radius), center + new Vector3(radius));
+        FollowPoses(box => box.Intersects(around));
         var handler = new OverlapHandler { World = this, Ignore = ignore, Found = found };
         var sphere = new Sphere(radius);
         // A sweep that goes nowhere reports everything the shape starts inside of.
@@ -679,7 +831,8 @@ public sealed class PhysicsWorld : IDisposable
 
             if (a.IsTrigger || b.IsTrigger) return false;   // sensed, but nothing pushes
             pairMaterial.FrictionCoefficient = (a.Friction + b.Friction) * 0.5f;
-            pairMaterial.MaximumRecoveryVelocity = 2f;
+            // An animated mesh has no speed the solver knows of: it pushes by being in the way, so let it push fast
+            pairMaterial.MaximumRecoveryVelocity = a.OwnShape != null || b.OwnShape != null ? 10f : 2f;
             pairMaterial.SpringSettings = new SpringSettings(30f, 1f);
             return true;
         }
@@ -795,6 +948,12 @@ public sealed class PhysicsWorld : IDisposable
         public NVec3 Center;
         public Matrix4 LastWorld;
         public CollisionMode Mode;
+
+        // For a mesh that follows an animation (see FollowPoses)
+        public SkeletonPose? Pose;
+        public int PoseVersion;        // the one its shape is in; 0 = the rest pose
+        public TypedIndex? OwnShape;   // null while it shares the one of the rest pose
+        public Aabb Box;               // around that shape, in the model's own space
     }
 
     private readonly record struct Contact(Collider A, Collider B, NVec3 Normal, float Depth, float Approach);

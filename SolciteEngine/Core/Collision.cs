@@ -55,7 +55,7 @@ internal static class Collision
     {
         normal = Vector3.Zero;
         var sphereBox = new Aabb(position - new Vector3(radius), position + new Vector3(radius));
-        if (!obj.Bounds.Intersects(sphereBox)) return false;
+        if (!obj.ColliderBounds.Intersects(sphereBox)) return false;
 
         if (obj.Collision == CollisionMode.Sphere)
         {
@@ -70,7 +70,7 @@ internal static class Collision
             return true;
         }
 
-        var bvh = obj.Collision is CollisionMode.Box or CollisionMode.Capsule ? obj.Model.GetBoxBvh() : obj.Model.GetMeshBvh();
+        var bvh = obj.Collision is CollisionMode.Box or CollisionMode.Capsule ? obj.Model.GetBoxBvh() : obj.SolidMesh;
         if (bvh.TriangleCount == 0) return false;
 
         var world = obj.Transform.WorldMatrix;

@@ -694,7 +694,7 @@ to the rest pose, `Seek(seconds)` jumps, `Clips` lists the names, `CurrentClip`,
 where it is. `TryGetBonePosition("RightHand", out var position)` gives a bone's world position (to hang a weapon on it).
 
 Limits: at most 128 bones per mesh and 4 bones per vertex; culling uses a generous box around the model (arms swing out of
-its rest shape); clicking an animated object in the editor picks its rest shape.
+its rest shape).
 
 ### Root motion
 
@@ -748,6 +748,22 @@ Self.AddScript(new LookAtIK { Bone = "Head", Target = "Player", Forward = Vector
 Limits: `PlantOnGround` only lifts a foot, it does not lower the hips to reach a step down. Inverse kinematics runs in
 `OnLateUpdate`: `TryGetBonePosition` gives this frame's result there in a script added after it, the last frame's in `OnUpdate`.
 
+### Collisions that follow the animation
+
+An object whose `Collision` is `Mesh` (the default) is solid where you see it: a gate its animation opens lets you through, a
+lift carries what stands on it, a swinging arm pushes crates. This goes for `MoveAndSlide`, `OverlapSphere`, the physics and
+its raycasts; clicks and `scene.Raycast` always meet the animated mesh. Bones, inverse kinematics and blend shapes count, the
+wind does not.
+
+- **For a character's body, choose `Capsule`** (or `Box`, `Sphere`): these keep the size of the rest pose, so an idle animation
+  does not shake what stands next to it. `scene.Raycast` still tells whether a shot hit the arm or passed under it.
+- A moving `Rigidbody` with `Mesh` keeps the convex hull of its rest pose. A kinematic one follows the animation.
+- The mesh pushes by being in the way: what a limb hits is shoved, not launched, and a thin limb that crosses a small object
+  within one frame can miss it.
+- The new pose is only worked out when a body, a character or a ray comes near. Budget a few milliseconds a frame for each
+  character of 50,000 triangles something is close to; a `Capsule` costs nothing.
+- Water, the navigation mesh and light probes still see the rest pose.
+
 ### Blend shapes
 
 Blend shapes (shape keys in Blender, morph targets in glTF) bend a mesh without bones: a smile, a blink, a lip-sync mouth.
@@ -766,7 +782,8 @@ A shape you set stays at that weight whatever the animation does. `BlendShapes` 
 how much shows. A name that several meshes of the model share (face, eyelashes) moves them together. Any number of shapes can
 show at once; the mesh is only sent to the graphics card again when a weight changes.
 
-Limits: clicks and collisions use the rest shape. In a model with shapes, as in one with bones, no part is instanced or cut
+Clicks and `Mesh` colliders follow the shapes (see [Collisions that follow the animation](#collisions-that-follow-the-animation)).
+In a model with shapes, as in one with bones, no part is instanced or cut
 into clusters: keep big scenery in a file of its own.
 
 ## Dynamic foliage (bones that sway)
@@ -783,7 +800,7 @@ scene.Wind.Speed = 1.6f;
 
 The bone at the foot holds still, bones further out bend more and lag behind, and the tips flutter. Shadows and
 reflections follow. It needs a real bone chain (trunk, branches); `obj.Model.CanSway` is false otherwise. A mesh can
-use at most 128 bones. Collision stays in the rest pose. The same wind moves the grass whose `UseSceneWind` is on.
+use at most 128 bones. Collision leaves the wind out: the tree stays solid where it stands. The same wind moves the grass whose `UseSceneWind` is on.
 
 Distance from the camera saves work: up to `scene.Wind.DetailDistance` (30 m) foliage moves in full; farther it is posed
 15 times a second without leaf flutter; past `scene.Wind.MaxDistance` (80 m) it stands still. Both changes fade in.

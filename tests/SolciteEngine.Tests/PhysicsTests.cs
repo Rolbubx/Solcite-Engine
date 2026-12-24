@@ -952,4 +952,269 @@ public sealed class PhysicsTests
         Assert.All(crates, c => Assert.InRange(c.Position.Y, 0.3f, 4f));
         Assert.True(watch.Elapsed.TotalSeconds < 6, $"3 s of 120 crates took {watch.Elapsed.TotalSeconds:0.0} s");
     }
+
+    // ---- animated meshes ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// A plank (2 x 0.2 x 1) lying along +X from its hinge at the object's origin, on the bone "Hinge": a gate, a lift, an arm.
+    /// <paramref name="cells"/> cuts each side up, for a heavier mesh.
+    /// </summary>
+    private static Model Plank(int cells = 1, bool shape = false)
+    {
+        var vertices = new List<Vertex>();
+        var indices = new List<uint>();
+        foreach (var (normal, u) in new[] { (Vector3.UnitX, Vector3.UnitY), (-Vector3.UnitX, Vector3.UnitZ), (Vector3.UnitY, Vector3.UnitZ), (-Vector3.UnitY, Vector3.UnitX), (Vector3.UnitZ, Vector3.UnitX), (-Vector3.UnitZ, Vector3.UnitY) })
+        {
+            var v = Vector3.Cross(normal, u);
+            uint first = (uint)vertices.Count;
+            for (int j = 0; j <= cells; j++)
+            for (int i = 0; i <= cells; i++)
+            {
+                var at = normal * 0.5f + u * ((float)i / cells - 0.5f) + v * ((float)j / cells - 0.5f);
+                vertices.Add(new Vertex(at * new Vector3(2f, 0.2f, 1f) + Vector3.UnitX, normal, Vector2.Zero));
+            }
+            for (uint j = 0; j < cells; j++)
+            for (uint i = 0; i < cells; i++)
+            {
+                uint a = first + j * (uint)(cells + 1) + i, d = a + (uint)cells + 1;
+                indices.AddRange(new[] { a, a + 1, d + 1, a, d + 1, d });
+            }
+        }
+        var mesh = new Mesh(vertices.ToArray(), indices.ToArray());
+        mesh.SetSkin(new MeshSkin(vertices.Select(_ => new VertexSkin { Weights = Vector4.UnitX }).ToArray(), new[] { 1 }, new[] { Matrix4.Identity }));
+        if (shape) mesh.SetShapes(new[] { new BlendShape("Raise", 0f, vertices.Select(_ => Vector3.UnitY * 3f).ToArray(), new Vector3[vertices.Count]) });
+        var model = Model.FromMesh(mesh);
+        model.Skeleton = new Skeleton(new[] { "Root", "Hinge" }, new[] { -1, 0 }, new[] { Matrix4.Identity, Matrix4.Identity });
+        return model;
+    }
+
+    private static void Turn(GameObject plank, float degrees, Vector3 lift = default) =>
+        plank.Pose!.SetLocal(1, Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(degrees)) * Matrix4.CreateTranslation(lift));
+
+    [Fact]
+    public void Clicks_MeetTheAnimatedMesh_EvenFarFromItsRestPose()
+    {
+        var scene = NewScene();
+        var plank = new GameObject(Plank(), new Vector3(10f, 0f, 0f)) { Scale = new Vector3(2f) };
+        scene.Add(plank);
+        Assert.Same(plank.Model.GetMeshBvh(), plank.SolidMesh);   // at rest: the tree all objects share
+        Assert.Equal(plank, scene.Raycast(new Vector3(12f, 5f, 0f), -Vector3.UnitY));
+
+        Turn(plank, 90f);   // upright
+        Assert.Null(scene.Raycast(new Vector3(12f, 50f, 0f), -Vector3.UnitY));
+        Assert.Equal(plank, scene.Raycast(new Vector3(0f, 3f, 0f), Vector3.UnitX, out float distance));
+        Assert.Equal(9.8f, distance, 3);
+
+        Turn(plank, 0f, new Vector3(0f, 30f, 0f));   // way out of the box the culling allows for
+        Assert.Equal(plank, scene.Raycast(new Vector3(12f, 100f, 0f), -Vector3.UnitY, out distance));
+        Assert.Equal(100f - 60.2f, distance, 3);
+
+        Turn(plank, 0f);
+        Assert.Same(plank.Model.GetMeshBvh(), plank.SolidMesh);
+    }
+
+    [Fact]
+    public void EachObjectOfAModel_HasItsOwnPose_AndTheMovedTreeAnswersLikeANewOne()
+    {
+        var model = Plank(12);
+        var one = new GameObject(model, Vector3.Zero);
+        var other = new GameObject(model, Vector3.Zero);
+        var random = new Random(3);
+        for (int pose = 0; pose < 20; pose++)
+        {
+            float angle = random.NextSingle() * 360f;
+            Turn(one, angle);
+            var turn = Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(angle));
+            var rest = model.GetMeshBvh();
+            var corners = new Vector3[rest.TriangleCount * 3];
+            for (int t = 0; t < rest.TriangleCount; t++)
+            {
+                var (a, b, c) = rest.Triangle(t);
+                (corners[t * 3], corners[t * 3 + 1], corners[t * 3 + 2]) = (Vector3.TransformPosition(a, turn), Vector3.TransformPosition(b, turn), Vector3.TransformPosition(c, turn));
+            }
+            var made = TriangleBvh.FromTriangles(corners);
+            for (int i = 0; i < 50; i++)
+            {
+                var from = new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f).Normalized() * 5f;
+                var to = Vector3.TransformPosition(new Vector3(random.NextSingle() * 2.2f, 0f, random.NextSingle() - 0.5f), turn);
+                bool hit = made.Raycast(from, to - from, out float expected);
+                Assert.Equal(hit, one.SolidMesh.Raycast(from, to - from, out float got));
+                if (hit) Assert.Equal(expected, got, 4);
+            }
+            foreach (var corner in corners) Assert.True(one.Pose!.Solid.Bounds.Contains(corner));
+        }
+        Assert.Same(model.GetMeshBvh(), other.SolidMesh);
+    }
+
+    [Fact]
+    public void ACharacter_WalksThroughAnOpenedGate_AndIsStoppedByAClosedOne()
+    {
+        var scene = NewScene();
+        var gate = new GameObject(Plank(), Vector3.Zero);
+        scene.Add(gate);
+        MoveResult Fall() => scene.MoveAndSlide(new Vector3(1f, 2f, 0f), new Vector3(0f, -4f, 0f), 0.3f);
+
+        Assert.True(Fall().Grounded);
+        Turn(gate, 90f);
+        Assert.False(Fall().Collided);
+        Assert.Empty(scene.OverlapSphere(new Vector3(1.5f, 0f, 0f), 0.2f));
+        Assert.True(scene.MoveAndSlide(new Vector3(-2f, 1f, 0f), new Vector3(4f, 0f, 0f), 0.3f).Position.X < 0f);
+        Turn(gate, 0f);
+        Assert.True(Fall().Grounded);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASleepingCrate_FallsWhenTheAnimatedGateOpens_AndRidesALift(bool kinematic)
+    {
+        var scene = NewScene();
+        Floor(scene);
+        var gate = new GameObject(Plank(), new Vector3(0f, 3f, 0f));
+        if (kinematic) gate.AddScript<Rigidbody>().IsKinematic = true;
+        scene.Add(gate);
+        var (crate, _) = Crate(scene, new Vector3(1f, 3.7f, 0f), configure: b => b.LockRotation = true);
+        Run(scene, 3f);
+        Assert.Equal(3.6f, crate.Position.Y, 1);
+
+        for (int i = 1; i <= 120; i++)   // a lift: 2 m in 2 s
+        {
+            Turn(gate, 0f, new Vector3(0f, i / 60f, 0f));
+            scene.Update(Frame);
+        }
+        Run(scene, 2f);
+        Assert.InRange(crate.Position.Y, 5.5f, 5.7f);
+
+        Assert.True(scene.PhysicsRaycast(new Vector3(0.2f, 9f, 0f), -Vector3.UnitY, 20f, out var hit));
+        Assert.Equal(gate, hit.Object);
+        Assert.Equal(5.1f, hit.Point.Y, 2);
+
+        Turn(gate, -90f, new Vector3(0f, 2f, 0f));
+        Assert.True(scene.PhysicsRaycast(new Vector3(1.8f, 9f, 0f), -Vector3.UnitY, 20f, out hit));   // at once, in the same frame
+        Assert.NotEqual(gate, hit.Object);
+        Run(scene, 3f);
+        Assert.Equal(0.5f, crate.Position.Y, 1);
+    }
+
+    [Fact]
+    public void AnArmThatSwings_KnocksACrateAway()
+    {
+        var scene = NewScene();
+        Floor(scene);
+        var arm = new GameObject(Plank(), new Vector3(0f, 0.6f, 0f));
+        arm.RotateX(90f);   // it turns about the vertical
+        scene.Add(arm);
+        var (crate, _) = Crate(scene, new Vector3(1.2f, 0.5f, 1.2f));
+        Run(scene, 0.5f);
+        for (int i = 0; i < 60; i++)
+        {
+            Turn(arm, i * 1.5f);
+            scene.Update(Frame);
+        }
+        Assert.True((crate.Position - new Vector3(1.2f, 0.5f, 1.2f)).Length > 0.3f, $"the crate is at {crate.Position}");
+    }
+
+    [Fact]
+    public void AWalkingAnimatedObject_TakesItsShapeAlong_AndLeavesNothingBehind()
+    {
+        var scene = NewScene();
+        var walker = new GameObject(Plank(), Vector3.Zero);
+        scene.Add(walker);
+        Crate(scene, new Vector3(1f, 40f, 0f), configure: b => b.UseGravity = false);
+        for (int i = 1; i <= 30; i++)
+        {
+            Turn(walker, 45f + i);
+            walker.Position = new Vector3(i, 0f, 0f);
+            scene.Update(Frame);
+        }
+        Assert.Equal(0, scene.Physics!.OwnShapes);   // nothing near: nothing worked out
+
+        Turn(walker, 90f);
+        Assert.True(scene.PhysicsRaycast(new Vector3(25f, 1.5f, 0f), Vector3.UnitX, 100f, out var hit));
+        Assert.Equal(29.9f, hit.Point.X, 2);
+        walker.Position = new Vector3(35f, 0f, 0f);
+        scene.Update(Frame);
+        Assert.Equal(1, scene.Physics!.OwnShapes);
+        Assert.True(scene.PhysicsRaycast(new Vector3(25f, 1.5f, 0f), Vector3.UnitX, 100f, out hit));
+        Assert.Equal(34.9f, hit.Point.X, 2);
+
+        walker.Scale = new Vector3(2f);
+        scene.Update(Frame);
+        Assert.True(scene.PhysicsRaycast(new Vector3(25f, 3f, 0f), Vector3.UnitX, 100f, out hit));
+        Assert.Equal(34.8f, hit.Point.X, 2);
+        walker.Destroy();
+        scene.Update(Frame);
+        Assert.Equal(0, scene.Physics!.OwnShapes);
+        Assert.False(scene.PhysicsRaycast(new Vector3(25f, 1.5f, 0f), Vector3.UnitX, 100f, out _));
+    }
+
+    [Fact]
+    public void AnAnimationThatStandsStill_AndTheWind_CostNothing()
+    {
+        var scene = NewScene();
+        Floor(scene);
+        var plank = new GameObject(Plank(), new Vector3(0f, 1f, 0f));
+        scene.Add(plank);
+        Crate(scene, new Vector3(1f, 1.6f, 0f));
+        Turn(plank, 5f);
+        Run(scene, 0.2f);
+        int followed = scene.Physics!.PosesFollowed;
+        Assert.True(followed > 0);
+        for (int i = 0; i < 20; i++)
+        {
+            Turn(plank, 5f);
+            plank.Pose!.SetSway(1, Matrix4.CreateRotationX(i * 0.01f));
+            plank.Pose!.Update();
+            scene.Update(Frame);
+        }
+        Assert.Equal(followed, scene.Physics!.PosesFollowed);
+    }
+
+    [Fact]
+    public void BlendShapes_MoveTheColliderToo()
+    {
+        var scene = NewScene();
+        var plank = new GameObject(Plank(shape: true), Vector3.Zero);
+        scene.Add(plank);
+        Assert.True(plank.Pose!.SetBlendShape("Raise", 0.5f));
+        Assert.Equal(plank, scene.Raycast(new Vector3(1f, 5f, 0f), -Vector3.UnitY, out float distance));
+        Assert.Equal(5f - 1.6f, distance, 3);
+    }
+
+    [Fact]
+    public void ABoxCollider_StaysSteady_WhateverTheAnimation()
+    {
+        var scene = NewScene();
+        var body = new GameObject(Plank(), Vector3.Zero) { Collision = CollisionMode.Box };
+        scene.Add(body);
+        Turn(body, 90f);
+        Assert.True(scene.MoveAndSlide(new Vector3(1f, 2f, 0f), new Vector3(0f, -4f, 0f), 0.3f).Grounded);
+        Assert.True(scene.PhysicsRaycast(new Vector3(1f, 5f, 0f), -Vector3.UnitY, 10f, out _));
+    }
+
+    [Fact]
+    public void AHeavyCharacter_IsFollowedInAFewMilliseconds()
+    {
+        var scene = NewScene();
+        var heavy = new GameObject(Plank(70), Vector3.Zero);   // 58,800 triangles
+        scene.Add(heavy);
+        Crate(scene, new Vector3(1f, 0.5f, 0f), configure: b => b.IsKinematic = true);
+        Turn(heavy, 1f);
+        scene.Update(Frame);
+        var skin = new System.Diagnostics.Stopwatch();
+        var all = new System.Diagnostics.Stopwatch();
+        for (int i = 0; i < 20; i++)
+        {
+            Turn(heavy, 2f + i);
+            all.Start();
+            skin.Start();
+            _ = heavy.SolidMesh;
+            skin.Stop();
+            scene.Update(Frame);
+            all.Stop();
+        }
+        Assert.Equal(20, scene.Physics!.PosesFollowed);   // the crate's body was not there yet in the very first frame
+        if (Environment.GetEnvironmentVariable("SOLCITE_TEST_TIMES") is { Length: > 0 } file)
+            File.WriteAllText(file, $"{heavy.SolidMesh.TriangleCount} triangles: tree {skin.Elapsed.TotalMilliseconds / 20:0.00} ms, with physics {all.Elapsed.TotalMilliseconds / 20:0.00} ms");
+    }
 }

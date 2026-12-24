@@ -1,4 +1,6 @@
 using OpenTK.Mathematics;
+using NMatrix = System.Numerics.Matrix4x4;
+using NVec3 = System.Numerics.Vector3;
 
 namespace SolciteEngine.Core;
 
@@ -44,6 +46,7 @@ public sealed class SkeletonPose
         Array.Copy(Skeleton.BindLocal, _local, _local.Length);
         foreach (var mix in _shapes) mix?.Reset();
         _dirty = true;
+        Touched++;
     }
 
     /// <summary>Sets the transform of a node relative to its parent.</summary>
@@ -51,6 +54,7 @@ public sealed class SkeletonPose
     {
         _local[node] = local;
         _dirty = true;
+        Touched++;
     }
 
     public void SetLocal(int node, Vector3 position, Quaternion rotation, Vector3 scale) => SetLocal(node, Skeleton.Compose(position, rotation, scale));
@@ -107,6 +111,7 @@ public sealed class SkeletonPose
         _reach[node] = _reached[node] ? _reach[node] * local : local;
         _reached[node] = true;
         _dirty = true;
+        Touched++;
     }
 
     /// <summary>Removes every turn made by <see cref="Reach"/> (each frame, before inverse kinematics works on the new pose).</summary>
@@ -116,6 +121,7 @@ public sealed class SkeletonPose
         _reach = null;
         _reached = null;
         _dirty = true;
+        Touched++;
     }
 
     /// <summary>A node's matrix in the pose the model was made in, relative to the model's origin.</summary>
@@ -130,10 +136,10 @@ public sealed class SkeletonPose
         return _bindGlobal[node];
     }
 
-    private Matrix4 Posed(int node)
+    private Matrix4 Posed(int node, bool wind = true)
     {
         var local = _local[node];
-        bool swayed = _swayed != null && _swayed[node], reached = _reached != null && _reached[node];
+        bool swayed = wind && _swayed != null && _swayed[node], reached = _reached != null && _reached[node];
         if (!swayed && !reached) return local;
         var origin = local.Row3;
         local.Row3 = new Vector4(0f, 0f, 0f, 1f);
@@ -231,7 +237,9 @@ public sealed class SkeletonPose
     {
         bool changed = false;
         foreach (var mix in _shapes) if (mix != null) changed |= mix.Update(_held);
-        if (changed) Revision++;
+        if (!changed) return;
+        Revision++;
+        Touched++;
     }
 
     /// <summary>Makes the blend shapes of a model part ready to draw; false if it shows none.</summary>
@@ -256,6 +264,221 @@ public sealed class SkeletonPose
             _global[i] = parents[i] < 0 ? Posed(i) : Posed(i) * _global[parents[i]];
     }
 
+    // ---- collision -------------------------------------------------------------------------------
+
+    /// <summary>Goes up each time something other than the wind may have moved the pose.</summary>
+    internal int Touched { get; private set; }
+
+    private PosedMesh? _solid;
+
+    /// <summary>
+    /// The model's triangles in this pose, for clicks and collisions. The wind is left out: a forest would have to be worked
+    /// out again every frame for a few centimetres.
+    /// </summary>
+    internal PosedMesh Solid => _solid ??= new PosedMesh(_model, this);
+
+    /// <summary>The node matrices as they are now, without the wind.</summary>
+    internal void CalmNodes(Matrix4[] into)
+    {
+        var parents = Skeleton.Parents;
+        for (int i = 0; i < into.Length; i++)
+            into[i] = parents[i] < 0 ? Posed(i, wind: false) : Posed(i, wind: false) * into[parents[i]];
+    }
+
     /// <summary>The bone matrices to upload for model part <paramref name="part"/> (null if it is not skinned).</summary>
     internal float[]? BonesOf(int part) => _partBones[part];
+}
+
+/// <summary>
+/// The triangles of a skinned model in the pose of one object: what a click, a character or the physics meets. Worked out on
+/// the CPU, only when one of them asks and only if the pose changed since; in the rest pose it is the model's own tree.
+/// </summary>
+internal sealed class PosedMesh
+{
+    private readonly Model _model;
+    private readonly SkeletonPose _pose;
+    private readonly Matrix4[] _nodes;
+    private readonly NMatrix[]?[] _bones;     // per model part, what moves its vertices (null for a part without a skin)
+    private readonly float[]?[] _weights;     // per model part, how much of each blend shape shows
+    private NVec3[] _positions = Array.Empty<NVec3>();
+    private TriangleBvh? _tree;
+    private Aabb _bounds;
+    private int _touched = -1, _modelVersion, _treeVersion = -1, _boundsVersion = -1, _version;
+    private bool _atRest = true;
+
+    public PosedMesh(Model model, SkeletonPose pose)
+    {
+        _model = model;
+        _pose = pose;
+        _nodes = new Matrix4[pose.Skeleton.Count];
+        _modelVersion = model.CollisionVersion;
+        _bones = model.Parts.Select(p => p.Mesh.Skin is { } skin ? Enumerable.Repeat(NMatrix.Identity, skin.BoneNodes.Length).ToArray() : null).ToArray();
+        _weights = model.Parts.Select(p => p.Mesh.Shapes.Length > 0 ? new float[p.Mesh.Shapes.Length] : null).ToArray();
+    }
+
+    /// <summary>Goes up each time the triangles are somewhere else; 0 for a model that never left its rest pose.</summary>
+    public int Version
+    {
+        get
+        {
+            Look();
+            return _version;
+        }
+    }
+
+    /// <summary>The triangles, in the model's own space. The same tree is moved to the next pose: do not keep it.</summary>
+    public TriangleBvh Tree
+    {
+        get
+        {
+            Look();
+            if (_atRest) return _model.GetMeshBvh();
+            if (_treeVersion == _version) return _tree!;
+            _tree ??= new TriangleBvh(_model.GetMeshBvh());
+            Move(_tree.Corners);
+            _tree.Refit();
+            _treeVersion = _version;
+            return _tree;
+        }
+    }
+
+    /// <summary>A box all the triangles are in, in the model's own space. Much cheaper than <see cref="Tree"/>, and a little larger.</summary>
+    public Aabb Bounds
+    {
+        get
+        {
+            Look();
+            if (_atRest) return _model.Bounds;
+            if (_boundsVersion != _version) _bounds = Around();
+            _boundsVersion = _version;
+            return _bounds;
+        }
+    }
+
+    /// <summary>Finds out whether the pose changed. An animation that stands still sets the same bones again: that is no change.</summary>
+    private void Look()
+    {
+        if (_modelVersion != _model.CollisionVersion)   // the mesh was edited
+        {
+            _modelVersion = _model.CollisionVersion;
+            _tree = null;
+            _version++;
+        }
+        if (_touched == _pose.Touched) return;
+        _touched = _pose.Touched;
+
+        _pose.CalmNodes(_nodes);
+        float still = _model.Bounds.Extents.Length * 1e-5f;
+        bool changed = false, atRest = true;
+        for (int p = 0; p < _bones.Length; p++)
+        {
+            if (_bones[p] is { } bones)
+            {
+                var skin = _model.Parts[p].Mesh.Skin!;
+                for (int b = 0; b < bones.Length; b++)
+                {
+                    var m = skin.BoneOffsets[b] * _nodes[skin.BoneNodes[b]];
+                    var now = new NMatrix(m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24, m.M31, m.M32, m.M33, m.M34, m.M41, m.M42, m.M43, m.M44);
+                    if (AlmostNone(now, still)) now = NMatrix.Identity;   // rounding
+                    changed |= now != bones[b];
+                    atRest &= now.IsIdentity;
+                    bones[b] = now;
+                }
+            }
+            if (_weights[p] is { } weights)
+            {
+                var shown = _pose.ShapesOf(p)!.Shown;
+                changed |= !shown.SequenceEqual(weights);
+                atRest &= !shown.ContainsAnyExcept(0f);
+                shown.CopyTo(weights);
+            }
+        }
+        _atRest = atRest;
+        if (changed) _version++;
+    }
+
+    private static bool AlmostNone(in NMatrix m, float still)
+    {
+        var d = m - NMatrix.Identity;
+        const float turn = 1e-5f;
+        return MathF.Abs(d.M11) < turn && MathF.Abs(d.M12) < turn && MathF.Abs(d.M13) < turn
+            && MathF.Abs(d.M21) < turn && MathF.Abs(d.M22) < turn && MathF.Abs(d.M23) < turn
+            && MathF.Abs(d.M31) < turn && MathF.Abs(d.M32) < turn && MathF.Abs(d.M33) < turn
+            && MathF.Abs(d.M41) <= still && MathF.Abs(d.M42) <= still && MathF.Abs(d.M43) <= still;
+    }
+
+    /// <summary>Puts every corner where the vertex shader would: blend shapes first, then the bones.</summary>
+    private void Move(Span<Vector3> corners)
+    {
+        int corner = 0;
+        for (int p = 0; p < _bones.Length; p++)
+        {
+            var mesh = _model.Parts[p].Mesh;
+            if (mesh.PrimitiveType != OpenTK.Graphics.OpenGL4.PrimitiveType.Triangles) continue;   // the tree has none of it
+            var vertices = mesh.Vertices;
+            if (_positions.Length < vertices.Length) _positions = new NVec3[vertices.Length];
+            for (int v = 0; v < vertices.Length; v++)
+            {
+                var at = vertices[v].Position;
+                _positions[v] = new NVec3(at.X, at.Y, at.Z);
+            }
+
+            if (_weights[p] is { } weights)
+                for (int s = 0; s < weights.Length; s++)
+                    if (weights[s] != 0f) mesh.Shapes[s].AddTo(_positions, weights[s]);
+
+            if (_bones[p] is { } bones)
+            {
+                var skins = mesh.Skin!.Vertices;
+                for (int v = 0; v < skins.Length; v++)
+                {
+                    ref readonly var skin = ref skins[v];
+                    var from = _positions[v];
+                    var to = NVec3.Transform(from, bones[(int)(skin.Bones.X + 0.5f)]) * skin.Weights.X;
+                    if (skin.Weights.Y != 0f) to += NVec3.Transform(from, bones[(int)(skin.Bones.Y + 0.5f)]) * skin.Weights.Y;
+                    if (skin.Weights.Z != 0f) to += NVec3.Transform(from, bones[(int)(skin.Bones.Z + 0.5f)]) * skin.Weights.Z;
+                    if (skin.Weights.W != 0f) to += NVec3.Transform(from, bones[(int)(skin.Bones.W + 0.5f)]) * skin.Weights.W;
+                    _positions[v] = to;
+                }
+            }
+
+            var indices = mesh.Indices;
+            int count = indices.Length / 3 * 3;
+            for (int i = 0; i < count; i++)
+            {
+                var at = _positions[indices[i]];
+                corners[corner++] = new Vector3(at.X, at.Y, at.Z);
+            }
+        }
+    }
+
+    /// <summary>A vertex several bones move ends up between where each would take it: the boxes of all of them hold it.</summary>
+    private Aabb Around()
+    {
+        var around = Aabb.Empty;
+        for (int p = 0; p < _bones.Length; p++)
+        {
+            var mesh = _model.Parts[p].Mesh;
+            float reach = 0f;
+            if (_weights[p] is { } weights)
+                for (int s = 0; s < weights.Length; s++) reach += MathF.Abs(weights[s]) * mesh.Shapes[s].Reach;
+            var grow = new Vector3(reach);
+            if (_bones[p] is not { } bones)
+            {
+                if (mesh.Bounds.IsValid) around = around.Encapsulate(new Aabb(mesh.Bounds.Min - grow, mesh.Bounds.Max + grow));
+                continue;
+            }
+            var boxes = mesh.Skin!.Boxes(mesh.Vertices);
+            for (int b = 0; b < bones.Length; b++)
+            {
+                if (!boxes[b].IsValid) continue;
+                var m = bones[b];
+                around = around.Encapsulate(new Aabb(boxes[b].Min - grow, boxes[b].Max + grow).Transformed(new Matrix4(
+                    m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24, m.M31, m.M32, m.M33, m.M34, m.M41, m.M42, m.M43, m.M44)));
+            }
+        }
+        if (!around.IsValid) return _model.Bounds;
+        var slack = new Vector3(around.Extents.Length * 1e-3f);   // weights that do not quite add up to 1
+        return new Aabb(around.Min - slack, around.Max + slack);
+    }
 }

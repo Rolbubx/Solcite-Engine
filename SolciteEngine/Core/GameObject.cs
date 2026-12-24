@@ -317,6 +317,15 @@ public sealed class GameObject
     /// <summary>World-space AABB of the model under the current transform.</summary>
     public Aabb Bounds => _model.AnimatedBounds.Transformed(Transform.WorldMatrix);
 
+    /// <summary>The model's triangles as they stand now, bones and blend shapes included (the wind left out), in its own space.</summary>
+    internal TriangleBvh SolidMesh => Pose is { } pose ? pose.Solid.Tree : _model.GetMeshBvh();
+
+    /// <summary>A box in the world around <see cref="SolidMesh"/>, wherever the animation takes it.</summary>
+    internal Aabb SolidBounds => Pose is { } pose ? pose.Solid.Bounds.Transformed(Transform.WorldMatrix) : Bounds;
+
+    /// <summary>A box in the world around the object's collider.</summary>
+    internal Aabb ColliderBounds => Collision == CollisionMode.Mesh ? SolidBounds : Bounds;
+
     public BoundingSphere BoundingSphere
     {
         get
@@ -921,12 +930,12 @@ public sealed class GameObject
 
     /// <summary>
     /// Ray test against the AABB first, then the actual triangles (through the model's triangle tree, the one collisions
-    /// use, so even huge models answer quickly). Distance is along the ray.
+    /// use, so even huge models answer quickly), as the animation has them now. Distance is along the ray.
     /// </summary>
     public bool Raycast(Ray ray, out float distance)
     {
         distance = float.MaxValue;
-        if (EditorOnly || !Visible || !Enabled || (HiddenShape && Scene is { Simulate: false }) || !Bounds.IntersectRay(ray, out _)) return false;
+        if (EditorOnly || !Visible || !Enabled || (HiddenShape && Scene is { Simulate: false }) || !SolidBounds.IntersectRay(ray, out _)) return false;
 
         var world = Transform.WorldMatrix;
         if (MathF.Abs(world.Determinant) < 1e-12f) return false;
@@ -935,6 +944,6 @@ public sealed class GameObject
         var inverse = Matrix4.Invert(world);
         var origin = Vector3.TransformPosition(ray.Origin, inverse);
         var direction = Vector3.TransformVector(ray.Direction, inverse);
-        return _model.GetMeshBvh().Raycast(origin, direction, out distance);
+        return SolidMesh.Raycast(origin, direction, out distance);
     }
 }

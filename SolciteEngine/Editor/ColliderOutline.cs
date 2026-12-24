@@ -83,7 +83,7 @@ public sealed class ColliderOutline
             return;
         }
 
-        var bounds = target.Model.Bounds;
+        var bounds = target.Collision == CollisionMode.Mesh && target.Pose is { } pose ? pose.Solid.Bounds : target.Model.Bounds;
         var world = target.Transform.WorldMatrix;
         var rotation = target.Transform.WorldRotation;
         var scale = world.ExtractScale();

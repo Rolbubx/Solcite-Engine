@@ -39,7 +39,7 @@ public sealed class Model : IDisposable
 
     /// <summary>
     /// The room an animated model can take: its rest <see cref="Bounds"/> grown by half its size on every side (arms
-    /// swing, jumps lift it). What culling uses; collision keeps using <see cref="Bounds"/>.
+    /// swing, jumps lift it). What culling uses; box, sphere and capsule colliders keep using <see cref="Bounds"/>.
     /// </summary>
     public Aabb AnimatedBounds => Skeleton == null ? Bounds : new Aabb(Bounds.Min - Bounds.Extents * 0.5f, Bounds.Max + Bounds.Extents * 0.5f);
 
@@ -92,6 +92,7 @@ public sealed class Model : IDisposable
         _meshBvhTask = null;   // a build still running uses the old mesh: drop it
         _meshBvh = null;
         _boxBvh = null;
+        foreach (var part in _parts) part.Mesh.Skin?.ForgetBoxes();
     }
 
     /// <summary>Recomputes <see cref="Bounds"/> after a mesh was edited (terrain sculpting).</summary>

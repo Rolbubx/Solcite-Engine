@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using OpenTK.Mathematics;
 
 namespace SolciteEngine.Core;
@@ -30,6 +31,45 @@ internal sealed class TriangleBvh
         TriangleCount = vertices.Length / 3;
         _order = Enumerable.Range(0, TriangleCount).ToArray();
         if (TriangleCount > 0) Build(0, TriangleCount);
+    }
+
+    /// <summary>A copy of <paramref name="source"/> whose corners can move (<see cref="Corners"/>, then <see cref="Refit"/>).</summary>
+    public TriangleBvh(TriangleBvh source)
+    {
+        _vertices = (Vector3[])source._vertices.Clone();
+        _order = source._order;   // which triangle is in which leaf never changes
+        _nodes.AddRange(source._nodes);
+        TriangleCount = source.TriangleCount;
+    }
+
+    /// <summary>Three per triangle, in the order of the model's parts and indices.</summary>
+    public Span<Vector3> Corners => _vertices;
+
+    /// <summary>Fits the boxes to corners that moved: far cheaper than a new tree, and as good while neighbours stay neighbours.</summary>
+    public void Refit()
+    {
+        var nodes = CollectionsMarshal.AsSpan(_nodes);
+        for (int n = nodes.Length - 1; n >= 0; n--)   // children come after their parent
+        {
+            ref var node = ref nodes[n];
+            if (!node.IsLeaf)
+            {
+                node.Min = Vector3.ComponentMin(nodes[node.Left].Min, nodes[node.Right].Min);
+                node.Max = Vector3.ComponentMax(nodes[node.Left].Max, nodes[node.Right].Max);
+                continue;
+            }
+            Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+            for (int i = 0; i < node.Right; i++)
+            {
+                int t = _order[node.Left + i] * 3;
+                for (int c = t; c < t + 3; c++)
+                {
+                    min = Vector3.ComponentMin(min, _vertices[c]);
+                    max = Vector3.ComponentMax(max, _vertices[c]);
+                }
+            }
+            (node.Min, node.Max) = (min, max);
+        }
     }
 
     public static TriangleBvh FromModel(Model model)
