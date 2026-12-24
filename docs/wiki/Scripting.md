@@ -1,0 +1,167 @@
+# Scripting
+
+## Your first script
+
+A script is a C# class that inherits `Script`. Create it in **Project > Scripts**, then add it to an object with
+**Add script** in the Inspector.
+
+```csharp
+public class Spin : Script
+{
+    public float DegreesPerSecond = 45f;   // public values show in the Inspector
+    public override void OnUpdate(float deltaTime) => Self.RotateY(DegreesPerSecond * deltaTime);
+}
+```
+
+You can also add it from code:
+
+```csharp
+Self.AddScript(new Buoyancy { Density = 0.3f });
+```
+
+> 📷 Screenshot here: a script's settings in the Inspector.
+
+## When your code runs
+
+| Method | Called |
+|---|---|
+| `OnStart()` | once, at the start |
+| `OnUpdate(dt)` | every frame |
+| `OnFixedUpdate(dt)` | before each physics step, 60 times a second |
+| `OnLateUpdate(dt)` | after every object was updated (good for cameras) |
+| `OnKeyDown / OnKeyHeld / OnKeyUp(key, mouseWorld, cameraPosition)` | keyboard |
+| `OnCollision(other, normal)` | something touches the object |
+| `OnCollisionEnter / OnCollisionExit` | a [physics](Physics.md) contact starts or ends |
+| `OnTriggerEnter / OnTriggerExit` | something enters or leaves a trigger zone |
+| `OnDestroy()` | the object is destroyed |
+
+Inside a script, `Self` is the object, `Scene` is the scene, `Game` is the main API, and `Enabled` switches the
+script off.
+
+## Rules of the road
+
+- Scripts only run while the editor is playing (and always in the built game).
+- A script that throws an error is switched off, and the error is logged.
+- `_Usings.cs` in your scripts folder gives every script the engine namespaces, so you rarely write `using`.
+- The **API** tab at the bottom of the editor lists everything `Game` can do.
+
+## Input
+
+```csharp
+if (Game.WasKeyPressed(Keys.E)) Game.Log("E was pressed");
+if (Game.IsKeyDown(Keys.W)) Self.Translate(0f, 0f, -3f * Game.DeltaTime);
+if (Game.WasMousePressed(MouseButton.Left) && !Game.IsMouseOverUi && Game.MouseHit is { } hit)
+    Game.Log($"Clicked {hit.Object.Name} at {hit.Point}");
+```
+
+Also: `WasKeyReleased`, `IsMouseDown`, `WasMouseReleased`, `MousePosition`, `MouseDelta`, `MouseScroll`,
+`MouseWorldPosition`, `CursorLocked`. Set `Game.FreeCamera = false` if WASD should not fly the camera.
+
+For controllers, see [Gamepads](Gamepads.md).
+
+## Time
+
+`Game.Time`, `Game.DeltaTime`, `Game.UnscaledDeltaTime`, `Game.TimeScale` (0.5 is slow motion) and `Game.Paused`.
+
+```csharp
+if (Game.WasKeyPressed(Keys.P)) Game.Paused = !Game.Paused;
+```
+
+## Timers
+
+```csharp
+public class Spawner : Script
+{
+    public float Interval = 2f;
+
+    public override void OnStart() => Game.Every(Interval, () =>
+    {
+        var ball = Game.Spawn("sphere", Game.RandomPointAround(Self.Position, 5f) + Vector3.UnitY * 8f, Color4.Orange);
+        Game.Destroy(ball, 10f);
+    });
+}
+```
+
+`Game.After(seconds, action)` runs once. Both return a timer you can `Cancel()` or pause.
+
+## Finding and making objects
+
+- `Game.Find(name)` gives one object, `Game.FindByTag(tag)` gives a list
+- `Game.Spawn("cube", position, color)`: also `sphere`, `cylinder`, `cone`, `capsule`, `torus`
+- `Game.SpawnModel(file, position)`, `Game.SpawnPrefab(name, position)`
+- `Game.Instantiate(original, position)`, `Game.Destroy(obj)`, `Game.Destroy(obj, seconds)`
+
+## Looking around
+
+- `Game.Raycast(origin, direction, maxDistance)` gives the object, the point and the distance.
+- `Game.OverlapSphere(center, radius)` lists what is near.
+- `Game.GroundHeight(x, z)` gives the height of the ground.
+
+## The world
+
+`StartRain`, `StopRain`, `Sun`, `SetTimeOfDay`, `Fog`, `AddLight(position, color, intensity, range)`,
+`RemoveLight`, `PlaySound`, `FindSound`, `Ui`, `Camera`, `Scene`.
+
+```csharp
+Game.StartRain();
+Game.SetTimeOfDay(19f);
+Game.PlaySound("Assets/Sounds/thunder.ogg");
+```
+
+## Small helpers
+
+`Game.Random(min, max)`, `Game.Chance(p)`, `Game.RandomPointAround(center, radius)`, `Game.Log(text)`.
+
+## What Stop resets
+
+When you stop playing in the editor, timers are cancelled, and `TimeScale`, the free camera, the cursor,
+lights added with `AddLight` and gamepad effects are put back.
+
+## Ready-made scripts
+
+- `PlayerController`: walk, run and jump. Settings: `Speed`, `RunSpeed`, `JumpSpeed`, `Gravity`, `TurnSpeed`.
+- `GameCamera`: follows the object tagged `Player`.
+- `Buoyancy`: [floating on water](Sky-and-Water.md#floating).
+
+## Reacting to keys without a script
+
+Any object has key callbacks. They run for every key, with no selection needed.
+
+```csharp
+Self.OnKeyHeld = (key, mouse, camera, position, self, dt) =>
+{
+    var forward = position - camera;
+    forward.Y = 0;
+    forward.Normalize();
+    if (key == Keys.Up) self.Translate(forward * 4f * dt);          // walk away from the camera
+};
+
+Self.OnKeyDown = (key, mouse, camera, position, self, dt) =>
+{
+    if (key == Keys.F) self.SetPosition(mouse.X, position.Y, mouse.Z);   // jump to the mouse
+};
+```
+
+`mouse` is the point of the world under the cursor. Callbacks are skipped while a UI text box has focus.
+
+## Conventions
+
+Y is up. An object's forward direction is its local **-Z**. Colours are written as you see them (sRGB).
+
+## The start-up screen
+
+The built game opens with a splash screen. Your script can end or change it:
+
+```csharp
+public class SkipSplash : Script
+{
+    public override void OnStart()
+    {
+        Game.SplashScreen.IsActive = false;       // gone at once (it cannot come back)
+        // Game.SplashScreen.Duration = 0.5f;     // or keep it shorter (default 2 s)
+        // Game.SplashScreen.Status = "Welcome";  // replaces the loading text
+    }
+}
+```
+
+Choose the picture in the [Build window](Exporting.md). The editor ignores `Game.SplashScreen`.

@@ -1,0 +1,70 @@
+# Getting started
+
+## What you need
+
+- A graphics card with **OpenGL 4.1** or newer. **4.3** unlocks more features (macOS stops at 4.1).
+- The **.NET 8 runtime** (or newer) to run the editor.
+- The **.NET 8 SDK** if you want to [build your game](Exporting.md) or build the engine from source.
+
+## Install on Windows
+
+Download `SolciteEngine-Editor-win-x64.msi` from the latest release and run it.
+It installs for you only (no admin rights) into `%LocalAppData%\Programs\SolciteEngine`, and adds Start menu and
+desktop shortcuts. It replaces an older SolciteEngine it finds.
+
+For a silent install: `msiexec /i SolciteEngine-Editor-win-x64.msi /qn`.
+
+## Install on Linux
+
+Download `SolciteEngine-Editor-linux-x64.zip` from the latest release, unzip it and run `SolciteEngine`.
+
+## Build from source (needed on macOS)
+
+```bash
+dotnet run --project SolciteEngine -c Editor
+```
+
+## First launch
+
+The first start (and the first start after a graphics driver update) shows a setup screen. It:
+
+1. checks your graphics driver;
+2. checks the native libraries it needs (GLFW, Skia, Assimp) and tells you what to install if one is missing;
+3. compiles the engine's shaders once, so later starts are faster;
+4. saves the result in `setup.json`.
+
+The compiled shaders are kept in `shader-cache/` in the engine's data folder
+(`%LocalAppData%/SolciteEngine` on Windows, `~/.local/share/SolciteEngine` on Linux). Games use the same cache.
+You can delete it at any time. Start the editor with `--setup` to run the setup again.
+
+## Create a project
+
+The launcher has three tabs: **Projects**, **New project** and **Join project**.
+In **New project**, pick **Game**, give a name and a location, and create it.
+
+> 📷 Screenshot here: the "New project" tab.
+
+A project is a folder named `Project-<name>`:
+
+```
+Project-MyGame/
+  infos.json          marks the folder as a project
+  assets/             everything you make
+    Scripts/          your C# scripts
+    Models/ Textures/ Sounds/ Skybox/ Prefabs/ Shaders/Custom/
+  generated-game/     what Save writes: your game as a small C# project
+  cache/              asset index and editor settings; safe to delete
+```
+
+## Asset identity files
+
+The editor puts a `<file>.reference` file next to every asset (for example `tree.glb.reference`).
+It holds a stable ID. If you move or rename an asset, move its `.reference` file with it.
+These files are not shipped with your game.
+
+## Save
+
+**Save** (Ctrl+S) writes your scenes into `generated-game/`. When you open the project again, the editor shows the
+map as you left it.
+
+Next: [Your first game](Your-First-Game.md).
