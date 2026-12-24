@@ -570,7 +570,7 @@ public sealed class Window : GameWindow
 #endif
         if (_maxFrames > 0 && ++_frameCount >= _maxFrames)
         {
-            Log.Info($"Smoke test: {_frameCount} frames in {_clock.Elapsed.TotalSeconds:0.0} s = {_frameCount / _clock.Elapsed.TotalSeconds:0} fps average. Last frame: {Renderer.ObjectsDrawn} drawn, {Renderer.ObjectsCulled} off screen, {Renderer.ObjectsOccluded} hidden behind others ({Renderer.Occlusion.ObjectsTested} tested).");
+            Log.Info($"Smoke test: {_frameCount} frames in {_clock.Elapsed.TotalSeconds:0.0} s = {_frameCount / _clock.Elapsed.TotalSeconds:0} fps average. Last frame: {Renderer.ObjectsDrawn} drawn, {Renderer.ObjectsCulled} off screen, {Renderer.ObjectsOccluded} hidden behind others ({Renderer.Occlusion.ObjectsTested} tested). Scene at {Renderer.RenderScale * 100f:0} % of the picture, {Renderer.ShadowCascadesDrawn} sun cascades drawn.");
             if (Renderer.TriangleReport is { } report) Log.Info($"Triangle rays: {string.Join(". ", report)}.");
             Close();
         }
