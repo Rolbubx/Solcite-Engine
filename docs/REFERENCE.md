@@ -1428,10 +1428,17 @@ scene.Spot = new SpotLight(position, direction) { InnerAngle = 15, OuterAngle = 
 scene.Sun  = new Sun { TimeOfDay = 16f };                                                    // see "The sun" below
 ```
 
-**Spot light shadows** — `new SpotLight(...) { CastShadow = true }` (or "Cast shadow" in the inspector): objects with
-`CastShadow` then block that light. Each shadow-casting spot costs one extra depth pass, rendered into a tile of a shared
-atlas (1024 x 1024 per spot). The 16 spots closest to the camera cast shadows; others shine through walls. Point lights do
-not cast shadows. Custom shaders get 4 texture slots,
+**Spot and point light shadows (SMLS, the Solcite Multiple Light System)** — `new SpotLight(...) { CastShadow = true }`,
+`new PointLight(...) { CastShadow = true }` or "Cast shadow" in the inspector: objects with `CastShadow` then block that
+light. It is off by default. All the shadow maps share one atlas (4096 x 4096 at most):
+
+- **Kept while nothing moves** — a map is drawn again only when its light, or something it sees, moves or changes. Animated
+  and swaying objects change every frame, so the lights around them are redrawn every frame.
+- **Sized by what you see** — from 1024 texels (spot) or 512 (each face of a point light) for close lights down to 128 for
+  far ones. When the atlas is full, maps shrink, and the lights that matter least go without.
+- **Point lights cost more** — six maps each. Spots are the cheaper choice where a cone is enough.
+
+The performance panel shows how many lights have shadows and how many maps were redrawn. Custom shaders get 4 texture slots,
 or 2 on a GPU with 17 texture units or fewer, such as on macOS (the units above belong to the engine).
 
 **Many lights** — every pixel walks a tree of the scene's lights (`Core/LightTree.cs`) and only pays for those that reach it,

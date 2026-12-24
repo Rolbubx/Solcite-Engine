@@ -41,6 +41,7 @@ internal static class IrradianceSignature
             Add(ref hash, light.Position, 50f);
             Add(ref hash, MathUtil.ToLinear(light.Color) * light.Intensity, 50f);
             Add(ref hash, light.Range, 10f);
+            hash.Add(light.CastShadow);
         }
         foreach (var spot in scene.SpotLights)
         {

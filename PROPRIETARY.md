@@ -92,6 +92,14 @@ To make another feature Proprietary: put `Proprietary (NAME)` in the header of i
 - `tests/SolciteEngine.Tests/LodCacheTests.cs`
 - `docs/plans/cluster-streaming.md`
 
+## SMLS: Solcite Multiple Light System
+
+- `SolciteEngine/Core/Renderer.Smls.cs`
+- `SolciteEngine/Core/SmlsAtlas.cs`
+- `SolciteEngine/Core/SmlsCache.cs`
+- `SolciteEngine/Shaders/smls_shadow.glsl`
+- `tests/SolciteEngine.Tests/SmlsTests.cs`
+
 ## Files shared with the rest of the engine
 
 Only the regions below are Proprietary in these files. The rest of each file is under part 1 of the license. Lines are those
@@ -102,17 +110,17 @@ Single statements elsewhere that only call these components, hold their settings
 | File | Lines | Component | Region |
 |---|---|---|---|
 | `SolciteEngine/Core/Renderer.cs` | 58 to 60 | SAOS | fields `_clusterCuller`, `_software` and `_streamer` |
-| `SolciteEngine/Core/Renderer.cs` | 174 to 239 | SAOS | from `GpuClusters` to `Cones`, with their comments |
-| `SolciteEngine/Core/Renderer.cs` | 430 to 441 | SAOS | in `Render`: starting the cluster culler and geometry streaming |
-| `SolciteEngine/Core/Renderer.cs` | 531 to 537 | SAOS | in `Render`: starting cluster occlusion and the software rasterizer |
-| `SolciteEngine/Core/Renderer.cs` | 605 to 611 | SAOS | in `Render`: the end of the cluster frame |
-| `SolciteEngine/Core/Renderer.cs` | 727 to 787 | SAOS | from `_streaming` to the end of `DrawRejectedClusters` |
-| `SolciteEngine/Core/Renderer.cs` | 1614 to 1618 | SAOS | `ClusterError` |
-| `SolciteEngine/Core/Mesh.cs` | 36 to 58 | SAOS | from `Clusters` to `_clusterStart` |
-| `SolciteEngine/Core/Mesh.cs` | 74 to 119 | SAOS | from `LoadOrBuildLevels` to the end of `SetLevels` |
-| `SolciteEngine/Core/Mesh.cs` | 132 to 192 | SAOS | from `StartStreaming` to the end of `DropFull` |
-| `SolciteEngine/Core/Mesh.cs` | 213 to 221 | SAOS | `WholeLodFor` |
-| `SolciteEngine/Core/Mesh.cs` | 446 to 500 | SAOS | from `UpdateCut` to the end of the two `DrawIndirect` |
+| `SolciteEngine/Core/Renderer.cs` | 171 to 236 | SAOS | from `GpuClusters` to `Cones`, with their comments |
+| `SolciteEngine/Core/Renderer.cs` | 427 to 438 | SAOS | in `Render`: starting the cluster culler and geometry streaming |
+| `SolciteEngine/Core/Renderer.cs` | 528 to 534 | SAOS | in `Render`: starting cluster occlusion and the software rasterizer |
+| `SolciteEngine/Core/Renderer.cs` | 602 to 608 | SAOS | in `Render`: the end of the cluster frame |
+| `SolciteEngine/Core/Renderer.cs` | 724 to 784 | SAOS | from `_streaming` to the end of `DrawRejectedClusters` |
+| `SolciteEngine/Core/Renderer.cs` | 1569 to 1573 | SAOS | `ClusterError` |
+| `SolciteEngine/Core/Mesh.cs` | 39 to 61 | SAOS | from `Clusters` to `_clusterStart` |
+| `SolciteEngine/Core/Mesh.cs` | 77 to 122 | SAOS | from `LoadOrBuildLevels` to the end of `SetLevels` |
+| `SolciteEngine/Core/Mesh.cs` | 135 to 195 | SAOS | from `StartStreaming` to the end of `DropFull` |
+| `SolciteEngine/Core/Mesh.cs` | 216 to 224 | SAOS | `WholeLodFor` |
+| `SolciteEngine/Core/Mesh.cs` | 450 to 504 | SAOS | from `UpdateCut` to the end of the two `DrawIndirect` |
 | `SolciteEngine/Core/GameObject.cs` | 232 to 300 | SAOS | from `_cuts` to the end of `SelectClusters` |
 | `SolciteEngine/Core/GameObject.cs` | 304 to 307 | SAOS | in `DrawPart`: everything but the last line of code |
 | `SolciteEngine/Core/GameObject.cs` | 693 to 707 | SAAIL | `DrawSurfaces` |
@@ -130,5 +138,6 @@ Single statements elsewhere that only call these components, hold their settings
 | `SolciteEngine/Shaders/gi_probes.glsl` | 78 to 91 | SAAIL | `giReceived`, with its comment |
 | `SolciteEngine/Shaders/gi_probes.glsl` | 170 | SAAIL | in `gridLight`: the `uGiLevels > 1` line |
 | `SolciteEngine/UI/DebugUI.cs` | 58 to 77 | ASAIL | `DrawTriangleReport` |
-| `SolciteEngine/UI/DebugUI.cs` | 762 to 796 | SAAIL, ASAIL | `DrawSaail` |
+| `SolciteEngine/UI/DebugUI.cs` | 764 to 798 | SAAIL, ASAIL | `DrawSaail` |
 | `SolciteEngine/Program.cs` | 262 to 283 | SAOS | `AddDenseMeshes` |
+| `SolciteEngine/Core/LightTree.cs` | 23 to 27 | SMLS | `LightShadow`, with its comment |

@@ -211,6 +211,7 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 | [SAAIL](docs/REFERENCE.md#saail-real-time-indirect-light-everywhere) | Real-time bounced light everywhere around the camera, down to where things touch: one checkbox, nothing to bake or place. [More above](#saail). |
 | [ASAIL](docs/REFERENCE.md#asail-rays-through-triangles) | SAAIL's advanced mode: rays through the real triangles of the scene, without ray tracing hardware. [More above](#asail). |
 | [SATS](docs/REFERENCE.md#performance) | Textures compressed to BC7 and BC5 in the background, kept on disk and shipped with exported games. [More above](#sats). |
+| [SMLS](docs/REFERENCE.md#how-to) | Shadows for many spot and point lights: kept while nothing moves, sharper for the lights close to you. |
 | [SAOS](docs/REFERENCE.md#performance) | A software rasterizer for tiny triangles, geometry streaming, GPU cluster selection, cluster occlusion and levels of detail kept on disk for heavy meshes. [More above](#saos). |
 | [Irradiance volumes](docs/REFERENCE.md#irradiance-volumes-real-time-global-illumination) | Real-time bounced light from a grid of probes, with less light leaking through walls and little work while nothing changes. |
 | [Cascaded sun shadows](docs/REFERENCE.md#the-sun) | Four shadow maps follow the camera: sharp nearby, still there far away. |

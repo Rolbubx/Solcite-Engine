@@ -32,7 +32,8 @@ public sealed class SpotLight : Light
     public float Range { get; set; } = 25f;
 
     /// <summary>
-    /// Objects block this light (one extra depth pass per spot that casts shadows; only the 16 closest to the camera do). Off by default.
+    /// Objects block this light (SMLS: one shadow map, drawn again when the light or something within its cone moves).
+    /// Off by default.
     /// </summary>
     public bool CastShadow { get; set; }
 

@@ -91,7 +91,7 @@ public static class EnvironmentExporter
         foreach (var light in scene.PointLights)
         {
             w.Line($"scene.AddLight(new PointLight({V3(light.Position)}, {Col(light.Color)}, {F(light.Intensity)}, {F(light.Range)}) " +
-                   $"{{ Name = {Str(light.Name)}, Enabled = {Bool(light.Enabled)} }});");
+                   $"{{ Name = {Str(light.Name)}, Enabled = {Bool(light.Enabled)}, CastShadow = {Bool(light.CastShadow)} }});");
         }
         foreach (var spot in scene.SpotLights)
         {
