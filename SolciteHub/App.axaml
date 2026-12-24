@@ -1,0 +1,42 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SolciteHub.App"
+             RequestedThemeVariant="Dark">
+    <Application.Styles>
+        <FluentTheme />
+        <Style Selector="TextBlock.title">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.dim">
+            <Setter Property="Opacity" Value="0.6" />
+        </Style>
+        <Style Selector="Border.row">
+            <Setter Property="Background" Value="#242428" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+        <Style Selector="Border.chip">
+            <Setter Property="Background" Value="#35353c" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="RadioButton.nav">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="back" Background="Transparent" CornerRadius="6" Padding="14,10">
+                        <ContentPresenter Content="{TemplateBinding Content}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="RadioButton.nav:pointerover /template/ Border#back">
+            <Setter Property="Background" Value="#2a2a30" />
+        </Style>
+        <Style Selector="RadioButton.nav:checked /template/ Border#back">
+            <Setter Property="Background" Value="#35353c" />
+        </Style>
+    </Application.Styles>
+</Application>

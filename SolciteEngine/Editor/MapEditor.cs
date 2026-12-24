@@ -761,6 +761,7 @@ public sealed partial class MapEditor : IDisposable
                 "(models, textures, sounds, UI images).");
             if (result.PackSummary != null) Say(result.PackSummary);
             foreach (var warning in result.Warnings) Say("Warning: " + warning, error: true);
+            _window.ThumbnailRequested = true;
             string game = Path.GetRelativePath(Paths.Root, Paths.GeneratedGame).Replace('\\', '/');
             Say($"Play it: dotnet run --project {game}. Ship it: dotnet publish {game} -c Release -r win-x64 (only the game and the runtime it needs, no editor).");
             return true;

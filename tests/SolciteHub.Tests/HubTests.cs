@@ -1,0 +1,144 @@
+using System.IO.Compression;
+using System.Text.Json;
+using SolciteHub.Core;
+
+namespace SolciteHub.Tests;
+
+public sealed class HubTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("solcite-hub-").FullName;
+    private readonly HubPaths _paths;
+    private readonly HubState _state = new();
+
+    public HubTests() => _paths = new HubPaths(Path.Combine(_root, "local"));
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private string MakeProject(string folder, string json = """{"Name":"My game","Type":"Animation","EngineVersion":"0.1.0.9"}""")
+    {
+        string path = Path.Combine(_root, folder);
+        Directory.CreateDirectory(path);
+        File.WriteAllText(Path.Combine(path, "infos.json"), json);
+        return path;
+    }
+
+    private void WriteRecent(string project, DateTime opened)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_paths.EngineRecentProjects)!);
+        File.WriteAllText(_paths.EngineRecentProjects,
+            JsonSerializer.Serialize(new[] { new { Path = project, Name = "x", LastOpenedUtc = opened } }));
+    }
+
+    [Fact]
+    public void ReadsTheProjectFile()
+    {
+        var library = new ProjectLibrary(_paths, _state);
+        Assert.Null(library.Add(MakeProject("Project-a")));
+        var project = Assert.Single(library.Load());
+        Assert.Equal(("My game", "Animation", "0.1.0.9", false), (project.Name, project.Type, project.EngineVersion, project.Missing));
+    }
+
+    [Fact]
+    public void RefusesAFolderThatIsNoProject() => Assert.NotNull(new ProjectLibrary(_paths, _state).Add(_root));
+
+    [Fact]
+    public void TakesTheEditorsRecentProjectsAndKeepsRemovedOnesOut()
+    {
+        string path = MakeProject("Project-b");
+        WriteRecent(path, DateTime.UtcNow.AddHours(-1));
+        var library = new ProjectLibrary(_paths, _state);
+        Assert.Single(library.Load());
+
+        library.Remove(path);
+        Assert.Empty(library.Load());
+        Assert.True(File.Exists(Path.Combine(path, "infos.json")));
+
+        WriteRecent(path, DateTime.UtcNow.AddHours(1));   // opened again in the editor since
+        Assert.Single(library.Load());
+    }
+
+    [Fact]
+    public void KeepsAMissingProjectAndItsListAcrossRuns()
+    {
+        var library = new ProjectLibrary(_paths, _state);
+        string path = MakeProject("Project-c");
+        library.Add(path);
+        Directory.Delete(path, recursive: true);
+        var project = Assert.Single(new ProjectLibrary(_paths, HubState.Load(_paths)).Load());
+        Assert.True(project.Missing);
+        Assert.Equal("c", project.Name);
+    }
+
+    [Fact]
+    public void RefusesABadNewProject()
+    {
+        Assert.NotNull(ProjectLibrary.CheckNewProject(_root, "../.."));
+        MakeProject("Project-d");
+        Assert.NotNull(ProjectLibrary.CheckNewProject(_root, "d"));
+        Assert.Null(ProjectLibrary.CheckNewProject(_root, "e"));
+    }
+
+    private string Package(string entry)
+    {
+        string zip = Path.Combine(_root, $"{Guid.NewGuid():N}.zip");
+        using var archive = ZipFile.Open(zip, ZipArchiveMode.Create);
+        using var writer = new StreamWriter(archive.CreateEntry(entry).Open());
+        writer.Write("x");
+        return zip;
+    }
+
+    [Fact]
+    public void InstallsPicksAndRemovesAVersion()
+    {
+        Directory.CreateDirectory(_paths.Editors);
+        var releases = new Releases(_paths);
+        releases.Unpack(Package(EditorInstalls.ExecutableName), "0.1.0.9");
+        releases.Unpack(Package(EditorInstalls.ExecutableName), "0.1.0.14");
+
+        var editors = new EditorInstalls(_paths, _state);
+        var installs = editors.Find();
+        Assert.Equal(new[] { "0.1.0.14", "0.1.0.9" }, installs.Select(i => i.Version));
+        Assert.Equal("0.1.0.9", editors.Pick(installs, "0.1.0.9")!.Version);
+        Assert.Equal("0.1.0.14", editors.Pick(installs, "9.9.9")!.Version);
+        editors.SetDefault(installs[1]);
+        Assert.Equal("0.1.0.9", editors.Pick(installs, null)!.Version);
+
+        editors.Remove(installs[1]);
+        Assert.Single(editors.Find());
+        Assert.Null(_state.DefaultInstall);
+    }
+
+    [Theory]
+    [InlineData("../escaped.txt")]
+    [InlineData("readme.txt")]   // no editor inside
+    public void LeavesNothingBehindAfterABadPackage(string entry)
+    {
+        Directory.CreateDirectory(_paths.Editors);
+        Assert.ThrowsAny<Exception>(() => new Releases(_paths).Unpack(Package(entry), "1.0.0"));
+        Assert.Empty(Directory.GetFileSystemEntries(_paths.Editors));
+    }
+
+    [Fact]
+    public void NeverDeletesAnInstallItDidNotMake()
+    {
+        var install = new EditorInstall(MakeProject("elsewhere"), "1.0.0", InstallSource.WindowsInstaller);
+        new EditorInstalls(_paths, _state).Remove(install);
+        Assert.True(Directory.Exists(install.Folder));
+    }
+
+    [Fact]
+    public void ReadsTheEditorPackagesOfTheReleases()
+    {
+        const string json = """
+            [ { "tag_name": "v0.1.0.9", "draft": false, "published_at": "2026-01-01T00:00:00Z", "assets": [
+                  { "name": "SolciteEngine-Editor-linux-x64.zip", "browser_download_url": "u9", "size": 1 } ] },
+              { "tag_name": "v0.1.0.14", "draft": false, "published_at": "2026-01-02T00:00:00Z", "assets": [
+                  { "name": "SolciteEngine-Editor-win-x64.msi", "browser_download_url": "m", "size": 1 },
+                  { "name": "SolciteEngine-Editor-linux-x64.zip", "browser_download_url": "u14", "size": 2 } ] },
+              { "tag_name": "v../..", "draft": false, "published_at": "2026-01-03T00:00:00Z", "assets": [
+                  { "name": "SolciteEngine-Editor-linux-x64.zip", "browser_download_url": "bad", "size": 1 } ] } ]
+            """;
+        Assert.Equal(new[] { "u14", "u9" }, Releases.Parse(json, "linux", "x64").Select(r => r.DownloadUrl));
+        Assert.Empty(Releases.Parse(json, "win", "x64"));
+    }
+}

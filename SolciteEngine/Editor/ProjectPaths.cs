@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace SolciteEngine.Editor;
 
@@ -105,6 +106,30 @@ public sealed class ProjectPaths
 
     /// <summary>True if <paramref name="folder"/> holds a project file.</summary>
     public static bool IsProjectFolder(string folder) => File.Exists(Path.Combine(folder, ProjectFileName));
+
+    /// <summary>A picture of the project's 3D view, written by the editor for Solcite Hub (in the cache: not committed).</summary>
+    public string ThumbnailFile => Path.Combine(Root, "cache", "thumbnail.png");
+
+    /// <summary>
+    /// Notes in infos.json which engine version opened the project last (Solcite Hub shows it and picks that install).
+    /// Other fields are kept, and the file is only rewritten when the version changed.
+    /// </summary>
+    public void StampEngineVersion(string version)
+    {
+        if (IsEngineSandbox) return;
+        try
+        {
+            string file = Path.Combine(Root, ProjectFileName);
+            if (JsonNode.Parse(File.ReadAllText(file)) is not JsonObject info) return;
+            if (info["EngineVersion"]?.ToString() == version) return;
+            info["EngineVersion"] = version;
+            File.WriteAllText(file, info.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Utils.Log.Warn($"Could not write the engine version to {ProjectFileName}: {e.Message}");
+        }
+    }
 
     /// <summary>Opens the project in <paramref name="folder"/> (it must contain infos.json).</summary>
     public static ProjectPaths? Open(string folder, out string error)
