@@ -337,9 +337,16 @@ public sealed class Window : GameWindow
         Viewport = new UiRect(0f, 0f, ClientSize.X, ClientSize.Y);
     }
 
+    // Where a frame's time goes on the CPU, in milliseconds, smoothed (the Debug window shows them)
+    internal float UpdateMs, InterfaceMs, SceneMs, PresentMs;
+
+    private static float Smoothed(float previous, long since, long until) =>
+        previous + ((float)System.Diagnostics.Stopwatch.GetElapsedTime(since, until).TotalMilliseconds - previous) * 0.05f;
+
     protected override void OnUpdateFrame(FrameEventArgs args)
     {
         base.OnUpdateFrame(args);
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         if (Offline != null) return;   // an offline render steps the world itself, one film frame at a time
         if (PauseWhenUnfocused && !IsFocused) return;
 
@@ -377,6 +384,7 @@ public sealed class Window : GameWindow
         Scene.Update(gameDt);
         Editor?.Update(dt);
         Scenes.ProcessPending();
+        UpdateMs = Smoothed(UpdateMs, started, System.Diagnostics.Stopwatch.GetTimestamp());
     }
 
     // ---- offline rendering (an Animation project's Render) -----------------------------------------------
@@ -544,6 +552,7 @@ public sealed class Window : GameWindow
         }
 #endif
         if (Offline != null) { DrawOffline(dt); return; }
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         if (Editor != null) Editor.Draw(dt);
         else DebugUI.Draw(dt);
         // A script in front of the 3D view covers it, so the game UI is not drawn (or clickable) over the code (issue #3).
@@ -561,18 +570,28 @@ public sealed class Window : GameWindow
         // Outlining a whole terrain mesh would cover the screen in lines, so the terrain is never outlined.
         var selected = DebugUI.Selected;
         Renderer.Highlight = selected != null && Scene.Terrains.All(t => t.Object != selected) ? selected : null;
+        long built = System.Diagnostics.Stopwatch.GetTimestamp();
         Renderer.Render(Scene, Camera);
+        long rendered = System.Diagnostics.Stopwatch.GetTimestamp();
+        SceneMs = Smoothed(SceneMs, built, rendered);
         Renderer.ReportFrameTime(dt);
         if (_captures.Count > 0) TakeCaptures(ui: false);   // the 3D view alone, before the UI is drawn over it
 
+        long interfaceAt = System.Diagnostics.Stopwatch.GetTimestamp();
         Ui.End();
+        // Building the windows (before the 3D view) plus drawing them (after it)
+        float building = (float)System.Diagnostics.Stopwatch.GetElapsedTime(started, built).TotalMilliseconds;
+        float drawing = (float)System.Diagnostics.Stopwatch.GetElapsedTime(interfaceAt).TotalMilliseconds;
+        InterfaceMs += (building + drawing - InterfaceMs) * 0.05f;
         if (ScreenshotPath != null && _maxFrames > 0 && _frameCount + 1 >= _maxFrames) SaveScreenshot(ScreenshotPath);
         if (_captures.Count > 0)
         {
             TakeCaptures(ui: true);
             CountCaptureFrame();
         }
+        long presenting = System.Diagnostics.Stopwatch.GetTimestamp();
         SwapBuffers();
+        PresentMs = Smoothed(PresentMs, presenting, System.Diagnostics.Stopwatch.GetTimestamp());
 
 #if DEBUG
         _glDebugger.Poll("frame");

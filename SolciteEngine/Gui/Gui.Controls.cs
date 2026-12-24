@@ -255,18 +255,21 @@ public sealed partial class Gui
         }
         else if (LastItemDoubleClicked && !leaf) _open[id] = open = !open;
 
-        float hv = Fade(id, hovered);
-        if (selected) FillRect(Canvas, rect, Theme.Rounding, Theme.Selection);
-        else if (hv > 0f) FillRect(Canvas, rect, Theme.Rounding, WithAlpha(Theme.Hover, (byte)(Theme.Hover.Alpha * hv)));
-
-        float x = rect.X + 20f;
-        if (!leaf) Icons.Draw(Canvas, open ? IconKind.ChevronDown : IconKind.ChevronRight, new UiRect(rect.X + 5f, rect.Y + 7f, 10f, rect.Height - 14f), Theme.TextDim);
-        if (icon != IconKind.None)
+        if (!IsScrolledOut(rect))
         {
-            Icons.Draw(Canvas, icon, new UiRect(x, rect.Y + 4f, rect.Height - 8f, rect.Height - 8f), selected ? Theme.AccentHover : Theme.TextDim);
-            x += rect.Height - 2f;
+            float hv = Fade(id, hovered);
+            if (selected) FillRect(Canvas, rect, Theme.Rounding, Theme.Selection);
+            else if (hv > 0f) FillRect(Canvas, rect, Theme.Rounding, WithAlpha(Theme.Hover, (byte)(Theme.Hover.Alpha * hv)));
+
+            float x = rect.X + 20f;
+            if (!leaf) Icons.Draw(Canvas, open ? IconKind.ChevronDown : IconKind.ChevronRight, new UiRect(rect.X + 5f, rect.Y + 7f, 10f, rect.Height - 14f), Theme.TextDim);
+            if (icon != IconKind.None)
+            {
+                Icons.Draw(Canvas, icon, new UiRect(x, rect.Y + 4f, rect.Height - 8f, rect.Height - 8f), selected ? Theme.AccentHover : Theme.TextDim);
+                x += rect.Height - 2f;
+            }
+            DrawText(Canvas, Visible(label), new UiRect(x, rect.Y, rect.Right - x - 4f, rect.Height), selected ? Theme.TextStrong : Theme.Text, TextAlign.Left, Theme.FontSize);
         }
-        DrawText(Canvas, Visible(label), new UiRect(x, rect.Y, rect.Right - x - 4f, rect.Height), selected ? Theme.TextStrong : Theme.Text, TextAlign.Left, Theme.FontSize);
 
         if (open && !leaf)
         {

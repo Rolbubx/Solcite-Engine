@@ -354,6 +354,7 @@ public sealed partial class Gui
         int id = GetId(label);
         bool clicked = ButtonBehavior(id, rect, out bool hovered, out bool held);
         LastItemDoubleClicked = hovered && Input.MouseDoubleClicked[0];
+        if (IsScrolledOut(rect)) return clicked;
         float hv = Fade(id, hovered);
 
         if (selected) FillRect(Canvas, rect, Theme.Rounding, Theme.Selection);

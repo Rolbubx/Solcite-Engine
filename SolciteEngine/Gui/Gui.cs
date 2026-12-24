@@ -721,6 +721,16 @@ public sealed partial class Gui : IDisposable
         return new UiRect(row.X + labelWidth, row.Y, row.Width - labelWidth, height);
     }
 
+    /// <summary>
+    /// True when the item lies wholly above or below what its region shows: it keeps its place in the layout, but drawing
+    /// it would cost time for nothing (a long Hierarchy has over a thousand such rows).
+    /// </summary>
+    private bool IsScrolledOut(UiRect rect)
+    {
+        var clip = CurrentRegion.VisibleClip;
+        return rect.Bottom <= clip.Y || rect.Y >= clip.Bottom;
+    }
+
     // ---- hit testing -----------------------------------------------------------------------------
 
     private bool IsHovered(UiRect rect)
