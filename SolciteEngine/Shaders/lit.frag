@@ -536,8 +536,12 @@ void main()
     // How much this pixel belongs to the probe: full inside, fading out towards the edge of its range
     float probeWeight = uHasProbe ? 1.0 - smoothstep(0.6, 1.0, length(fs.worldPos - uProbeCenter) / uProbeRadius) : 0.0;
 
-    vec3 ambientDiffuse = uIbl ? shLight(n, vec3(1.0, 0.6666667, 0.25)) * uIblDiffuse : uAmbient;
+    vec3 skyDiffuse = uIbl ? shLight(n, vec3(1.0, 0.6666667, 0.25)) * uIblDiffuse : uAmbient;
+    vec3 ambientDiffuse = skyDiffuse;
     ambientDiffuse = giDetailed(giAmbient(ambientDiffuse, fs.worldPos, n), n, fs.worldPos);
+    // How much of the sky's light gets here, going by what the probes and the detail left of it: walls hide its reflection too
+    const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+    float skyShare = uGi ? clamp(dot(ambientDiffuse, LUMA) / max(dot(skyDiffuse, LUMA), 1e-4), 0.0, 1.0) : 1.0;
     if (uHasProbe && uProbeDiffuse > 0.0)
         ambientDiffuse = mix(ambientDiffuse, textureLod(uProbeMap, n, uProbeLevels).rgb * uProbeIntensity, probeWeight * uProbeDiffuse);
     vec3 result = ambientDiffuse * diffuseColor * occlusion * (foliage ? 2.2 : 1.0);
@@ -606,6 +610,7 @@ void main()
         {
             skyLight = uAmbient * 1.5;
         }
+        skyLight *= skyShare;
         if (uHasProbe)
         {
             // The probe's photo of the surroundings, looked up at the blur level of this roughness. The photo was taken from
