@@ -106,14 +106,16 @@ public sealed partial class Gui
             changed = true;
         }
         Canvas.Save();
-        Canvas.ClipRoundRect(new SKRoundRect(sv.ToSk(), Theme.Rounding, Theme.Rounding), SKClipOperation.Intersect, true);
+        Canvas.ClipRoundRect(sv.ToSk(), Theme.Rounding);
         var hueColor = Hsv2Rgb(h, 1f, 1f);
         _paint.Style = SKPaintStyle.Fill;
         _paint.Shader = SKShader.CreateLinearGradient(new SKPoint(sv.X, 0), new SKPoint(sv.Right, 0),
             new[] { SKColors.White, new SKColor(ToByte(hueColor.X), ToByte(hueColor.Y), ToByte(hueColor.Z)) }, null, SKShaderTileMode.Clamp);
+        Canvas.DescribeEffect(UiRecorder.Key(sv.ToSk(), hueColor.X, hueColor.Y, hueColor.Z));
         Canvas.DrawRect(sv.ToSk(), _paint);
         _paint.Shader = SKShader.CreateLinearGradient(new SKPoint(0, sv.Y), new SKPoint(0, sv.Bottom),
             new[] { SKColors.Transparent, SKColors.Black }, null, SKShaderTileMode.Clamp);
+        Canvas.DescribeEffect(UiRecorder.Key(sv.ToSk()));
         Canvas.DrawRect(sv.ToSk(), _paint);
         _paint.Shader = null;
         Canvas.Restore();
@@ -132,6 +134,7 @@ public sealed partial class Gui
             stops[i] = new SKColor(ToByte(c.X), ToByte(c.Y), ToByte(c.Z));
         }
         _paint.Shader = SKShader.CreateLinearGradient(new SKPoint(hb.X, 0), new SKPoint(hb.Right, 0), stops, null, SKShaderTileMode.Clamp);
+        Canvas.DescribeEffect(UiRecorder.Key(hb.ToSk()));
         Canvas.DrawRoundRect(hb.ToSk(), Theme.Rounding, Theme.Rounding, _paint);
         _paint.Shader = null;
         DrawHandle(new SKPoint(hb.X + h * hb.Width, hb.CenterY));
@@ -149,6 +152,7 @@ public sealed partial class Gui
             _paint.Shader = SKShader.CreateLinearGradient(new SKPoint(ab.X, 0), new SKPoint(ab.Right, 0),
                 new[] { WithAlpha(new SKColor(ToByte(color.X), ToByte(color.Y), ToByte(color.Z)), 0), new SKColor(ToByte(color.X), ToByte(color.Y), ToByte(color.Z)) },
                 null, SKShaderTileMode.Clamp);
+            Canvas.DescribeEffect(UiRecorder.Key(ab.ToSk(), color.X, color.Y, color.Z));
             Canvas.DrawRoundRect(ab.ToSk(), Theme.Rounding, Theme.Rounding, _paint);
             _paint.Shader = null;
             DrawHandle(new SKPoint(ab.X + a * ab.Width, ab.CenterY));

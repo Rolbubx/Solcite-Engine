@@ -103,7 +103,7 @@ public sealed partial class Gui
         float f = Math.Clamp(fraction, 0f, 1f);
         if (f <= 0f) return;
         Canvas.Save();
-        Canvas.ClipRoundRect(new SKRoundRect(rect.ToSk(), radius, radius), SKClipOperation.Intersect, true);
+        Canvas.ClipRoundRect(rect.ToSk(), radius);
         FillRect(Canvas, new UiRect(rect.X, rect.Y, MathF.Max(MathF.Min(rect.Height, rect.Width), rect.Width * f), rect.Height), radius, fill);
         Canvas.Restore();
     }
@@ -118,10 +118,11 @@ public sealed partial class Gui
             return;
         }
         Canvas.Save();
-        Canvas.ClipRoundRect(new SKRoundRect(rect.ToSk(), radius, radius), SKClipOperation.Intersect, true);
+        Canvas.ClipRoundRect(rect.ToSk(), radius);
         _paint.Style = SKPaintStyle.Fill;
         _paint.Color = tint;
         _paint.ColorFilter = tint == SKColors.White ? null : SKColorFilter.CreateBlendMode(tint, SKBlendMode.Modulate);
+        Canvas.DescribeEffect(1);   // the filter is made from the paint's colour
         Canvas.DrawImage(image, rect.ToSk(), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), _paint);
         _paint.ColorFilter?.Dispose();
         _paint.ColorFilter = null;
@@ -203,20 +204,23 @@ public sealed partial class Gui
         });
     }
 
-    private void StrokePath(UiFill fill, UiRect rect, float thickness, Action<SKCanvas, SKPaint> draw) =>
+    private void StrokePath(UiFill fill, UiRect rect, float thickness, Action<UiRecorder, SKPaint> draw) =>
         Paint(fill, rect, SKPaintStyle.Stroke, MathF.Max(0.5f, thickness), draw);
 
-    private void Paint(UiFill fill, UiRect rect, SKPaintStyle style, float strokeWidth, Action<SKCanvas, SKPaint> draw)
+    private void Paint(UiFill fill, UiRect rect, SKPaintStyle style, float strokeWidth, Action<UiRecorder, SKPaint> draw)
     {
         _paint.Style = style;
         _paint.StrokeWidth = strokeWidth;
         _paint.Color = fill.IsGradient ? SKColors.White : fill.From;
         using var shader = fill.IsGradient ? GradientShader(rect, fill) : null;
         _paint.Shader = shader;
+        if (fill.IsGradient) Canvas.DescribeEffect(UiRecorder.Key(rect.ToSk(), ColorBits(fill.From), ColorBits(fill.To), fill.Angle));
         draw(Canvas, _paint);
         _paint.Shader = null;
         _paint.Style = SKPaintStyle.Fill;
     }
+
+    private static float ColorBits(SKColor color) => BitConverter.UInt32BitsToSingle((uint)color);
 
     private static SKShader GradientShader(UiRect rect, UiFill fill)
     {

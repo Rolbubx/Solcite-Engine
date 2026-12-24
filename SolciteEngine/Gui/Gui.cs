@@ -79,9 +79,7 @@ public sealed partial class Gui : IDisposable
         public bool Collapsed;
         public int Z;
         public WindowFlags Flags;
-        public SKPictureRecorder? Recorder;
-        public SKCanvas? Canvas;
-        public SKPicture? Picture;
+        public readonly UiRecorder Canvas = new();
         public readonly Stack<Region> Regions = new();
         public float ContentHeight;
         public int IdBase;
@@ -127,8 +125,9 @@ public sealed partial class Gui : IDisposable
     private int _hoveredWindow, _activeId, _dragWindow, _resizeWindow, _zCounter = 1000;
     private Vector2 _dragOffset;
     private bool _wheelConsumed;
-    private SKPictureRecorder? _overlayRecorder;
-    private SKCanvas? _overlayCanvas;
+    private readonly UiRecorder _overlay = new();
+    private readonly UiChanges _changes = new();
+    private List<WindowState> _shownWindows = new();   // as last drawn, bottom first
     private bool _disposed;
 
     public Gui(UiFonts fonts, Theme? theme = null)
@@ -220,29 +219,32 @@ public sealed partial class Gui : IDisposable
         BeginOverlay();
     }
 
-    /// <summary>Draws everything submitted this frame onto <paramref name="canvas"/> (windows in z-order, then overlays).</summary>
-    public void Render(SKCanvas canvas)
+    /// <summary>
+    /// Draws everything submitted this frame onto <paramref name="canvas"/> (windows in z-order, then overlays), which is
+    /// <paramref name="width"/> x <paramref name="height"/> pixels. When it still holds the last frame
+    /// (<paramref name="kept"/>), only what changed since is drawn. Returns the areas drawn, in pixels.
+    /// </summary>
+    public IReadOnlyList<SKRectI> Render(SKCanvas canvas, int width, int height, bool kept)
     {
         EndPopupFrame();
         if (_focusId != 0 && _focusDrawnFrame != Frame) _focusId = 0;
         FinishOverlay();
 
-        var ordered = _frameWindows.OrderBy(w => w.Z).ToList();
-        foreach (var w in ordered)
+        var ordered = _frameWindows.Distinct().OrderBy(w => w.Z).ToList();
+        FindChanges(ordered, width, height, kept);
+        foreach (var area in _changes.Areas)
         {
-            if (w.Picture != null) canvas.DrawPicture(w.Picture);
-            w.Picture?.Dispose();
-            w.Picture = null;
-            w.Recorder?.Dispose();
-            w.Recorder = null;
-            w.Canvas = null;
+            canvas.Save();
+            canvas.ClipRect(new SKRect(area.Left, area.Top, area.Right, area.Bottom));
+            canvas.Clear(SKColors.Transparent);
+            canvas.Scale(width / DisplaySize.X, height / DisplaySize.Y);
+            foreach (var w in ordered) w.Canvas.Play(canvas);
+            _overlay.Play(canvas);
+            canvas.Restore();
         }
-        if (_overlayPicture != null)
-        {
-            canvas.DrawPicture(_overlayPicture);
-            _overlayPicture.Dispose();
-            _overlayPicture = null;
-        }
+        foreach (var w in ordered) w.Canvas.DisposeRecording();
+        _overlay.DisposeRecording();
+        _shownWindows = new List<WindowState>(ordered);
 
         ordered.Reverse();
         _hitOrder = ordered;
@@ -256,6 +258,23 @@ public sealed partial class Gui : IDisposable
             foreach (int id in stale) _windows.Remove(id);
         }
         ClearDropState();
+        return _changes.Areas;
+    }
+
+    /// <summary>Fills <see cref="_changes"/> with what differs from the last frame drawn.</summary>
+    private void FindChanges(List<WindowState> ordered, int width, int height, bool kept)
+    {
+        _changes.Reset(width, height, width / DisplaySize.X, height / DisplaySize.Y);
+        var now = new HashSet<WindowState>(ordered);
+        foreach (var w in _shownWindows)
+            if (!now.Contains(w)) w.Canvas.Hide(_changes);
+        foreach (var w in ordered) w.Canvas.ShowChanges(_changes);
+        _overlay.ShowChanges(_changes);
+
+        // The windows both frames have, in another order: any of them may show now where another did
+        var before = new HashSet<WindowState>(_shownWindows);
+        bool sameOrder = _shownWindows.Where(now.Contains).SequenceEqual(ordered.Where(before.Contains));
+        if (!kept || !sameOrder) _changes.AddAll();
     }
 
     private void BringToFront(int windowId)
@@ -338,8 +357,7 @@ public sealed partial class Gui : IDisposable
         if (flags.HasFlag(WindowFlags.NoBackground) && flags.HasFlag(WindowFlags.Fixed) && !flags.HasFlag(WindowFlags.ClickThrough)) w.HitRect = r;
 
         // Start recording this window's drawing.
-        w.Recorder = new SKPictureRecorder();
-        w.Canvas = w.Recorder.BeginRecording(new SKRect(0, 0, DisplaySize.X, DisplaySize.Y));
+        w.Canvas.Begin(new SKRect(0, 0, DisplaySize.X, DisplaySize.Y));
         var canvas = w.Canvas;
 
         bool floating = !flags.HasFlag(WindowFlags.Panel) && !flags.HasFlag(WindowFlags.NoBackground);
@@ -383,7 +401,7 @@ public sealed partial class Gui : IDisposable
     public void End()
     {
         var w = _window ?? throw new InvalidOperationException("End without Begin.");
-        var canvas = w.Canvas!;
+        var canvas = w.Canvas;
         var flags = w.Flags;
         bool hasTitle = flags.HasFlag(WindowFlags.Title);
         float titleH = hasTitle ? Theme.TitleBarHeight : 0f;
@@ -406,14 +424,14 @@ public sealed partial class Gui : IDisposable
             if (flags.HasFlag(WindowFlags.Resizable)) DrawResizeGrip(w);
         }
 
-        w.Picture = w.Recorder!.EndRecording();
+        w.Canvas.End();
         _windowStack.Pop();
         _window = _windowStack.Count > 0 ? _windowStack.Peek() : null;
     }
 
     private void DrawTitleBar(WindowState w, UiRect r, float titleH, float rounding, WindowFlags flags)
     {
-        var canvas = w.Canvas!;
+        var canvas = w.Canvas;
         var bar = new UiRect(r.X, r.Y, r.Width, titleH);
 
         // Title bar background (only the top corners are rounded).
@@ -467,7 +485,7 @@ public sealed partial class Gui : IDisposable
 
     private void DrawResizeGrip(WindowState w)
     {
-        var canvas = w.Canvas!;
+        var canvas = w.Canvas;
         var r = w.Rect;
         var grip = new UiRect(r.Right - 16f, r.Bottom - 16f, 16f, 16f);
         bool hovered = _hoveredWindow == w.Id && grip.Contains(Input.MousePosition);
@@ -485,7 +503,7 @@ public sealed partial class Gui : IDisposable
     // ---- regions (window content and child areas) ------------------------------------------------
 
     private Region CurrentRegion => _window!.Regions.Peek();
-    private SKCanvas Canvas => _window!.Canvas!;
+    private UiRecorder Canvas => _window!.Canvas;
 
     private ScrollInfo GetScroll(int id)
     {
@@ -804,7 +822,7 @@ public sealed partial class Gui : IDisposable
 
     // ---- drawing primitives ----------------------------------------------------------------------
 
-    private void FillRect(SKCanvas canvas, UiRect r, float radius, SKColor color)
+    private void FillRect(UiRecorder canvas, UiRect r, float radius, SKColor color)
     {
         _paint.Style = SKPaintStyle.Fill;
         _paint.Color = color;
@@ -812,7 +830,7 @@ public sealed partial class Gui : IDisposable
         else canvas.DrawRect(r.ToSk(), _paint);
     }
 
-    private void StrokeRect(SKCanvas canvas, UiRect r, float radius, SKColor color, float width = 1f)
+    private void StrokeRect(UiRecorder canvas, UiRect r, float radius, SKColor color, float width = 1f)
     {
         _paint.Style = SKPaintStyle.Stroke;
         _paint.StrokeWidth = width;
@@ -822,14 +840,15 @@ public sealed partial class Gui : IDisposable
         _paint.Style = SKPaintStyle.Fill;
     }
 
-    private void DrawShadow(SKCanvas canvas, UiRect r, float radius)
+    private void DrawShadow(UiRecorder canvas, UiRect r, float radius)
     {
         using var shadow = new SKPaint
         {
             IsAntialias = true,
             Color = Theme.Shadow,
-            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 9f),
+            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, UiRecorder.ShadowBlur),
         };
+        canvas.DescribeEffect(1);   // always the same blur
         canvas.DrawRoundRect(r.Offset(0f, 5f).ToSk(), radius, radius, shadow);
     }
 
@@ -840,12 +859,7 @@ public sealed partial class Gui : IDisposable
         if (_disposed) return;
         _disposed = true;
         _paint.Dispose();
-        foreach (var w in _windows.Values)
-        {
-            w.Picture?.Dispose();
-            w.Recorder?.Dispose();
-        }
-        _overlayRecorder?.Dispose();
-        _overlayPicture?.Dispose();
+        foreach (var w in _windows.Values) w.Canvas.Dispose();
+        _overlay.Dispose();
     }
 }
