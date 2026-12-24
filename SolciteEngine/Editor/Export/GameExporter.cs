@@ -116,6 +116,8 @@ public sealed class GameExporter
             File.WriteAllText(Path.Combine(staging, "Game.cs"), Merge(files.Select(f => f.text)), utf8);
             File.WriteAllText(Path.Combine(staging, "GeneratedGame.csproj"), ProjectFileFor(warnings, build.Compilation, build.ExecutableName(), iconFile, build.Packing != AssetPacking.Loose), utf8);
 
+            if (CreditsWriter.Write(_paths, warnings) is { } credits) File.WriteAllText(Path.Combine(staging, CreditsWriter.FileName), credits, utf8);
+
             // The compressed pack of the game's assets (the loose copies stay: the editor opens the compiled map from them).
             string? packSummary = null;
             string assetsFolder = Path.Combine(staging, "Assets");
@@ -278,7 +280,11 @@ public sealed class GameExporter
             engineProject = Path.GetRelativePath(_paths.GeneratedGame, csproj).Replace('/', '\\');
             engineDirectory = Path.GetRelativePath(_paths.GeneratedGame, Path.GetDirectoryName(csproj)!).Replace('/', '\\') + "\\";
             customShaders = $"""<Compile Include="{Relative(_paths.Scripts)}\**\*.cs" />""" + "\n                " +
-                            $"""<None Include="{Relative(_paths.CustomShaders)}\**\*.*" Exclude="{Relative(_paths.CustomShaders)}\**\*.reference" CopyToOutputDirectory="PreserveNewest" Link="Shaders\Custom\%(RecursiveDir)%(Filename)%(Extension)" />""";
+                            $"""<None Include="{Relative(_paths.CustomShaders)}\**\*.*" Exclude="{Relative(_paths.CustomShaders)}\**\*.reference" CopyToOutputDirectory="PreserveNewest" Link="Shaders\Custom\%(RecursiveDir)%(Filename)%(Extension)" />""" + "\n                " +
+                            "<!-- Installed packages -->\n                " +
+                            $"""<Compile Include="{Relative(_paths.ThirdParty)}\**\*.cs" />""" + "\n                " +
+                            $"""<None Include="{Relative(_paths.ThirdParty)}\**\*{ShaderLibrary.Extension}" CopyToOutputDirectory="PreserveNewest" Link="Shaders\Custom\%(Filename)%(Extension)" />""" + "\n                " +
+                            $"""<None Include="{Relative(_paths.ThirdParty)}\**\*{Prefab.Extension}" CopyToOutputDirectory="PreserveNewest" Link="Prefabs\%(Filename)%(Extension)" />""";
         }
         else
         {
@@ -379,6 +385,8 @@ public sealed class GameExporter
             <ItemGroup>
                 <!-- Models, textures, sounds, meshes, shaders and UI images of the game: the game loads them from Assets/Game -->
                 {GAMEASSETS}
+                <!-- The authors and licences of the installed packages -->
+                <None Include="CREDITS.txt" Condition="Exists('CREDITS.txt')" CopyToOutputDirectory="PreserveNewest" />
                 <!-- The engine's own files -->
                 <None Include="{ENGINEDIR}Shaders\**\*.*" Exclude="{ENGINEDIR}Shaders\Custom\**" CopyToOutputDirectory="PreserveNewest" Link="Shaders\%(RecursiveDir)%(Filename)%(Extension)" />
                 <None Include="{ENGINEDIR}Assets\Fonts\**\*.*" CopyToOutputDirectory="PreserveNewest" Link="Assets\Fonts\%(RecursiveDir)%(Filename)%(Extension)" />

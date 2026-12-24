@@ -276,6 +276,11 @@ public sealed partial class MapEditor
         if (Paths != null) AssetDatabase.Sync(Paths);
         _modelFiles = Scan(models, ModelImporter.IsModelFile);
         _soundFiles = Scan(sounds, AudioClip.IsAudioFile);
+        if (Paths != null)
+        {
+            _modelFiles.AddRange(Scan(Paths.ThirdParty, ModelImporter.IsModelFile));
+            _soundFiles.AddRange(Scan(Paths.ThirdParty, AudioClip.IsAudioFile));
+        }
 
         if (Paths != null) _window.Renderer.Custom.AddDirectory(Paths.CustomShaders, first: true);
 

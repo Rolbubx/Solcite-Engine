@@ -88,7 +88,7 @@ for (int i = 1; i < argv.Length; i++)
     if (argv[i] == "--menu" && i + 1 < argv.Length)   // the editor: open a toolbar menu at start (works with --screenshot)
     {
         startMenu = argv[i + 1].Trim().TrimStart('-').ToLowerInvariant();
-        if (!new[] { "projects", "vcs", "collab", "join", "settings", "mcp", "build", "view" }.Contains(startMenu)) { Log.Warn($"Unknown menu '{startMenu}'. Menus: projects, vcs, collab, join, settings, mcp, build, view."); startMenu = null; }
+        if (!new[] { "projects", "vcs", "collab", "join", "settings", "mcp", "build", "view", "packages" }.Contains(startMenu)) { Log.Warn($"Unknown menu '{startMenu}'. Menus: projects, vcs, collab, join, settings, mcp, build, view, packages."); startMenu = null; }
     }
     if (argv[i] == "--mcp")   // the editor: MCP server on http://127.0.0.1:<port>/mcp (default 8765)
         mcpPort = i + 1 < argv.Length && int.TryParse(argv[i + 1], out int port) ? port : 8765;

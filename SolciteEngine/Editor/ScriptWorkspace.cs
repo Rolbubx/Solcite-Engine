@@ -92,10 +92,13 @@ public sealed class ScriptWorkspace : IDisposable
 
     public string ScriptsFolder => _paths?.Scripts ?? "";
 
+    /// <summary>The project's own scripts, then those of its installed packages.</summary>
     public IEnumerable<string> Files =>
-        _paths == null || !Directory.Exists(_paths.Scripts)
+        _paths == null
             ? Enumerable.Empty<string>()
-            : Directory.EnumerateFiles(_paths.Scripts, "*.cs").OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+            : (Directory.Exists(_paths.Scripts)
+                ? Directory.EnumerateFiles(_paths.Scripts, "*.cs").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                : Enumerable.Empty<string>()).Concat(ThirdPartyPackages.ScriptFiles(_paths));
 
     /// <summary>The script file that declares <c>class &lt;typeName&gt;</c>, or null.</summary>
     public string? FindSourceFile(string typeName)
@@ -121,7 +124,7 @@ public sealed class ScriptWorkspace : IDisposable
     /// </summary>
     public static IReadOnlyList<Type> BuiltInTypes { get; } = new[] { typeof(Scripting.Rigidbody), typeof(Scripting.HingeJoint), typeof(Scripting.BallJoint), typeof(Scripting.FixedJoint), typeof(Scripting.SpringJoint), typeof(Scripting.NavMeshSurface), typeof(Scripting.NavMeshAgent), typeof(Scripting.Animator), typeof(Scripting.TwoBoneIK), typeof(Scripting.LookAtIK), typeof(Scripting.Puddle), typeof(Scripting.Decal) };
 
-    /// <summary>Compiles every file in the Scripts folder. On success <see cref="Types"/> is replaced.</summary>
+    /// <summary>Compiles <see cref="Files"/>. On success <see cref="Types"/> is replaced.</summary>
     public ScriptCompileResult Compile()
     {
         var files = Files.ToList();

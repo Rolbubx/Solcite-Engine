@@ -15,6 +15,9 @@ public sealed class HubPaths(string localData)
     /// <summary>The editor's own recent projects (see the engine's RecentProjects.cs).</summary>
     public string EngineRecentProjects => Path.Combine(LocalData, "SolciteEngine", "recent-projects.json");
 
+    /// <summary>The packages the user added (see <see cref="Core.MyPackages"/>); the editor reads it.</summary>
+    public string MyPackages => Path.Combine(LocalData, "SolciteEngine", "my-packages.json");
+
     public static HubPaths ForCurrentUser()
     {
         // The same fallback as the engine, so both find the same folders

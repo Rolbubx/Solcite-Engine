@@ -19,7 +19,7 @@ public static class PackageImporter
     public const string FilePrefix = "SolcitePackage_";
 
     /// <summary>Extensions a package may carry. Binaries (.dll, .exe...) are refused.</summary>
-    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".cs", ".shader", ".prefab", ".mesh", ".json", ".txt", ".md",
         ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".hdr", ".cube",

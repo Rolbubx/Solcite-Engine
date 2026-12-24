@@ -81,6 +81,7 @@ public sealed partial class MapEditor : IDisposable
         Paths = project;
         // Shaders written in the editor live in the project (Shaders/Custom) and are found before the copies in the build output
         if (Paths != null) window.Renderer.Custom.AddDirectory(Paths.CustomShaders, first: true);
+        UsePackageFolders();
         if (Paths != null) AssetDatabase.Sync(Paths);
         Settings = EditorSettings.Load(Paths);
         LoadBuildSettings();

@@ -54,7 +54,7 @@ public sealed class ProjectPaths
     public string? EngineProject => LocateEngineProject();
 
     // ---- layout ---------------------------------------------------------------------------------
-    //   Project-<name>/  infos.json  generated-game/  assets/ (Scripts, Models, Textures, Sounds, Skybox, Prefabs, Shaders/Custom)  cache/
+    //   Project-<name>/  infos.json  generated-game/  assets/ (Scripts, Models, Textures, Sounds, Skybox, Prefabs, Shaders/Custom, Third-party)  cache/
     // The engine sandbox is the engine's own folder: Scripts/, Assets/, Prefabs/, Shaders/Custom and Generated/GeneratedGame.
 
     /// <summary>The Build window's settings (compilation type, splash screen...), kept with the project so they are committed with it.</summary>
@@ -69,6 +69,9 @@ public sealed class ProjectPaths
     public string Skybox => Path.Combine(Assets, "Skybox");
     public string Prefabs => IsEngineSandbox ? Path.Combine(Root, "Prefabs") : Path.Combine(Assets, "Prefabs");
     public string CustomShaders => IsEngineSandbox ? Path.Combine(Root, "Shaders", "Custom") : Path.Combine(Assets, "Shaders", "Custom");
+
+    /// <summary>The installed packages, one folder each (see <see cref="ThirdPartyPackages"/>).</summary>
+    public string ThirdParty => Path.Combine(Assets, "Third-party");
 
     /// <summary>The generated game: GeneratedGame.csproj, the one Game.cs and the assets it loads (Save rewrites the whole folder).</summary>
     public string GeneratedGame => IsEngineSandbox ? Path.Combine(Root, "Generated", "GeneratedGame") : Path.Combine(Root, "generated-game");

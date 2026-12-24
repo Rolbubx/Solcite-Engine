@@ -296,6 +296,8 @@ Unzip it and run `SolciteHub`.
   last opened it. Create one, add an existing folder or drop it on the window, and open it with the version you choose.
 - **Installs:** download editor versions from the releases, keep several side by side, pick a default and uninstall the ones
   you no longer want. Editors you installed with the MSI or the downloader are found too.
+- **Package links:** a `solcite://add?repo=owner/name` link adds a package to the editor's *My packages*, once you confirm. It
+  never installs it.
 
 The Hub is a separate app and needs nothing else to start; the editors need the .NET 8 runtime. A project gets its picture
 once it has been saved or closed with editor 0.1.0.20 or newer.

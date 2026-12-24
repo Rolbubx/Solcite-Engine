@@ -30,6 +30,7 @@ public static class ProjectLoader
             var files = new List<string>();
             if (Directory.Exists(project.Scripts))
                 files.AddRange(Directory.EnumerateFiles(project.Scripts, "*.cs", SearchOption.AllDirectories));
+            files.AddRange(ThirdPartyPackages.ScriptFiles(project));
             files.AddRange(Directory.EnumerateFiles(project.GeneratedGame, "*.cs", SearchOption.AllDirectories)
                 .Where(f => !IsBuildOutput(project.GeneratedGame, f)));
 

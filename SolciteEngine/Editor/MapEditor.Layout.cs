@@ -102,6 +102,7 @@ public sealed partial class MapEditor
         _window.DebugUI.DrawTriangleReport();
         DrawCollabOverlay();
         DrawBuildWindow();
+        DrawPackagesWindow();
         DriveBuildAndExit();
         if (!CodeMode) DrawUiSelection();
         HandlePaletteDrop();
@@ -253,6 +254,10 @@ public sealed partial class MapEditor
         DrawProjectPopup();
         DrawJoinPopup();
 
+        g.SameLine();
+        if (WantsMenu("packages")) _packagesOpen = true;
+        if (g.IconButton(IconKind.ArrowDown, "packages", active: _packagesOpen)) _packagesOpen = !_packagesOpen;
+        g.Tooltip("Packages: install and remove third-party packages");
 
         g.SameLine();
         if (Vcs is { } vcs && (g.IconButton(IconKind.ArrowUp, "vcs") || WantsMenu("vcs"))) { vcs.Refresh(); g.TogglePopup("##vcs", g.LastItemRect); }

@@ -172,6 +172,7 @@ public static class ObjectsExporter
                 Path.Combine(AppContext.BaseDirectory, "Shaders", "Custom"),
                 Path.Combine(AppContext.BaseDirectory, "Assets", "Game", "Shaders"),
             }
+            .Concat(ThirdPartyPackages.ShaderFolders(context.Paths))
             .Select(folder => Path.Combine(folder, name + ShaderLibrary.Extension))
             .FirstOrDefault(File.Exists);
         return file != null && context.Assets.ShipFile(file, "Shaders") != null;
