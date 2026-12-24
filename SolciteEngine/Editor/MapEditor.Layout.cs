@@ -199,8 +199,11 @@ public sealed partial class MapEditor
                 bool streaming = renderer.GeometryStreaming;
                 if (g.Checkbox("Geometry streaming", ref streaming)) renderer.GeometryStreaming = streaming;
                 g.Tooltip("SAOS: keep in video memory only the detail of big meshes that the views need (needs GPU clusters).");
-                g.Separator();
             }
+            bool prepass = renderer.DepthPrepass != Core.DepthPrepassMode.Off;
+            if (g.Checkbox("Depth prepass", ref prepass)) renderer.DepthPrepass = prepass ? Core.DepthPrepassMode.Auto : Core.DepthPrepassMode.Off;
+            g.Tooltip("SAOS: draw the depth of opaque objects first when leaves, fences and the like cover much of the view, so that only what shows is lit.");
+            g.Separator();
             foreach (var view in Enum.GetValues<Core.DebugView>())
             {
                 if (renderer.WhyNoView(view) is { } why)

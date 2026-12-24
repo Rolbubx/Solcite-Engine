@@ -41,7 +41,7 @@ public class SoftwareRasterizerTests
     }
 
     /// <summary>With SOLCITE_TEST_PICTURES set to a folder, the pictures compared are kept there, as PPM.</summary>
-    private static void Save(byte[] rgba, string name)
+    internal static void Save(byte[] rgba, string name)
     {
         if (Environment.GetEnvironmentVariable("SOLCITE_TEST_PICTURES") is not { Length: > 0 } folder) return;
         Directory.CreateDirectory(folder);

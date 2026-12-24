@@ -15,7 +15,9 @@ uniform mat4 uProjection;
 uniform mat3 uNormalMatrix;
 uniform ivec2 uDecalMask;  // per object: bit i set = decal i touches it
 uniform bool uInstanced;   // take the three above from the instance attributes instead
+#ifndef DEPTH_ONLY
 flat out ivec2 vDecalMask;
+#endif
 uniform vec2 uUvScale;
 uniform vec4 uClipPlane;   // keep geometry where dot(worldPos, xyz) + w >= 0 (reflection pass; GL_CLIP_DISTANCE0)
 uniform float uVertexSnap; // screen shaders with 'vertexSnap N': vertices snap to a grid N rows high (0 = off)
@@ -23,6 +25,14 @@ uniform vec2 uScreenSize;
 uniform bool uSkinned;
 uniform mat4 uBones[128];
 
+// The depth prepass (Renderer.DepthPrepass) compiles this same file with DEPTH_ONLY, and the lit pass then only draws where
+// the depth is equal: the position must come out the same to the bit in both, whatever else each program works out
+invariant gl_Position;
+precise gl_Position;
+
+#ifdef DEPTH_ONLY
+out vec2 vUv;
+#else
 out VS_OUT
 {
     vec3 worldPos;
@@ -33,6 +43,7 @@ out VS_OUT
     vec3 localPos;     // the model's own coordinates (for custom shaders)
     vec3 objectPos;    // the object's origin in the world
 } vs;
+#endif
 
 // Custom shaders (.shader files with a 'vertex' block) put their function here
 //@USER_VERTEX_DECLARATIONS@
@@ -52,7 +63,9 @@ void main()
     }
     mat4 model = uInstanced ? aInstanceModel : uModel;
     mat3 normalMatrix = uInstanced ? aInstanceNormalMatrix : uNormalMatrix;
+#ifndef DEPTH_ONLY
     vDecalMask = uInstanced ? aInstanceDecalMask : uDecalMask;
+#endif
     vec3 worldPos = (model * vec4(localPosition, 1.0)).xyz;
     vec3 worldNormal = normalize(normalMatrix * localNormal);
     vec2 uv = aUV * uUvScale;
@@ -60,6 +73,9 @@ void main()
     //@USER_VERTEX_CALL@
 
     vec4 world = vec4(worldPos, 1.0);
+#ifdef DEPTH_ONLY
+    vUv = uv;
+#else
     vs.worldPos = worldPos;
     vs.normal = normalize(worldNormal);
     vs.tangent = normalize(mat3(model) * localTangent);
@@ -68,6 +84,7 @@ void main()
     vs.localPos = localPosition;
     vs.objectPos = objectPos;
     gl_ClipDistance[0] = dot(world, uClipPlane);
+#endif
     gl_Position = uProjection * uView * world;
 
     // PS1 look: the console had no sub-pixel precision, so vertices jumped from one coarse screen position to the next.

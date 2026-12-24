@@ -482,8 +482,8 @@ internal sealed class ClusterStreamer : IDisposable
     }
 
     /// <summary>As <see cref="Mesh.DrawIndirect"/>, from the pool.</summary>
-    public void DrawIndirect(int most, bool counted, bool instanced) =>
-        Mesh.DrawIndirect(_vertexArray, PrimitiveType.Triangles, DrawElementsType.UnsignedShort, most, counted, instanced);
+    public void DrawIndirect(int most, bool counted, bool instanced, long commands = 0, long count = 0) =>
+        Mesh.DrawIndirect(_vertexArray, PrimitiveType.Triangles, DrawElementsType.UnsignedShort, most, counted, instanced, commands, count);
 
     // ---- the tables ------------------------------------------------------------------------------
 

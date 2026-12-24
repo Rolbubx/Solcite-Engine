@@ -186,6 +186,7 @@ SolciteEngine/publish-game.ps1 -NoAot     # Windows: trimmed ReadyToRun single-f
 | `--testroom` | a closed cubic test room (red / green / blue / white walls, a red and a green ball, one white light) for lighting tests; `--camera` still overrides the view |
 | `--lights N` | the new-project scene at night with N coloured lamps (every 8th a spot light with a shadow), to test speed |
 | `--meshes N` | the new-project scene with N different round shapes of 3,000 to 6,000 triangles, to test speed |
+| `--prepass` | always draw a depth prepass, to compare speed; `--off Prepass` never does (without either, it starts by itself) |
 | `--dense N` | the new-project scene with N shapes of 320,000 triangles, to test SAOS; add `--off Software` or `--off Streaming` to compare without the software rasterizer or geometry streaming |
 | `--saail [low\|medium\|high]` | turn on [SAAIL](#saail-real-time-indirect-light-everywhere) (medium by default) |
 | `--asail [low\|medium\|high]` | the same in its `Advanced` mode, [ASAIL](#asail-rays-through-triangles) |
@@ -997,6 +998,17 @@ to the executable, and copies keep their link (`GameObject.PrefabName`) through 
   System memory does not shrink: `Mesh.Vertices` and `Mesh.Indices` stay, for physics and ray casts, and the pool is
   filled from them. Meshes with vertex colours outside of 0 to 1 are not streamed. Offline renders and `--screenshot` wait for full detail (`renderer.FillGeometry`). **Geometry
   streaming** next to **GPU clusters**, or `renderer.GeometryStreaming`, switches it off.
+- **SAOS: depth prepass**: a graphics card cannot reject a hidden pixel early on a surface that cuts some of its own away,
+  so in a forest leaves behind leaves may all be lit. With the prepass, the opaque objects of the camera's view are first
+  drawn for their depth alone, holes included, and then lit only where their depth is the nearest one. Both passes use
+  the vertex code of `lit.vert` (`invariant` and `precise`), and the clusters picked for the first are kept for the
+  second, up to 128 MB of commands (beyond that, there is no prepass that frame). What the software rasterizer draws is lit
+  in between, and custom shaders are drawn the usual way. It also works on OpenGL 4.1. `renderer.DepthPrepass` is `Auto` (the
+  default), `On` or `Off`. `Auto` uses it when the boxes around surfaces with see-through pixels add up to half of the picture
+  (`renderer.DepthPrepassCover`; `renderer.CutoutCover` is the current figure) and stops at 70% of that. It
+  costs a second run of the vertices. The picture is the same but for one case: where two surfaces lie at exactly the same
+  depth, the one drawn last shows instead of the first. **Depth prepass** in the debug window (F2) or the editor's
+  **View** menu.
 - **SAOS: a hierarchy that keeps simplifying**: neighbouring clusters are grouped by meshoptimizer's partitioner and
   each group is simplified to half. A group that hard edges or texture seams hold back (flat shading, scanned ground)
   may collapse across them, and as a last resort drops its small loose pieces; such a mesh is also clustered when no

@@ -218,6 +218,75 @@ internal sealed class ClusterCuller : IDisposable
 
     private int _softwareEntries;
 
+    // ---- the depth prepass: what it picks is drawn again, lit ----
+
+    private const long MostKept = 128L << 20;   // bytes
+    private enum Keeping { No, Keep, Repeat }
+
+    /// <summary>One draw of the depth prepass: where its commands are kept, right after their number.</summary>
+    private readonly record struct Kept(long Count, long Commands, int Most);
+
+    private readonly List<Kept> _keptDraws = new();
+    private readonly int _alignment = Math.Max(GL.GetInteger(GetPName.ShaderStorageBufferOffsetAlignment), sizeof(uint));
+    private Keeping _keeping;
+    private int _kept, _nextKept;
+    private long _keptBytes, _keptUsed, _drawFrom;
+
+    /// <summary>
+    /// The video memory the commands of <paramref name="copies"/> copies with <paramref name="clusters"/> clusters in all
+    /// take at most, however they are split into draws; 0 if it is too much to keep them.
+    /// </summary>
+    public long KeepingBytes(long clusters, long copies)
+    {
+        long bytes = clusters * CommandBytes + copies * 2 * _alignment;
+        return bytes <= MostKept ? bytes : 0;
+    }
+
+    /// <summary>
+    /// Keeps the commands of every draw from here on (but <see cref="Untested"/> ones), so that <see cref="BeginRepeating"/>
+    /// can draw the same clusters again. Picking them twice could give two answers: which clusters still fit on the software
+    /// rasterizer's list depends on the order the GPU gets to them.
+    /// </summary>
+    public void BeginKeeping(long bytes)
+    {
+        _keeping = Keeping.Keep;
+        _keptDraws.Clear();
+        _keptUsed = 0;
+        if (bytes <= _keptBytes) return;
+        _keptBytes = Math.Max(bytes, Math.Min(_keptBytes * 2, MostKept));
+        if (_kept == 0) _kept = GL.GenBuffer();
+        GL.BindBuffer(BufferTarget.ShaderStorageBuffer, _kept);
+        GL.BufferData(BufferTarget.ShaderStorageBuffer, (IntPtr)_keptBytes, IntPtr.Zero, BufferUsageHint.DynamicCopy);
+        GL.BindBuffer(BufferTarget.ShaderStorageBuffer, 0);
+    }
+
+    public void EndKeeping() => _keeping = Keeping.No;
+
+    /// <summary>From here on the caller repeats the draws made since <see cref="BeginKeeping"/>, in the same order.</summary>
+    public void BeginRepeating() => (_keeping, _nextKept) = (Keeping.Repeat, 0);
+
+    private bool Repeating => _keeping == Keeping.Repeat && !Untested;
+
+    private void Repeat(Mesh mesh, Shader shader, bool instanced)
+    {
+        var draw = _keptDraws[_nextKept++];
+        shader.Use();
+        GL.BindBuffer(BufferTarget.DrawIndirectBuffer, _kept);
+        if (CountedDraws) GL.BindBuffer(ParameterBuffer, _kept);
+        mesh.DrawIndirect(draw.Most, CountedDraws, instanced, draw.Commands, draw.Count);
+    }
+
+    /// <summary>Takes the room for one more draw.</summary>
+    private Kept Keep(int most)
+    {
+        long commands = (_keptUsed + sizeof(uint) + _alignment - 1) / _alignment * _alignment;
+        var draw = new Kept(commands - sizeof(uint), commands, most);
+        _keptUsed = commands + (long)most * CommandBytes;
+        if (_keptUsed > _keptBytes) throw new InvalidOperationException("The depth prepass drew more clusters than it announced.");
+        _keptDraws.Add(draw);
+        return draw;
+    }
+
     private void MakeEntries()
     {
         if (_entryBuffer != 0) return;
@@ -251,11 +320,16 @@ internal sealed class ClusterCuller : IDisposable
             Software!.Shade();
             return true;
         }
+        if (Repeating)
+        {
+            Repeat(mesh, shader, instanced: false);
+            return true;
+        }
         var software = SoftwareEntry(mesh, 1, solid);
         if (software != null) Software!.AddCopy(model);
         if (!Run(mesh, 1, software)) return true;
         shader.Use();
-        mesh.DrawIndirect(Commands(mesh.Clusters!, 1), CountedDraws, instanced: false);
+        mesh.DrawIndirect(Commands(mesh.Clusters!, 1), CountedDraws, instanced: false, _drawFrom);
         return true;
     }
 
@@ -273,6 +347,12 @@ internal sealed class ClusterCuller : IDisposable
                 continue;
             }
             var part = copies.Slice(first, Math.Min(chunk, copies.Length - first));
+            if (Repeating)
+            {
+                SendAttributes(part);
+                Repeat(mesh, shader, instanced: true);
+                continue;
+            }
             if (_cull.Length < part.Length) _cull = new CullInstance[Math.Max(part.Length, _cull.Length * 2)];
             // A copy scaled flat has no inverse: it has nothing to show either, and gets no command
             for (int i = 0; i < part.Length; i++)
@@ -283,11 +363,17 @@ internal sealed class ClusterCuller : IDisposable
                 foreach (ref readonly var copy in part) Software!.AddCopy(copy);
             if (!Run(mesh, part.Length, software)) continue;
             shader.Use();
-            GL.BindBuffer(BufferTarget.ArrayBuffer, _attributes);
-            GL.BufferData(BufferTarget.ArrayBuffer, part.Length * Marshal.SizeOf<InstanceData>(),
-                ref MemoryMarshal.GetReference(part), BufferUsageHint.StreamDraw);
-            mesh.DrawIndirect(Commands(lod, part.Length), CountedDraws, instanced: true);
+            SendAttributes(part);
+            mesh.DrawIndirect(Commands(lod, part.Length), CountedDraws, instanced: true, _drawFrom);
         }
+    }
+
+    // Leaves the buffer bound, for the draw to read
+    private void SendAttributes(ReadOnlySpan<InstanceData> copies)
+    {
+        GL.BindBuffer(BufferTarget.ArrayBuffer, _attributes);
+        GL.BufferData(BufferTarget.ArrayBuffer, copies.Length * Marshal.SizeOf<InstanceData>(),
+            ref MemoryMarshal.GetReference(copies), BufferUsageHint.StreamDraw);
     }
 
     /// <summary>The draw's place on the software rasterizer's list (null: nothing goes to it now).</summary>
@@ -428,15 +514,18 @@ internal sealed class ClusterCuller : IDisposable
         GL.BufferData(BufferTarget.ShaderStorageBuffer, copies * Marshal.SizeOf<CullInstance>(), _cull, BufferUsageHint.StreamDraw);
 
         long bytes = (long)Commands(lod, copies) * CommandBytes;
-        GL.BindBuffer(BufferTarget.ShaderStorageBuffer, _commands);
-        if (bytes > _commandBytes)
+        var kept = _keeping == Keeping.Keep && !Untested ? Keep(Commands(lod, copies)) : (Kept?)null;
+        int target = kept != null ? _kept : _commands;
+        _drawFrom = kept?.Commands ?? 0;
+        GL.BindBuffer(BufferTarget.ShaderStorageBuffer, target);
+        if (kept == null && bytes > _commandBytes)
         {
             _commandBytes = Math.Max(bytes, Math.Min(_commandBytes * 2, (long)MostCommands * CommandBytes));
             GL.BufferData(BufferTarget.ShaderStorageBuffer, (IntPtr)_commandBytes, IntPtr.Zero, BufferUsageHint.DynamicCopy);
         }
         uint zero = 0;
         if (!CountedDraws)
-            GL.ClearBufferSubData(BufferTarget.ShaderStorageBuffer, PixelInternalFormat.R32ui, IntPtr.Zero, (IntPtr)bytes,
+            GL.ClearBufferSubData(BufferTarget.ShaderStorageBuffer, PixelInternalFormat.R32ui, (IntPtr)_drawFrom, (IntPtr)bytes,
                 PixelFormat.RedInteger, PixelType.UnsignedInt, (IntPtr)0);
         GL.BindBuffer(BufferTarget.ShaderStorageBuffer, _counters);
         GL.BufferSubData(BufferTarget.ShaderStorageBuffer, IntPtr.Zero, sizeof(uint), ref zero);
@@ -466,7 +555,7 @@ internal sealed class ClusterCuller : IDisposable
         _shader.SetBool("uCones", ConeCulling && !Untested && GL.IsEnabled(EnableCap.CullFace));
         GL.BindBufferBase(BufferRangeTarget.ShaderStorageBuffer, 0, clusters);
         GL.BindBufferBase(BufferRangeTarget.ShaderStorageBuffer, 1, _instances);
-        GL.BindBufferBase(BufferRangeTarget.ShaderStorageBuffer, 2, _commands);
+        GL.BindBufferRange(BufferRangeTarget.ShaderStorageBuffer, 2, target, (IntPtr)_drawFrom, (IntPtr)bytes);
         GL.BindBufferBase(BufferRangeTarget.ShaderStorageBuffer, 3, _counters);
         if (mode == Mode.Late)
         {
@@ -480,7 +569,15 @@ internal sealed class ClusterCuller : IDisposable
                          MemoryBarrierFlags.BufferUpdateBarrierBit);
         for (int i = 0; i < 8; i++) GL.BindBufferBase(BufferRangeTarget.ShaderStorageBuffer, i, 0);
 
-        GL.BindBuffer(BufferTarget.DrawIndirectBuffer, _commands);
+        if (kept is { } draw && CountedDraws)
+        {
+            GL.BindBuffer(BufferTarget.CopyReadBuffer, _counters);
+            GL.BindBuffer(BufferTarget.CopyWriteBuffer, _kept);
+            GL.CopyBufferSubData(BufferTarget.CopyReadBuffer, BufferTarget.CopyWriteBuffer, IntPtr.Zero, (IntPtr)draw.Count, sizeof(uint));
+            GL.BindBuffer(BufferTarget.CopyReadBuffer, 0);
+            GL.BindBuffer(BufferTarget.CopyWriteBuffer, 0);
+        }
+        GL.BindBuffer(BufferTarget.DrawIndirectBuffer, target);
         if (CountedDraws) GL.BindBuffer(ParameterBuffer, _counters);
         return true;
     }
@@ -589,7 +686,7 @@ internal sealed class ClusterCuller : IDisposable
     {
         if (Current == this) Current = null;
         _shader.Dispose();
-        foreach (var buffer in new[] { _instances, _attributes, _commands, _counters, _rejected, _entryBuffer })
+        foreach (var buffer in new[] { _instances, _attributes, _commands, _counters, _rejected, _entryBuffer, _kept })
             if (buffer != 0) GL.DeleteBuffer(buffer);
         foreach (var (buffer, fence) in _readbacks)
         {

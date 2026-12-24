@@ -16,7 +16,9 @@ internal readonly record struct SurfaceState(
     /// True when no pixel of the surface can be cut away: its shape is that of its triangles. With a margin, as the
     /// compressed texture is a little off.
     /// </summary>
-    public bool IsSolid => Diffuse == null || Diffuse.LeastAlpha > AlphaCutoff + 0.05f;
+    public bool IsSolid => Solid(Diffuse, AlphaCutoff);
+
+    internal static bool Solid(Texture? diffuse, float cutoff) => diffuse == null || diffuse.LeastAlpha > cutoff + 0.05f;
 
     /// <summary>Sets the material uniforms and binds the maps; the program must already be in use.</summary>
     public void Apply(Shader shader)
@@ -39,6 +41,17 @@ internal readonly record struct SurfaceState(
         BindMap(shader, Occlusion, TextureUnit.Texture6, "uHasAO");
         BindMap(shader, EmissiveMap, TextureUnit.Texture15, "uHasEmissive");
         shader.SetVector3("uEmissive", Emissive);
+    }
+
+    /// <summary>The same for a program that only writes depth (depth.frag): just what cuts pixels away.</summary>
+    public void ApplyDepth(Shader shader)
+    {
+        bool cutout = !IsSolid;
+        shader.SetBool("uCutout", cutout);
+        if (!cutout) return;
+        shader.SetFloat("uAlphaCutoff", AlphaCutoff);
+        shader.SetVector2("uUvScale", UvScale);
+        Diffuse!.Bind(TextureUnit.Texture0);
     }
 
     private static void BindMap(Shader shader, Texture? texture, TextureUnit unit, string flag)

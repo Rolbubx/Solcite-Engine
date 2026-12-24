@@ -31,7 +31,7 @@ bool IsEditor = false;
 // in its Advanced mode, "--saail-fill" does all its probes in the first frame, and "--view Name" starts in a debug view
 // (DebugView).
 int maxFrames = 0, extraLights = 0, testMeshes = 0, denseMeshes = 0;
-bool sea = false, saailFill = false;
+bool sea = false, depthPrepass = false, saailFill = false;
 SaailQuality? saail = null;
 bool asail = false;
 var view = DebugView.Final;
@@ -64,6 +64,7 @@ for (int i = 1; i < argv.Length; i++)
     if (argv[i] == "--lights" && i + 1 < argv.Length && int.TryParse(argv[i + 1], out int lc)) extraLights = lc;   // stress test: N coloured lamps over the ground (every 8th a spot with a shadow)
     if (argv[i] == "--meshes" && i + 1 < argv.Length && int.TryParse(argv[i + 1], out int mc)) testMeshes = mc;   // speed test: N round shapes over the ground (see "--view TriangleScene")
     if (argv[i] == "--dense" && i + 1 < argv.Length && int.TryParse(argv[i + 1], out int dc)) denseMeshes = dc;   // speed test for SAOS: N shapes of 320,000 triangles ("--off Software" and "--off Streaming" to compare)
+    if (argv[i] == "--prepass") depthPrepass = true;   // always a depth prepass ("--off Prepass": never), to compare speed
     if (argv[i] == "--sea") sea = true;   // a sea instead of the ground, to look at the waves
     if (argv[i] == "--asail") asail = true;
     if (argv[i] is "--saail" or "--asail")
@@ -202,6 +203,8 @@ window.Initialize = w =>
     foreach (var name in offList) foreach (var e in w.Renderer.Post.Effects) if (e.Name == name) e.Enabled = false;
     if (offList.Contains("Software")) w.Renderer.SoftwareRaster = false;
     if (offList.Contains("Streaming")) w.Renderer.GeometryStreaming = false;
+    if (depthPrepass) w.Renderer.DepthPrepass = DepthPrepassMode.On;
+    if (offList.Contains("Prepass")) w.Renderer.DepthPrepass = DepthPrepassMode.Off;
     if (noReflect) { w.Renderer.ReflectionsEnabled = false; foreach (var water in w.Scene.Waters) water.ReflectionEnabled = false; }
     if (noSky) w.Renderer.SkyboxEnabled = false;
     if (shadowSoftness is { } softness && w.Scene.Sun is { } softSun) softSun.ShadowSoftness = softness;
