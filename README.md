@@ -250,6 +250,16 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 - **Video rendering.** Animate in code, press **Render** and get an `.mp4` (requires ffmpeg).
 - **Lean builds.** A shipped game contains the runtime it needs, never the editor. Native AOT is supported.
 
+## Frame rate
+
+| Scene | Average FPS | Frame time |
+|---|---|---|
+| Default scene (sun, clouds, post-processing) | **63** | 15.8 ms |
+| 200 unique meshes | **50** | 20.2 ms |
+| 200 unique meshes + SAAIL Medium | **37** | 26.7 ms |
+
+<sub>1280×720, VSync off, GTX 1060 6GB, Ryzen 5 2600, 16 GB RAM, Windows 10, `Game` build, adaptive quality on. Startup excluded.</sub>
+
 ## Features
 
 | Area | Included |
