@@ -21,7 +21,7 @@ Sculpt a world, script it, press Play and ship it.
 
 **[Windows installer](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteEngine-Editor-win-x64.msi)** ·
 **[Linux](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteEngine-Editor-linux-x64.zip)** ·
-**[Solcite Hub](#install-the-editor)** ·
+**[Solcite Hub](#solcite-hub)** ·
 **[Documentation](docs/REFERENCE.md)**
 
 </div>
@@ -277,6 +277,23 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 | **Assets** | FBX, glTF/GLB, OBJ, DAE, PNG, JPG, WAV, MP3, OGG, shareable packages (particles included) |
 | **Game systems** | C# scripting, HUDs and menus, positional audio, save data |
 
+## Solcite Hub
+
+**Your projects and your editor versions, in one window.**
+
+**[Windows](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteHub-win-x64.zip)** ·
+**[Linux](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteHub-linux-x64.zip)**
+
+Unzip it and run `SolciteHub`.
+
+- **Projects:** each with a picture of its last view, its name, folder, type (Game or Animation), engine version and when you
+  last opened it. Create one, add an existing folder or drop it on the window, and open it with the version you choose.
+- **Installs:** download editor versions from the releases, keep several side by side, pick a default and uninstall the ones
+  you no longer want. Editors you installed with the MSI or the downloader are found too.
+
+The Hub is a separate app and needs nothing else to start; the editors need the .NET 8 runtime. A project gets its picture
+once it has been saved or closed with editor 0.1.0.20 or newer.
+
 ## Getting started
 
 ### Install the editor
@@ -284,10 +301,7 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 Download it from the [latest release](https://github.com/Rolbubx/Solcite-Engine/releases/latest). It requires the
 .NET 8 runtime or newer.
 
-Or get **Solcite Hub** ([Windows](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteHub-win-x64.zip),
-[Linux](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteHub-linux-x64.zip)): unzip it and run
-`SolciteHub`. It lists your projects with a picture of each, and installs editor versions side by side. The Hub runs on its own;
-the editors it installs need the .NET 8 runtime.
+Or install it from [Solcite Hub](#solcite-hub).
 
 ### Build from source
 
