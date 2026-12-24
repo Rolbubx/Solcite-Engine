@@ -155,7 +155,7 @@ public sealed class Gamepad
 
     // ---- DualSense -------------------------------------------------------------------------------
 
-    /// <summary>True for a DualSense plugged in by USB: the only controller the trigger effects and <see cref="Rumble"/> reach.</summary>
+    /// <summary>True for a DualSense plugged in by USB: the only controller the trigger effects reach.</summary>
     public bool HasAdaptiveTriggers { get; internal set; }
 
     internal TriggerEffect LeftEffect { get; private set; }
@@ -168,7 +168,7 @@ public sealed class Gamepad
     /// <summary>Changes how R2 feels, until it is changed again: <c>pad.SetRightTriggerEffect(TriggerEffect.Weapon(0.3f, 0.6f, 1f))</c>.</summary>
     public void SetRightTriggerEffect(TriggerEffect effect) => RightEffect = effect;
 
-    /// <summary>Shakes a DualSense: the heavy motor and the light one (0 to 1), for <paramref name="seconds"/>.</summary>
+    /// <summary>Shakes the controller (Xbox, PlayStation and others with motors): the heavy motor and the light one (0 to 1), for <paramref name="seconds"/>.</summary>
     public void Rumble(float strong, float weak, float seconds) => PendingRumble = (strong, weak, seconds);
 
     /// <summary>Frees both triggers and stops the rumble.</summary>
@@ -422,12 +422,13 @@ internal sealed unsafe class Gamepads : IDisposable
     {
         var rumble = pad.PendingRumble;
         pad.PendingRumble = null;
-        if (!pad.HasAdaptiveTriggers) return;
 
+        // Every controller is told: SDL ignores the ones with no motors.
         if (!focused) rumble = (0f, 0f, 0f);
         if (rumble is { } r)
             SDL_RumbleGamepad(device.Handle, Motor(r.Strong), Motor(r.Weak), (uint)(Math.Clamp(r.Seconds, 0f, 60f) * 1000f));
 
+        if (!pad.HasAdaptiveTriggers) return;
         var left = focused ? pad.LeftEffect : TriggerEffect.Off;
         var right = focused ? pad.RightEffect : TriggerEffect.Off;
         if (left == device.Left && right == device.Right) return;

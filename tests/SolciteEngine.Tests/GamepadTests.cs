@@ -141,6 +141,51 @@ public class GamepadTests
         }
     }
 
+    private static readonly List<(ushort Low, ushort High)> Rumbles = new();
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static SDLBool CaptureRumble(IntPtr userdata, ushort low, ushort high)
+    {
+        Rumbles.Add((low, high));
+        return true;
+    }
+
+    [Fact]
+    public unsafe void AVirtualXboxPadRumbles()
+    {
+        using var pads = new Gamepads();
+        pads.Poll(focused: true); // starts SDL
+        var desc = new SDL_VirtualJoystickDesc
+        {
+            version = (uint)sizeof(SDL_VirtualJoystickDesc),
+            type = (ushort)SDL_JoystickType.SDL_JOYSTICK_TYPE_GAMEPAD,
+            vendor_id = 0x045E,
+            product_id = 0x02EA,
+            naxes = 6,
+            nbuttons = 15,
+            Rumble = &CaptureRumble,
+        };
+        var id = SDL_AttachVirtualJoystick(&desc);
+        Assert.NotEqual(default, id);
+        try
+        {
+            pads.Poll(focused: true);
+            var pad = pads[0];
+            Assert.False(pad.HasAdaptiveTriggers);
+
+            pad.Rumble(1f, 0f, 10f);
+            pads.Poll(focused: true);
+            Assert.Equal((ushort.MaxValue, (ushort)0), Rumbles[^1]);
+
+            pads.Silence();
+            Assert.Equal(((ushort)0, (ushort)0), Rumbles[^1]);
+        }
+        finally
+        {
+            SDL_DetachVirtualJoystick(id);
+        }
+    }
+
     [Fact]
     public void TheDPadAndAWorkAMenu()
     {
