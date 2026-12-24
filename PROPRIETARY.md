@@ -112,10 +112,10 @@ Single statements elsewhere that only call these components, hold their settings
 | `SolciteEngine/Core/Renderer.cs` | 58 to 60 | SAOS | fields `_clusterCuller`, `_software` and `_streamer` |
 | `SolciteEngine/Core/Renderer.cs` | 171 to 236 | SAOS | from `GpuClusters` to `Cones`, with their comments |
 | `SolciteEngine/Core/Renderer.cs` | 427 to 438 | SAOS | in `Render`: starting the cluster culler and geometry streaming |
-| `SolciteEngine/Core/Renderer.cs` | 528 to 534 | SAOS | in `Render`: starting cluster occlusion and the software rasterizer |
-| `SolciteEngine/Core/Renderer.cs` | 602 to 608 | SAOS | in `Render`: the end of the cluster frame |
-| `SolciteEngine/Core/Renderer.cs` | 724 to 784 | SAOS | from `_streaming` to the end of `DrawRejectedClusters` |
-| `SolciteEngine/Core/Renderer.cs` | 1569 to 1573 | SAOS | `ClusterError` |
+| `SolciteEngine/Core/Renderer.cs` | 529 to 535 | SAOS | in `Render`: starting cluster occlusion and the software rasterizer |
+| `SolciteEngine/Core/Renderer.cs` | 603 to 609 | SAOS | in `Render`: the end of the cluster frame |
+| `SolciteEngine/Core/Renderer.cs` | 725 to 785 | SAOS | from `_streaming` to the end of `DrawRejectedClusters` |
+| `SolciteEngine/Core/Renderer.cs` | 1570 to 1574 | SAOS | `ClusterError` |
 | `SolciteEngine/Core/Mesh.cs` | 39 to 61 | SAOS | from `Clusters` to `_clusterStart` |
 | `SolciteEngine/Core/Mesh.cs` | 77 to 122 | SAOS | from `LoadOrBuildLevels` to the end of `SetLevels` |
 | `SolciteEngine/Core/Mesh.cs` | 135 to 195 | SAOS | from `StartStreaming` to the end of `DropFull` |
@@ -133,8 +133,8 @@ Single statements elsewhere that only call these components, hold their settings
 | `SolciteEngine/Core/OcclusionCuller.cs` | 112 to 142 | SAOS | from `Latest` to the end of `Remember` |
 | `SolciteEngine/Core/IrradianceMaps.cs` | 104 to 111 | SAAIL | `SetShifts` |
 | `SolciteEngine/Shaders/lit.frag` | 1 to 4 | SAOS | the `SOFTWARE_RASTER` branch that includes `software_surface.glsl`, with the comment above it |
-| `SolciteEngine/Shaders/lit.frag` | 312 to 314 | SAOS | in `main`: the `SOFTWARE_RASTER` branch that calls `softwareSurface` |
-| `SolciteEngine/Shaders/lit.frag` | 449 to 450 | SAOS | in `main`: the `SOFTWARE_RASTER` branch of the puddles |
+| `SolciteEngine/Shaders/lit.frag` | 320 to 322 | SAOS | in `main`: the `SOFTWARE_RASTER` branch that calls `softwareSurface` |
+| `SolciteEngine/Shaders/lit.frag` | 458 to 459 | SAOS | in `main`: the `SOFTWARE_RASTER` branch of the puddles |
 | `SolciteEngine/Shaders/gi_probes.glsl` | 78 to 91 | SAAIL | `giReceived`, with its comment |
 | `SolciteEngine/Shaders/gi_probes.glsl` | 170 | SAAIL | in `gridLight`: the `uGiLevels > 1` line |
 | `SolciteEngine/UI/DebugUI.cs` | 58 to 77 | ASAIL | `DrawTriangleReport` |

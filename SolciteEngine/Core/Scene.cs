@@ -142,6 +142,9 @@ public sealed class Scene : IDisposable
     /// <summary>How hard it rains right now, 0..1 (from <see cref="Rain"/>).</summary>
     public float RainAmount => Rain?.Amount ?? 0f;
 
+    /// <summary>What shelters from the rain this frame, set by the renderer; null while dry.</summary>
+    internal RainMap? RainMap { get; set; }
+
     /// <summary>How wet the surfaces are, 0..1. Rises while it rains and slowly dries afterwards.</summary>
     public float Wetness { get; private set; }
 

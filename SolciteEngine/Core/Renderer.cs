@@ -497,6 +497,7 @@ public sealed partial class Renderer : IDisposable
         ShadowCascadesDrawn = 0;
         if (shadows) RenderShadowPass(scene.Sun!, camera);
         RenderLightShadows(scene, camera);
+        UpdateRainMap(scene, camera);
         _lights.Update(scene, _lightShadows, camera.Position);
 
         // From below, water only shows with the underwater effect
@@ -2012,6 +2013,7 @@ public sealed partial class Renderer : IDisposable
         SetFogUniforms(shader, scene);
         shader.SetFloat("uCloudStorm", scene.Storm);
         shader.SetFloat("uWetness", scene.Wetness);
+        RainMap.SetLitUniforms(shader, scene.RainMap);
         SetPuddleUniforms(shader);
         SetDecalUniforms(shader);
         SetIrradianceUniforms(shader);
@@ -2091,6 +2093,7 @@ public sealed partial class Renderer : IDisposable
         _probeFilter.Dispose();
         _irradianceCapture?.Dispose();
         DisposeSaail();
+        _rainMap?.Dispose();
         if (_emptyVertexArray != 0) GL.DeleteVertexArray(_emptyVertexArray);
         _sceneBuffer.Dispose();
         _resolveBuffer?.Dispose();
