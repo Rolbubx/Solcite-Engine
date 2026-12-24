@@ -42,6 +42,12 @@ public sealed class Scene : IDisposable
     /// <summary>Volumes of water that flows (see <see cref="FluidVolume"/>).</summary>
     public IReadOnlyList<FluidVolume> Fluids => _fluids;
 
+    /// <summary>The editor: flowing water meets the ground and settles while nothing else is simulated (the sources stay closed).</summary>
+    internal bool EditWater { get; set; }
+
+    /// <summary>With <see cref="EditWater"/>: it only meets the ground, and stands still.</summary>
+    internal bool HoldWater { get; set; }
+
     public Sun? Sun { get; set; }
     public List<PointLight> PointLights { get; } = new();
 
@@ -433,10 +439,11 @@ public sealed class Scene : IDisposable
         foreach (var obj in _updateBuffer) obj.Update(deltaTime);
         foreach (var obj in _updateBuffer) obj.LateUpdate(deltaTime); // cameras follow where things ended up
 
-        if (_fluids.Count > 0 && Simulate)
+        if (_fluids.Count > 0 && (Simulate || EditWater))
         {
             (_fluidWorld ??= new FluidWorld(this)).Sync();   // after everything moved, so the water meets things where they are
-            foreach (var fluid in _fluids) fluid.Update(deltaTime);
+            if (Simulate || !HoldWater)
+                foreach (var fluid in _fluids) if (fluid.Enabled) fluid.Update(deltaTime, pour: Simulate);
         }
 
         // Also while editing: the wind blows like the water moves
@@ -450,7 +457,7 @@ public sealed class Scene : IDisposable
                 if (obj.Enabled && !obj.EditorOnly && (obj.Scripts.Count > 0 || obj.OnUpdate != null) && obj.Model.Parts.Count > 0)
                     _moverBuffer.Add(obj);
             foreach (var water in _waters) if (water.Enabled) water.TrackMovers(_moverBuffer, deltaTime);
-            foreach (var fluid in _fluids) fluid.TrackMovers(_moverBuffer, deltaTime);
+            foreach (var fluid in _fluids) if (fluid.Enabled) fluid.TrackMovers(_moverBuffer, deltaTime);
         }
     }
 
@@ -473,7 +480,7 @@ public sealed class Scene : IDisposable
         float highest = float.MinValue;
         foreach (var fluid in _fluids)
         {
-            if (!fluid.TryGetSurface(position, out float surface) || surface <= highest) continue;
+            if (!fluid.Enabled || !fluid.TryGetSurface(position, out float surface) || surface <= highest) continue;
             highest = surface;
             found = fluid;
         }

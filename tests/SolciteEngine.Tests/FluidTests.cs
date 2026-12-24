@@ -674,4 +674,169 @@ public sealed class FluidTests
         Assert.Same(fluid, scene.FluidAt(Vector3.UnitY));
         Assert.Null(scene.FluidAt(new Vector3(8f, 1f, 0f)));
     }
+
+    // ---- the editor ----------------------------------------------------------------------------------
+
+    [Fact]
+    public void SavedWater_ComesBackWhereItWas_OnSeveralLayers()
+    {
+        var fluid = new FluidVolume(3f, 2f, -4f, 8f, 6f);
+        fluid.SetGround((x, z) => 2f + Hills(x, z) + 1f);
+        for (int x = 8; x < 16; x++)
+        for (int z = 4; z < 12; z++) fluid.SetColumn(x, z, new[] { new FluidSpan(2.1f, 3f), new FluidSpan(4f) });
+        fluid.AddWater(At(fluid, 10, 6, 2.2f), 1f, 1f);
+        fluid.AddWater(At(fluid, 10, 6), 2f, 1f);
+        Run(fluid, 2f);
+
+        var copy = new FluidVolume(3f, 2f, -4f, 8f, 6f);
+        copy.LoadWater(fluid.SaveWater());
+        Assert.Equal(fluid.TotalVolume, copy.TotalVolume, 0.002);
+        for (int z = 0; z < fluid.CellsZ; z++)
+        for (int x = 0; x < fluid.CellsX; x++)
+        foreach (float y in new[] { 2.2f, 50f })
+        {
+            if (fluid.GetDepth(At(fluid, x, z, y)) < 0.001f) continue;
+            Assert.Equal(Surface(fluid, x, z, y), Surface(copy, x, z, y), 0.001f);
+        }
+        Assert.Equal(fluid.SaveWater(), copy.SaveWater());
+    }
+
+    [Fact]
+    public void DamagedOrForeignWater_IsRefused_AndNothingChanges()
+    {
+        var fluid = new FluidVolume(0f, 0f, 0f, 8f, 8f);
+        fluid.AddWater(new Vector3(0f, 1f, 0f), 2f);
+        string saved = fluid.SaveWater();
+        var other = new FluidVolume(0f, 0f, 0f, 8f, 9f);
+        other.AddWater(new Vector3(0f, 1f, 0f), 1f);
+
+        Assert.Throws<InvalidDataException>(() => other.LoadWater(saved));
+        Assert.ThrowsAny<Exception>(() => fluid.LoadWater(saved[..(saved.Length / 8 * 4)]));
+        Assert.Equal(1f, other.TotalVolume, 0.001);
+        Assert.Equal(2f, fluid.TotalVolume, 0.001);
+    }
+
+    [Fact]
+    public void MovingAndResizing_LeavesTheWaterWhereItIsInTheWorld()
+    {
+        var fluid = new FluidVolume(0f, 0f, 0f, 16f, 16f);
+        fluid.Fill(new Vector3(0f, 1f, 0f), 1f);
+        fluid.AddWater(new Vector3(6f, 5f, 6f), 3f, 0.5f);
+        float tall = fluid.GetDepth(new Vector3(6f, 50f, 6f));
+
+        fluid.Width = 24f;
+        fluid.Position = new Vector3(4f, 0f, 0f);
+        Assert.Equal((96, 64), (fluid.CellsX, fluid.CellsZ));
+        Assert.Equal(new Vector3(-8f, 0f, -8f), fluid.Corner);
+        Assert.Equal(256f + 3f, fluid.TotalVolume, 0.01);
+        Assert.Equal(tall, fluid.GetDepth(new Vector3(6f, 50f, 6f)));
+        Assert.Equal(0f, fluid.GetDepth(new Vector3(12f, 50f, 0f)));
+
+        fluid.Position = new Vector3(12f, 0f, 0f);   // from x = 0 on
+        Assert.Equal(128f + 3f, fluid.TotalVolume, 0.01);
+
+        // Lower: the water comes down onto the new ground
+        fluid.CollideWithScene = true;
+        fluid.Position = new Vector3(12f, -1f, 0f);
+        Assert.Equal(1f, Surface(fluid, 0, 0), 0.001f);
+
+        fluid.Width = 1e9f;
+        Assert.Equal(FluidVolume.MaxCells, fluid.CellsX);
+    }
+
+    [Fact]
+    public void Fill_FillsOnlyTheHollow_ToTheLevel_AndDrainEmptiesIt()
+    {
+        var fluid = new FluidVolume(0f, 0f, 0f, 16f, 8f);
+        fluid.SetGround((x, z) => MathF.Abs(x) < 0.5f ? 2f : 0f);   // a wall between two basins
+        float added = fluid.Fill(new Vector3(-4f, 0.1f, 0f), 1f);
+
+        Assert.Equal(7.5f * 8f, added, 0.01f);
+        Assert.Equal(1f, Surface(fluid, 2, 2), 0.001f);
+        Assert.Equal(0f, fluid.GetDepth(new Vector3(4f, 1f, 0f)));
+        Run(fluid, 2f);
+        Assert.Equal(0, fluid.AwakeTiles);   // it was level already
+        Assert.Equal(0f, fluid.Fill(new Vector3(-4f, 0.1f, 0f), 0.5f));
+
+        fluid.Fill(new Vector3(4f, 0.1f, 0f), 0.5f);
+        Assert.Equal(60f, fluid.Drain(new Vector3(-4f, 0.1f, 0f)), 0.01f);
+        Assert.Equal(30f, fluid.TotalVolume, 0.01);
+        fluid.Clear();
+        Assert.Equal(0, fluid.TotalVolume);
+    }
+
+    [Fact]
+    public void ARay_FindsTheSurface_AndMissesDryGround()
+    {
+        var fluid = new FluidVolume(0f, 0f, 0f, 16f, 8f);
+        fluid.SetGround((x, z) => MathF.Abs(x) < 0.5f ? 2f : 0f);
+        fluid.Fill(new Vector3(-4f, 0.1f, 0f), 1f);
+
+        Assert.True(fluid.Raycast(new Ray(new Vector3(-4f, 11f, 0f), -Vector3.UnitY), 100f, out float down));
+        Assert.Equal(10f, down, 0.01f);
+        var slanted = new Vector3(1f, -1f, 0f).Normalized();
+        Assert.True(fluid.Raycast(new Ray(new Vector3(-8f, 5f, 0f), slanted), 100f, out float distance));
+        Assert.Equal(4f * MathF.Sqrt(2f), distance, 0.02f);
+        Assert.False(fluid.Raycast(new Ray(new Vector3(4f, 11f, 0f), -Vector3.UnitY), 100f, out _));
+        Assert.False(fluid.Raycast(new Ray(new Vector3(-4f, 11f, 0f), -Vector3.UnitY), 5f, out _));
+        Assert.False(fluid.Raycast(new Ray(new Vector3(40f, 11f, 0f), -Vector3.UnitY), 100f, out _));
+    }
+
+    [Fact]
+    public void WhileEditing_TheWaterMeetsTheGround_AndSettles_WithTheSourcesClosed()
+    {
+        var scene = new Scene { Simulate = false };
+        scene.Add(new GameObject(Primitives.Cube(1f), new Vector3(0f, 0.5f, 0f)) { Scale = new Vector3(4f, 1f, 4f) });
+        var fluid = new FluidVolume(0f, 0f, 0f, 16f, 16f) { Damping = 1f };
+        fluid.Sources.Add(new FluidSource { Position = new Vector3(5f, 1f, 5f), Rate = 1f });
+        fluid.AddWater(new Vector3(6f, 1f, 6f), 120f, 2f);
+        scene.Add(fluid);
+
+        scene.Update(1f / 60f);
+        Assert.Equal(0f, fluid.Position.Y);
+        Assert.True(fluid.GetDepth(new Vector3(6f, 1f, 6f)) > 1f);   // nobody edits: it stands as it was
+
+        scene.EditWater = scene.HoldWater = true;
+        for (int i = 0; i < 60; i++) scene.Update(1f / 60f);
+        Assert.True(fluid.GetDepth(new Vector3(6f, 1f, 6f)) > 1f);
+
+        scene.HoldWater = false;
+        for (int i = 0; i < 1800; i++) scene.Update(1f / 60f);
+        Assert.Equal(120f, fluid.TotalVolume, 0.05);
+        Assert.Equal(0.5f, fluid.GetDepth(new Vector3(-6f, 1f, -6f)), 0.01f);   // 120 m³ over 256 m² less the crate
+        Assert.True(fluid.GetDepth(new Vector3(0f, 1.5f, 0f)) < 0.01f);   // only wet on top
+
+        // Moved to where the crate is not: the ground is read again
+        fluid.Position = new Vector3(20f, 0f, 0f);
+        fluid.Position = Vector3.Zero;
+        scene.Update(1f / 60f);
+        fluid.AddWater(new Vector3(0f, 2f, 0f), 0.1f, 0.2f);
+        Assert.True(fluid.TryGetSurface(new Vector3(0f, 2f, 0f), out float onTop) && onTop > 1f);
+    }
+
+    [Fact]
+    public void DisabledWater_IsNotThere()
+    {
+        var scene = new Scene();
+        var fluid = new FluidVolume(0f, 0f, 0f, 8f, 8f) { Enabled = false };
+        fluid.AddWater(new Vector3(0f, 1f, 0f), 5f, 1f);
+        scene.Add(fluid);
+        string before = fluid.SaveWater();
+        for (int i = 0; i < 30; i++) scene.Update(1f / 60f);
+        Assert.Null(scene.FluidAt(new Vector3(0f, 1f, 0f)));
+        Assert.Equal(before, fluid.SaveWater());
+    }
+
+    [Fact]
+    public void CapturedWater_ComesBackAfterAResize()
+    {
+        var fluid = new FluidVolume(0f, 0f, 0f, 8f, 8f);
+        fluid.AddWater(new Vector3(0f, 1f, 0f), 5f, 1f);
+        var before = fluid.CaptureWater();
+        fluid.SetBox(new Vector3(9f, 1f, 0f), 4f, 4f, 0.5f);   // what a script may do while playing
+        fluid.RestoreWater(before);
+        Assert.Equal((32, 32, Vector3.Zero), (fluid.CellsX, fluid.CellsZ, fluid.Position));
+        Assert.Equal(5.0, fluid.TotalVolume, 0.01);
+        Assert.Same(before, fluid.CaptureWater());
+    }
 }

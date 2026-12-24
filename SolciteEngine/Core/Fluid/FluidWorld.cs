@@ -43,6 +43,7 @@ internal sealed class FluidWorld
     {
         public required bool[] Dirty;   // per tile
         public int TilesX, TilesZ;
+        public int Version;             // of the volume's ground
         public bool Any;
     }
 
@@ -64,15 +65,16 @@ internal sealed class FluidWorld
     {
         _sync++;
         TilesShaped = 0;
-        foreach (var volume in _volumes.Keys.Where(v => !v.CollideWithScene || !_scene.Fluids.Contains(v)).ToArray())
+        foreach (var volume in _volumes.Where(p => !p.Key.CollideWithScene || !p.Key.Enabled || p.Value.Version != p.Key.GroundVersion ||
+                     !_scene.Fluids.Contains(p.Key)).Select(p => p.Key).ToArray())
             _volumes.Remove(volume);
         foreach (var volume in _scene.Fluids)
         {
-            if (!volume.CollideWithScene || _volumes.ContainsKey(volume)) continue;
+            if (!volume.CollideWithScene || !volume.Enabled || _volumes.ContainsKey(volume)) continue;
             int tilesX = (volume.CellsX + Size - 1) / Size, tilesZ = (volume.CellsZ + Size - 1) / Size;
             var dirty = new bool[tilesX * tilesZ];
             Array.Fill(dirty, true);
-            _volumes[volume] = new Shaped { Dirty = dirty, TilesX = tilesX, TilesZ = tilesZ, Any = true };
+            _volumes[volume] = new Shaped { Version = volume.GroundVersion, Dirty = dirty, TilesX = tilesX, TilesZ = tilesZ, Any = true };
         }
         if (_volumes.Count == 0) return;
 

@@ -20,6 +20,7 @@ internal sealed class FluidRenderer : IDisposable
     private sealed class Copy : IDisposable
     {
         public readonly int[] Textures = new int[5];   // floors, ceilings, depths, flows along x and z
+        public FluidSolver? Solver;                     // whose arrays they are: another one when the volume was resized
         public int Layers;
         public int BlocksX, BlocksZ;
         public bool[][] Ledges = Array.Empty<bool[]>();   // per layer, per block: some ground steps down in it
@@ -66,6 +67,7 @@ internal sealed class FluidRenderer : IDisposable
     /// <summary>True if any of it can be seen: there is water, in view.</summary>
     public static bool Visible(FluidVolume volume, Frustum? frustum)
     {
+        if (!volume.Enabled) return false;
         if (frustum is { } f && !f.Intersects(Box(volume, 0, 0, volume.CellsX + 1, volume.CellsZ + 1))) return false;
         foreach (var tiles in volume.Solver.Tiles)
             foreach (var tile in tiles)
@@ -205,7 +207,7 @@ internal sealed class FluidRenderer : IDisposable
     {
         var solver = volume.Solver;
         if (!_copies.TryGetValue(volume, out var copy)) _copies[volume] = copy = new Copy();
-        bool all = copy.Layers != solver.Layers.Count;
+        bool all = copy.Layers != solver.Layers.Count || copy.Solver != solver;
         if (all) Create(copy, volume);
 
         GL.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
@@ -240,6 +242,7 @@ internal sealed class FluidRenderer : IDisposable
     private static void Create(Copy copy, FluidVolume volume)
     {
         copy.Dispose();
+        copy.Solver = volume.Solver;
         copy.Layers = volume.Solver.Layers.Count;
         copy.BlocksX = volume.CellsX / Block + 1;
         copy.BlocksZ = volume.CellsZ / Block + 1;

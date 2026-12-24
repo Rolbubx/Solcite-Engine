@@ -36,6 +36,11 @@ public static class SceneCapture
             scene.Remove(scene.Waters.ToArray());
             scene.Add(list);
         });
+        state.AddList(scene, "fluids", scene.Fluids, list =>
+        {
+            scene.Remove(scene.Fluids.ToArray());
+            scene.Add(list);
+        });
         state.AddList(scene, "sounds", scene.Sounds, list =>
         {
             scene.Remove(scene.Sounds.Except(list).ToArray());
@@ -62,6 +67,16 @@ public static class SceneCapture
             state.Resources.Add(water);
             Named(state, water, water.Name, v => water.Name = v);
             Parameters(state, water);
+        }
+        foreach (var fluid in scene.Fluids)
+        {
+            Named(state, fluid, fluid.Name, v => fluid.Name = v);
+            state.Add(fluid, "box", (fluid.Position, fluid.Width, fluid.Depth, fluid.CellSize), v => fluid.SetBox(v.Position, v.Width, v.Depth, v.CellSize));
+            Parameters(state, fluid, "Position", "Width", "Depth", "CellSize");
+            state.AddList(fluid, "sources", fluid.Sources, list => Replace(fluid.Sources, list));
+            foreach (var source in fluid.Sources) Parameters(state, source);
+            // After the box. Only what someone does to the water is a step, not where it runs by itself
+            state.Add(fluid, "water", fluid.CaptureWater(), fluid.RestoreWater);
         }
         foreach (var sound in scene.Sounds)
         {

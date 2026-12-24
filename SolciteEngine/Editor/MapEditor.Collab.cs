@@ -228,6 +228,7 @@ public sealed partial class MapEditor
         }
         else if (removed is Light light && SelectedLight == light) SelectLight(null);
         else if (removed is Water water && SelectedWater == water) SelectWater(null);
+        else if (removed is Core.Fluid.FluidVolume fluid && SelectedFluid == fluid) SelectFluid(null);
     }
 
     // ---- per frame (called from Update) ------------------------------------------------------------

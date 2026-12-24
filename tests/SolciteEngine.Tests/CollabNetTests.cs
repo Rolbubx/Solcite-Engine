@@ -1,3 +1,4 @@
+using OpenTK.Mathematics;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using SolciteEngine.Editor.Collab;
@@ -161,5 +162,50 @@ public class CollabAccessTests
         Assert.Equal(8777, found!.Value.port);
 
         Assert.Null(await CollabDiscovery.FindAsync("ZZZZ-nobody", 600, port));
+    }
+
+    [Fact]
+    public void FlowingWater_IsTheSameOnBothMachines_AndDoesNotEcho()
+    {
+        var hostScene = new Core.Scene { Simulate = false };
+        var guestScene = new Core.Scene { Simulate = false };
+        var said = new List<string>();
+        CollabSync Sync(Core.Scene scene) => new(() => scene, null, _ => null, (text, _) => said.Add(text), _ => { });
+        var host = Sync(hostScene);
+        var guest = Sync(guestScene);
+        // As it goes over the wire: text
+        void Send(CollabSync from, CollabSync to, bool slow = true)
+        {
+            foreach (var op in from.Poll(slow)) to.Apply(JsonNode.Parse(op.ToJsonString())!.AsObject());
+        }
+
+        var fluid = new Core.Fluid.FluidVolume(1f, 2f, 3f, 8f, 6f, 0.5f) { Name = "River" };
+        fluid.AddWater(new Vector3(1f, 3f, 3f), 5f, 1f);
+        fluid.Sources.Add(new Core.Fluid.FluidSource { Rate = 0.7f });
+        hostScene.Add(fluid);
+        host.Prime();
+        guest.ApplySnapshot(JsonNode.Parse(host.Snapshot().ToJsonString())!.AsObject());
+
+        var mirror = Assert.Single(guestScene.Fluids);
+        Assert.Equal(("River", 16, 12, 0.5f), (mirror.Name, mirror.CellsX, mirror.CellsZ, mirror.CellSize));
+        Assert.Equal(5.0, mirror.TotalVolume, 0.01);
+        Assert.Equal(0.7f, Assert.Single(mirror.Sources).Rate);
+        Assert.Empty(guest.Poll(slow: true));
+        for (int i = 0; i < 60; i++) fluid.Step();
+        Assert.Empty(host.Poll(slow: true));   // each machine lets it flow by itself
+
+        // The guest pours and makes it bigger
+        mirror.SetBox(new Vector3(1f, 2f, 3f), 12f, 6f, 0.5f);
+        mirror.AddWater(new Vector3(1f, 3f, 3f), 2f, 1f);
+        Send(guest, host, slow: false);
+        Send(guest, host);
+        Assert.Equal(12f, fluid.Width);
+        Assert.Equal(7.0, fluid.TotalVolume, 0.01);
+        Assert.Empty(host.Poll(slow: true));
+
+        hostScene.Remove(fluid);
+        Send(host, guest);
+        Assert.Empty(guestScene.Fluids);
+        Assert.Empty(said);
     }
 }

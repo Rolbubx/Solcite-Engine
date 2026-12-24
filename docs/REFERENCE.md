@@ -260,7 +260,7 @@ the editor compiles the saved game in memory and shows the map as it was left.
 |---|---|
 | **Fly** | hold the right mouse button and use WASD / QE, Shift to sprint, scroll to zoom |
 | **Import models** | drop `.fbx` `.gltf` `.glb` `.obj` `.dae` files from your file manager onto the window; they load from where they are and are copied into `Assets/Models/` on Save |
-| **Add things** | the **+** button of the **Hierarchy** (shapes, point light, water, player, camera, sound), or drag a tile from the **Project** panel into the viewport (it lands where the mouse points) |
+| **Add things** | the **+** button of the **Hierarchy** (shapes, point light, water that lies or flows, player, camera, sound), or drag a tile from the **Project** panel into the viewport (it lands where the mouse points) |
 | **Select** | click an object or light in the viewport, or pick anything in the **Hierarchy**: objects, lights, water, sounds, the scene's **Volume** (post-processing) and **Environment** (sun, sky, rain, fog). The **Inspector** edits whatever is selected |
 | **Move / Rotate / Scale** | tools **W / E / R** (Q = select). **Drag an object itself** to slide it over the ground (Shift + drag = up/down; works with Q and W). Arrows move along one axis, rings rotate, cube handles scale per axis and the centre cube scales uniformly. The toolbar switches World/Local axes and turns on **Snap** (moves land on the grid; steps in the gear menu) |
 | **Player and camera** | **Hierarchy > + > Player** adds a capsule tagged `Player` that walks with WASD/arrows (Shift runs, Space jumps), plus a **Camera** that follows it; **Camera** adds one on its own. Pick the camera's **Mode** in the Inspector: ThirdPerson, FirstPerson, TopDown or Fixed |
@@ -1727,13 +1727,33 @@ water, and right at a shore with surf the waterline can be a little off the wave
 ### Water that flows (`FluidVolume`)
 
 `Water` is a surface with waves. A `FluidVolume` is an amount of water that runs downhill, fills holes, pours over ledges and
-comes to rest level, held back by the terrains and solid objects of the scene. For now it is made from code:
+comes to rest level, held back by the terrains and solid objects of the scene.
+
+**In the editor**: **+** in the Hierarchy > **Water (flowing)** adds a 16 x 16 m volume in front of the camera, still dry, with the
+water brush in hand. The blue box is the part of the world where water can be.
+
+- **Pour**: left-drag inside the box; hold Shift to take water away. **Fill**: click in a hollow and it fills up, level, to `Depth`
+  above that point; Shift+click empties the whole pool. The brush is also in the Terrain tool (T), next to Grass.
+- The water flows while you edit, until it rests. That is how the game starts, and how it is saved. Switch **Flows while editing**
+  off to make it stand still until Play, for a wave or a block of water that falls when the game starts.
+- **Sources** pour or drain (`Rate` below 0) while the game runs, not while you edit. Click a marker and drag it with the Move tool (W).
+- Move (W) and Scale (R) change the box, not the water: it stays where it is in the world, and what is left outside is gone. The
+  edges hold water like walls. `Lowest level` is flat ground at the bottom of the box: keep it under the terrain.
+- `Column size` is the detail: half the size is about eight times the work.
+- **Stop** puts the water back as it was before **Play**. Undo takes back what you pour, fill or resize, not where the water ran
+  by itself. In a live collaboration everyone gets the water as it was last edited, and it settles on each computer.
+
+From code:
 
 ```csharp
 var river = new FluidVolume(x, ground, z, width, depth);   // ground: under everything the water can reach
 river.Sources.Add(new FluidSource { Position = spring, Rate = 0.5f });   // m³ per second; below 0 it drains
 Scene.Add(river);
+river.Fill(pond, level);   // the hollow there, up to a height: it lies still at once
 ```
+
+`Position`, `Width`, `Depth` and `CellSize` can be changed later (not every frame: the whole volume is worked out again).
+`SaveWater()` gives where the water is as text, and `LoadWater(text)` puts it back.
 
 From scripts (positions are in the world; amounts in cubic metres, a bucket is 0.01):
 

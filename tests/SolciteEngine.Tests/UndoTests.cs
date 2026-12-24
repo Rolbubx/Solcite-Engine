@@ -1,3 +1,4 @@
+using SolciteEngine.Core.Fluid;
 using OpenTK.Mathematics;
 using SolciteEngine.Core;
 using SolciteEngine.Editor.Undo;
@@ -176,5 +177,45 @@ public sealed class UndoTests
         Assert.Same(label, Assert.Single(panel.Children));
         history.Undo();
         Assert.Equal("Label", label.Text);
+    }
+
+    [Fact]
+    public void UndoesPouringResizingAndSources_ButNotWhatTheWaterDoesByItself()
+    {
+        var (scene, history, _) = Setup();
+        var fluid = new FluidVolume(0f, 0f, 0f, 8f, 8f);
+        scene.Add(fluid);
+        history.Commit();
+
+        fluid.AddWater(new Vector3(0f, 1f, 0f), 4f, 1f);
+        Assert.True(history.Commit());
+        for (int i = 0; i < 120; i++) fluid.Step();
+        Assert.False(history.Commit());   // it only flowed
+
+        fluid.SetBox(new Vector3(2f, -1f, 0f), 4f, 8f, 0.25f);
+        history.Commit();
+        Assert.True(fluid.TotalVolume < 3.9);
+        fluid.Sources.Add(new FluidSource { Rate = 2f });
+        history.Commit();
+        fluid.Sources[0].Rate = 3f;
+        history.Commit();
+
+        history.Undo();
+        Assert.Equal(2f, fluid.Sources[0].Rate);
+        history.Undo();
+        Assert.Empty(fluid.Sources);
+        history.Undo();
+        Assert.Equal((32, 32, Vector3.Zero), (fluid.CellsX, fluid.CellsZ, fluid.Position));
+        Assert.Equal(4.0, fluid.TotalVolume, 0.01);
+        history.Undo();
+        Assert.Equal(0.0, fluid.TotalVolume);
+        history.Redo();
+        Assert.Equal(4.0, fluid.TotalVolume, 0.01);
+
+        scene.Remove(fluid);
+        history.Commit();
+        history.Undo();
+        Assert.Same(fluid, Assert.Single(scene.Fluids));
+        Assert.Equal(4.0, fluid.TotalVolume, 0.01);
     }
 }

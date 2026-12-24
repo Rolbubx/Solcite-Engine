@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using OpenTK.Mathematics;
 
 namespace SolciteEngine.Core.Fluid;
@@ -40,7 +41,12 @@ public sealed class FluidVolume
 
     private const int MaxStepsPerUpdate = 5;
 
-    private readonly FluidSolver _solver;
+    /// <summary>The most columns on a side that <see cref="Width"/> and <see cref="Depth"/> can be set to (512 m of 25 cm columns).</summary>
+    public const int MaxCells = 2048;
+
+    private FluidSolver _solver;
+    private Vector3 _center;
+    private WaterState? _captured;
     private readonly List<(int x, int z, int layer)> _disc = new();
     private float _accumulator;
 
@@ -52,28 +58,130 @@ public sealed class FluidVolume
     {
         if (!(cellSize >= 0.01f)) throw new ArgumentOutOfRangeException(nameof(cellSize), "Cells must be at least 1 cm wide.");
         if (!(width > 0f && depth > 0f)) throw new ArgumentOutOfRangeException(nameof(width), "The volume needs a size.");
-        CellSize = cellSize;
-        CellsX = Math.Max(1, (int)MathF.Ceiling(width / cellSize - 1e-3f));
-        CellsZ = Math.Max(1, (int)MathF.Ceiling(depth / cellSize - 1e-3f));
-        Corner = new Vector3(x - CellsX * cellSize * 0.5f, ground, z - CellsZ * cellSize * 0.5f);
-        _solver = new FluidSolver(Tiles(CellsX), Tiles(CellsZ), cellSize);
+        _center = new Vector3(x, ground, z);
+        CellsX = Cells(width, cellSize);
+        CellsZ = Cells(depth, cellSize);
+        _cellSize = cellSize;
+        Corner = CornerOf(_center, CellsX, CellsZ, cellSize);
+        _solver = Flat();
+    }
 
-        var layer = _solver.Layers[0];
-        for (int cz = 0; cz < CellsZ; cz++) Array.Clear(layer.Floor, _solver.Cell(0, cz), CellsX);
+    private static int Cells(float size, float cellSize) => Math.Max(1, (int)MathF.Ceiling(size / cellSize - 1e-3f));
+
+    private static Vector3 CornerOf(Vector3 center, int cellsX, int cellsZ, float cellSize) =>
+        new(center.X - cellsX * cellSize * 0.5f, center.Y, center.Z - cellsZ * cellSize * 0.5f);
+
+    private FluidSolver Flat()
+    {
+        var solver = new FluidSolver(Tiles(CellsX), Tiles(CellsZ), CellSize);
+        for (int z = 0; z < CellsZ; z++) Array.Clear(solver.Layers[0].Floor, solver.Cell(0, z), CellsX);
+        return solver;
     }
 
     private static int Tiles(int cells) => (cells + FluidTile.Size - 1) / FluidTile.Size;
 
     // ---- settings ------------------------------------------------------------------------------------
 
-    /// <summary>Width of a column in metres.</summary>
-    public float CellSize { get; }
+    public string Name { get; set; } = "Flowing water";
 
-    public int CellsX { get; }
-    public int CellsZ { get; }
+    /// <summary>Off = it stands still, is not drawn, and nothing in the scene notices it.</summary>
+    public bool Enabled { get; set; } = true;
 
-    /// <summary>The corner with the smallest x and z, at the height of the ground given at the start.</summary>
-    public Vector3 Corner { get; }
+    private float _cellSize;
+
+    /// <summary>
+    /// The middle of the volume, at the height of its flat ground. This, <see cref="Width"/>, <see cref="Depth"/> and
+    /// <see cref="CellSize"/> say which part of the world is simulated: the water stays where it is in the world when they
+    /// change, and what is left outside is gone. The whole volume is worked out again, so do not change them every frame.
+    /// </summary>
+    public Vector3 Position
+    {
+        get => _center;
+        set => Reshape(value, CellsX, CellsZ, CellSize);
+    }
+
+    /// <summary>Metres along x, in whole columns (see <see cref="Position"/>).</summary>
+    public float Width
+    {
+        get => CellsX * CellSize;
+        set => Reshape(_center, Cells(Math.Clamp(value, CellSize, MaxCells * CellSize), CellSize), CellsZ, CellSize);
+    }
+
+    /// <summary>Metres along z, in whole columns (see <see cref="Position"/>). For the depth of the water: <see cref="GetDepth"/>.</summary>
+    public float Depth
+    {
+        get => CellsZ * CellSize;
+        set => Reshape(_center, CellsX, Cells(Math.Clamp(value, CellSize, MaxCells * CellSize), CellSize), CellSize);
+    }
+
+    /// <summary>
+    /// Width of a column in metres (at least 1 cm). Half as wide shows finer flows, for about eight times the work. The
+    /// amount of water is only kept roughly when it changes.
+    /// </summary>
+    public float CellSize
+    {
+        get => _cellSize;
+        set
+        {
+            float size = MathF.Max(MathF.Max(value, 0.01f), MathF.Max(Width, Depth) / MaxCells);
+            Reshape(_center, Cells(Width, size), Cells(Depth, size), size);
+        }
+    }
+
+    /// <summary>Place and size in one go (see <see cref="Position"/>).</summary>
+    internal void SetBox(Vector3 position, float width, float depth, float cellSize)
+    {
+        cellSize = MathF.Max(MathF.Max(cellSize, 0.01f), MathF.Max(width, depth) / MaxCells);
+        Reshape(position, Cells(MathF.Max(width, cellSize), cellSize), Cells(MathF.Max(depth, cellSize), cellSize), cellSize);
+    }
+
+    public int CellsX { get; private set; }
+    public int CellsZ { get; private set; }
+
+    /// <summary>The corner with the smallest x and z, at the height of the flat ground.</summary>
+    public Vector3 Corner { get; private set; }
+
+    /// <summary>Goes up when the ground must be read from the scene again, everywhere.</summary>
+    internal int GroundVersion { get; private set; }
+
+    private void Reshape(Vector3 center, int cellsX, int cellsZ, float cellSize)
+    {
+        if (!float.IsFinite(center.X + center.Y + center.Z + cellSize)) return;
+        if (center == _center && cellsX == CellsX && cellsZ == CellsZ && cellSize == CellSize) return;
+        var old = _solver;
+        var (oldCorner, oldX, oldZ, oldSize) = (Corner, CellsX, CellsZ, CellSize);
+        (_center, CellsX, CellsZ, _cellSize) = (center, cellsX, cellsZ, cellSize);
+        Corner = CornerOf(center, cellsX, cellsZ, cellSize);
+        _solver = Flat();
+
+        // Every column takes the spaces and the water of the old one that was there
+        Span<FluidSpan> spans = stackalloc FluidSpan[MaxLayers];
+        Span<float> depths = stackalloc float[MaxLayers];
+        for (int z = 0; z < cellsZ; z++)
+        for (int x = 0; x < cellsX; x++)
+        {
+            var middle = ColumnCenter(x, z);
+            int ox = (int)MathF.Floor((middle.X - oldCorner.X) / oldSize + 1e-3f), oz = (int)MathF.Floor((middle.Y - oldCorner.Z) / oldSize + 1e-3f);
+            if (ox < 0 || oz < 0 || ox >= oldX || oz >= oldZ) continue;
+            int from = old.Cell(ox, oz), count = 0;
+            bool wet = false;
+            foreach (var layer in old.Layers)
+            {
+                if (layer.Floor[from] >= FluidSolver.Solid) continue;
+                float ceiling = layer.Ceiling[from] >= FluidSolver.Solid ? float.PositiveInfinity : layer.Ceiling[from] + oldCorner.Y;
+                depths[count] = layer.Depth[from];
+                wet |= depths[count] > 0f;
+                spans[count++] = new FluidSpan(layer.Floor[from] + oldCorner.Y, ceiling);
+            }
+            if (!wet && CollideWithScene) continue;   // the ground is read again anyway
+            ChangeColumn(x, z, spans[..count]);
+            for (int i = 0; i < count; i++)
+                if (depths[i] > 0f) AddDepth(x, z, i, depths[i]);
+        }
+        WaterEdited();
+        GroundVersion++;
+        _movers.Clear();
+    }
 
     /// <summary>In m/s².</summary>
     public float Gravity { get; set; } = 9.81f;
@@ -145,22 +253,27 @@ public sealed class FluidVolume
     // ---- time ----------------------------------------------------------------------------------------
 
     /// <summary>Moves the water on by <paramref name="deltaTime"/> seconds, in fixed steps.</summary>
-    public void Update(float deltaTime)
+    public void Update(float deltaTime) => Update(deltaTime, pour: true);
+
+    /// <summary><paramref name="pour"/>: the sources are open (they are closed while the scene is edited).</summary>
+    internal void Update(float deltaTime, bool pour)
     {
         _accumulator = MathF.Min(_accumulator + MathF.Max(deltaTime, 0f), MaxStepsPerUpdate * FixedDelta);
         while (_accumulator >= FixedDelta)
         {
             _accumulator -= FixedDelta;
-            Step();
+            Step(pour);
         }
     }
 
     /// <summary>One fixed step of <see cref="FixedDelta"/> seconds.</summary>
-    public void Step()
+    public void Step() => Step(pour: true);
+
+    private void Step(bool pour)
     {
         foreach (var source in Sources)
         {
-            if (!source.Enabled || source.Rate == 0f) continue;
+            if (!pour || !source.Enabled || source.Rate == 0f) continue;
             if (source.Rate > 0f) AddWater(source.Position, source.Rate * FixedDelta, source.Radius);
             else RemoveWater(source.Position, -source.Rate * FixedDelta, source.Radius);
         }
@@ -336,6 +449,7 @@ public sealed class FluidVolume
         if (_disc.Count == 0) return 0f;
         float depth = volume / (_disc.Count * CellSize * CellSize);
         foreach (var (x, z, layer) in _disc) AddDepth(x, z, layer, depth);
+        WaterEdited();
         return volume;
     }
 
@@ -353,8 +467,228 @@ public sealed class FluidVolume
             _solver.Layers[layer].Depth[_solver.Cell(x, z)] *= 1f - part;
             _solver.Wake(_solver.TileOf(layer, x, z));
         }
+        WaterEdited();
         return there * part;
     }
+
+    /// <summary>
+    /// Fills the hollow under <paramref name="position"/> up to world height <paramref name="level"/>: everything the water
+    /// can reach from there without rising above that level, so it lies still. Returns the m³ that were added.
+    /// </summary>
+    public float Fill(Vector3 position, float level) => Fill(position, level, out _);
+
+    /// <summary><paramref name="atEdge"/>: the water reaches a border of the volume.</summary>
+    internal float Fill(Vector3 position, float level, out bool atEdge)
+    {
+        atEdge = false;
+        level -= Corner.Y;
+        float added = 0f;
+        foreach (var (x, z, layer) in Flood(position, (l, cell) => level))
+        {
+            atEdge |= x == 0 || z == 0 || x == CellsX - 1 || z == CellsZ - 1;
+            var l = _solver.Layers[layer];
+            float more = level - l.Floor[_solver.Cell(x, z)] - l.Depth[_solver.Cell(x, z)];
+            if (more <= 0f) continue;
+            AddDepth(x, z, layer, more);
+            added += more;
+        }
+        WaterEdited();
+        return added * CellSize * CellSize;
+    }
+
+    /// <summary>Takes away all the water that is joined to the water at <paramref name="position"/>. Returns the m³ there were.</summary>
+    public float Drain(Vector3 position)
+    {
+        float taken = 0f;
+        foreach (var (x, z, layer) in Flood(position, (l, cell) => l.Depth[cell] > FluidSolver.Film ? l.Floor[cell] + l.Depth[cell] : float.MinValue))
+        {
+            ref float depth = ref _solver.Layers[layer].Depth[_solver.Cell(x, z)];
+            taken += depth;
+            depth = 0f;
+            _solver.Wake(_solver.TileOf(layer, x, z));
+        }
+        WaterEdited();
+        return taken * CellSize * CellSize;
+    }
+
+    /// <summary>Takes all the water away.</summary>
+    public void Clear()
+    {
+        for (int i = 0; i < _solver.Layers.Count; i++)
+        {
+            var layer = _solver.Layers[i];
+            Array.Clear(layer.Depth);
+            Array.Clear(layer.FlowX);
+            Array.Clear(layer.FlowZ);
+            foreach (var tile in _solver.Tiles[i])
+            {
+                tile.Deepest = 0f;
+                _solver.Wake(tile);
+            }
+        }
+        _accumulator = 0f;
+        _movers.Clear();
+        WaterEdited();
+    }
+
+    /// <summary>The spaces joined to the one under a position, where the water of each stands at <paramref name="level"/>.</summary>
+    private List<(int x, int z, int layer)> Flood(Vector3 position, Func<FluidLayer, int, float> level)
+    {
+        var found = new List<(int x, int z, int layer)>();
+        int px = (int)MathF.Floor((position.X - Corner.X) / CellSize), pz = (int)MathF.Floor((position.Z - Corner.Z) / CellSize);
+        if (!Find(position, out int first, out int start)) return found;
+        if (level(_solver.Layers[first], start) <= _solver.Layers[first].Floor[start]) return found;
+
+        var seen = new HashSet<(int x, int z, int layer)> { (px, pz, first) };
+        found.Add((px, pz, first));
+        for (int i = 0; i < found.Count; i++)
+        {
+            var (x, z, layer) = found[i];
+            var a = _solver.Layers[layer];
+            int cellA = _solver.Cell(x, z);
+            float levelA = level(a, cellA);
+            foreach (var side in Sides(x, z))
+            {
+                if (!Inside(side.x, side.z)) continue;
+                int cellB = _solver.Cell(side.x, side.z);
+                for (int j = 0; j < _solver.Layers.Count; j++)
+                {
+                    var b = _solver.Layers[j];
+                    float bottom = MathF.Max(a.Floor[cellA], b.Floor[cellB]);
+                    if (bottom >= MathF.Min(a.Ceiling[cellA], b.Ceiling[cellB])) continue;
+                    if (bottom >= levelA || level(b, cellB) <= b.Floor[cellB]) continue;
+                    if (seen.Add((side.x, side.z, j))) found.Add((side.x, side.z, j));
+                }
+            }
+        }
+        return found;
+    }
+
+    // ---- saving --------------------------------------------------------------------------------------------
+
+    private const byte SaveVersion = 1;
+    private const float SaveUnit = 0.0001f;   // heights are kept to a tenth of a millimetre
+
+    /// <summary>Where the water is, as compact text for <see cref="LoadWater"/>. Its movement is not kept.</summary>
+    public string SaveWater() => Convert.ToBase64String(WaterBytes());
+
+    /// <summary>
+    /// Puts the water back as <see cref="SaveWater"/> found it, at rest, in place of what is there. The volume must have the
+    /// same number of columns.
+    /// </summary>
+    public void LoadWater(string saved) => LoadWater(Convert.FromBase64String(saved));
+
+    /// <summary>Writes what <see cref="SaveWater"/> gives to a file.</summary>
+    public void SaveWaterFile(string file)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+        File.WriteAllBytes(file, WaterBytes());
+    }
+
+    /// <summary>Loads a file written by <see cref="SaveWaterFile"/> (a relative path is relative to the executable).</summary>
+    public void LoadWaterFile(string path) => LoadWater(File.ReadAllBytes(ModelCache.ResolvePath(path)));
+
+    // For every column how many of its spaces have water, then the floor, surface and ceiling of each: as the difference with
+    // the one before, which is small or 0 in a lake
+    private byte[] WaterBytes()
+    {
+        using var bytes = new MemoryStream();
+        using (var writer = new BinaryWriter(new DeflateStream(bytes, CompressionLevel.Optimal)))
+        {
+            writer.Write(SaveVersion);
+            writer.Write(CellsX);
+            writer.Write(CellsZ);
+            int lastFloor = 0, lastTop = 0;
+            for (int z = 0; z < CellsZ; z++)
+            for (int x = 0; x < CellsX; x++)
+            {
+                int cell = _solver.Cell(x, z);
+                byte count = 0;
+                foreach (var layer in _solver.Layers) if (layer.Depth[cell] >= SaveUnit) count++;
+                writer.Write(count);
+                if (count == 0) continue;
+                foreach (var layer in _solver.Layers)
+                {
+                    if (layer.Depth[cell] < SaveUnit) continue;
+                    int floor = Units(layer.Floor[cell]), top = Units(layer.Floor[cell] + layer.Depth[cell]);
+                    writer.Write7BitEncodedInt(ZigZag(floor - lastFloor));
+                    writer.Write7BitEncodedInt(ZigZag(top - lastTop));
+                    writer.Write7BitEncodedInt(layer.Ceiling[cell] >= FluidSolver.Solid ? 0 : Math.Max(Units(layer.Ceiling[cell]) - floor, 1));
+                    (lastFloor, lastTop) = (floor, top);
+                }
+            }
+        }
+        return bytes.ToArray();
+    }
+
+    private static int Units(float metres) => (int)MathF.Round(Math.Clamp(metres, -1e5f, 1e5f) / SaveUnit);
+    private static int ZigZag(int value) => (value << 1) ^ (value >> 31);
+    private static int UnZigZag(int value) => (int)((uint)value >> 1) ^ -(value & 1);
+
+    private void LoadWater(byte[] saved)
+    {
+        // Read all of it before anything changes
+        var columns = new List<(int x, int z, FluidSpan[] spans, float[] depths)>();
+        try
+        {
+            using var reader = new BinaryReader(new DeflateStream(new MemoryStream(saved), CompressionMode.Decompress));
+            byte version = reader.ReadByte();
+            if (version != SaveVersion) throw new InvalidDataException($"The saved water has version {version}, expected {SaveVersion}.");
+            int cellsX = reader.ReadInt32(), cellsZ = reader.ReadInt32();
+            if (cellsX != CellsX || cellsZ != CellsZ)
+                throw new InvalidDataException($"The saved water is for {cellsX} x {cellsZ} columns, but '{Name}' has {CellsX} x {CellsZ}.");
+            int floor = 0, top = 0;
+            for (int z = 0; z < CellsZ; z++)
+            for (int x = 0; x < CellsX; x++)
+            {
+                int count = reader.ReadByte();
+                if (count == 0) continue;
+                if (count > MaxLayers) throw new InvalidDataException("The saved water is damaged.");
+                var spans = new FluidSpan[count];
+                var depths = new float[count];
+                for (int i = 0; i < count; i++)
+                {
+                    floor += UnZigZag(reader.Read7BitEncodedInt());
+                    top += UnZigZag(reader.Read7BitEncodedInt());
+                    int space = reader.Read7BitEncodedInt();
+                    spans[i] = new FluidSpan(floor * SaveUnit + Corner.Y, space == 0 ? float.PositiveInfinity : (floor + space) * SaveUnit + Corner.Y);
+                    depths[i] = MathF.Max((top - floor) * SaveUnit, 0f);
+                }
+                columns.Add((x, z, spans, depths));
+            }
+        }
+        catch (EndOfStreamException e)
+        {
+            throw new InvalidDataException("The saved water is cut short.", e);
+        }
+
+        // The ground under the water comes with it, so it lies right at once. In a scene the rest is read again.
+        Clear();
+        foreach (var (x, z, spans, depths) in columns)
+        {
+            ChangeColumn(x, z, spans);
+            for (int i = 0; i < depths.Length; i++) AddDepth(x, z, i, depths[i]);
+        }
+        GroundVersion++;
+    }
+
+    /// <summary>The water as it was after it was last edited. The same object for as long as only the simulation moves it.</summary>
+    internal sealed class WaterState
+    {
+        public required (Vector3 position, float width, float depth, float cellSize) Box { get; init; }
+        public required string Text { get; init; }
+    }
+
+    internal WaterState CaptureWater() => _captured ??= new WaterState { Box = (Position, Width, Depth, CellSize), Text = SaveWater() };
+
+    internal void RestoreWater(WaterState state)
+    {
+        SetBox(state.Box.position, state.Box.width, state.Box.depth, state.Box.cellSize);   // it may have been resized since
+        LoadWater(state.Text);
+        _captured = state;
+    }
+
+    private void WaterEdited() => _captured = null;
 
     // ---- stirring ----------------------------------------------------------------------------------------
 
@@ -506,6 +840,35 @@ public sealed class FluidVolume
         float depth = MathF.Min(l.Depth[cell], l.Ceiling[cell] - l.Floor[cell]);
         if (depth <= FluidSolver.Film) return Vector2.Zero;
         return new Vector2(l.FlowX[cell] + l.FlowX[cell + 1], l.FlowZ[cell] + l.FlowZ[cell + _solver.Stride]) * (0.5f / depth);
+    }
+
+    /// <summary>Where a ray first meets water at least <paramref name="shallowest"/> deep, as metres along it. False if it does not within <paramref name="reach"/>.</summary>
+    internal bool Raycast(Ray ray, float reach, out float distance, float shallowest = 0.02f)
+    {
+        distance = 0f;
+        // The stretch of the ray that is inside the borders
+        float from = 0f, to = reach;
+        if (!Clip(ray.Origin.X, ray.Direction.X, Corner.X, Corner.X + Width) || !Clip(ray.Origin.Z, ray.Direction.Z, Corner.Z, Corner.Z + Depth)) return false;
+        float step = CellSize * 0.5f;
+        for (float t = from; t <= to + step; t += step)
+        {
+            var point = ray.GetPoint(MathF.Min(t, to));
+            if (!TryGetSurface(point, out float surface) || point.Y > surface || GetDepth(point) < shallowest) continue;
+            // Back up to the surface, or stay at the side of the water
+            float above = ray.Direction.Y < -1e-4f ? (surface - point.Y) / -ray.Direction.Y : 0f;
+            distance = MathF.Max(MathF.Min(t, to) - MathF.Min(above, step), 0f);
+            return true;
+        }
+        return false;
+
+        bool Clip(float origin, float direction, float low, float high)
+        {
+            if (MathF.Abs(direction) < 1e-6f) return origin >= low && origin <= high;
+            float a = (low - origin) / direction, b = (high - origin) / direction;
+            from = MathF.Max(from, MathF.Min(a, b));
+            to = MathF.Min(to, MathF.Max(a, b));
+            return from <= to;
+        }
     }
 
     private bool Find(Vector3 position, out int layer, out int cell)
