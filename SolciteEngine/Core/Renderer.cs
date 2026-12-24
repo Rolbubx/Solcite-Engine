@@ -1,3 +1,4 @@
+using SolciteEngine.Core.Fluid;
 using SolciteEngine.Effects;
 using SolciteEngine.Utils;
 using OpenTK.Graphics.OpenGL4;
@@ -96,6 +97,8 @@ public sealed partial class Renderer : IDisposable
     /// <summary>Turns the puddle mirror pass off (puddles then reflect a plain sky colour).</summary>
     public bool ReflectionsEnabled { get; set; } = true;
     private readonly List<Water> _activeWaters = new();
+    private readonly List<FluidVolume> _activeFluids = new();
+    private readonly FluidRenderer _fluids;
     private int _width, _height;              // of the scene
     private int _outputWidth, _outputHeight;  // of the picture: larger while the resolution is lowered
 
@@ -324,6 +327,7 @@ public sealed partial class Renderer : IDisposable
         PostShader = Load(shaderDirectory, "post");
         WaterShader = Load(shaderDirectory, "water");
         GrassShader = Load(shaderDirectory, "grass");
+        _fluids = new FluidRenderer(shaderDirectory);
         _probeFilter = Load(shaderDirectory, "probe_filter");
         _irradianceProject = new Shader(Path.Combine(shaderDirectory, "probe_filter.vert"), Path.Combine(shaderDirectory, "irradiance_project.frag"));
         _irradianceDistance = new Shader(Path.Combine(shaderDirectory, "probe_filter.vert"), Path.Combine(shaderDirectory, "irradiance_distance.frag"));
@@ -376,6 +380,7 @@ public sealed partial class Renderer : IDisposable
             yield return PostShader;
             yield return WaterShader;
             yield return GrassShader;
+            yield return _fluids.Shader;
             yield return _probeFilter;
             yield return _irradianceProject;
             yield return _irradianceDistance;
@@ -625,6 +630,7 @@ public sealed partial class Renderer : IDisposable
 
         // Water refracts what is already drawn, so it goes after opaque objects and sky.
         if (!debug && _activeWaters.Count > 0) DrawWaters(scene, camera);
+        if (!debug) DrawFluids(scene, camera, shadows);
 
         if (_transparent.Count > 0)
         {
@@ -1039,6 +1045,39 @@ public sealed partial class Renderer : IDisposable
         Lit.Use(); // later passes (transparent objects, highlight) set uniforms on and draw with the lit shader
     }
 
+    /// <summary>Copies the scene so far and draws the water that flows (<see cref="FluidVolume"/>) over it.</summary>
+    private void DrawFluids(Scene scene, Camera camera, bool shadows)
+    {
+        _fluids.Keep(scene.Fluids);
+        Frustum? frustum = FrustumCulling ? new Frustum(camera.ViewMatrix * camera.ProjectionMatrix) : null;
+        _activeFluids.Clear();
+        foreach (var fluid in scene.Fluids)
+            if (FluidRenderer.Visible(fluid, frustum)) _activeFluids.Add(fluid);
+        if (_activeFluids.Count == 0) return;
+
+        _refractionBuffer ??= Framebuffer.CreateColor(_width, _height, 0, true, DepthMode.Texture);
+        _sceneBuffer.BlitColorTo(_refractionBuffer);
+        _sceneBuffer.Bind(); // the blit leaves the default framebuffer bound
+
+        GL.Enable(EnableCap.DepthTest);
+        GL.DepthMask(true);
+        GL.Disable(EnableCap.Blend);
+        GL.Disable(EnableCap.CullFace);   // a waterfall shows from both sides; the shader leaves out surfaces seen from below
+        SetPolygonMode(Wireframe);
+
+        var shader = _fluids.Shader;
+        shader.Use();
+        SetFrameUniforms(scene, camera.ViewMatrix, camera.ProjectionMatrix, camera.Position, shadows, new Vector4(0f, 0f, 0f, 1f), shader);
+        foreach (var fluid in _activeFluids)
+        {
+            var size = new Vector3(fluid.CellsX, 0f, fluid.CellsZ) * fluid.CellSize;
+            ApplyProbe(shader, FindProbe(new Aabb(fluid.Corner, fluid.Corner + size)));
+            DrawCalls += _fluids.Draw(fluid, _refractionBuffer, _rippleMap, scene.WeatherTime, camera, frustum);
+        }
+        GL.Enable(EnableCap.CullFace);
+        Lit.Use(); // later passes set uniforms on and draw with the lit shader
+    }
+
     private readonly List<GameObject> _benders = new();
 
     /// <summary>Draws the grass with the same sun, shadows, ambient light and fog as everything else.</summary>
@@ -1400,13 +1439,14 @@ public sealed partial class Renderer : IDisposable
     }
 
     /// <summary>The probe that serves this object (the closest one whose range reaches it), or null.</summary>
-    private ReflectionProbe? FindProbe(GameObject obj)
+    private ReflectionProbe? FindProbe(GameObject obj) => _frameScene is { ReflectionProbes.Count: > 0 } ? FindProbe(obj.Bounds) : null;
+
+    private ReflectionProbe? FindProbe(Aabb bounds)
     {
         ReflectionProbe? best = null;
         float bestDistance = float.MaxValue;
         if (!_capturingProbe && _frameScene is { ReflectionProbes.Count: > 0 } scene)
         {
-            var bounds = obj.Bounds;
             foreach (var probe in scene.ReflectionProbes)
             {
                 if (!probe.Enabled || probe.Maps == null || probe.CapturedAt.X != probe.CapturedAt.X) continue;
@@ -2041,6 +2081,7 @@ public sealed partial class Renderer : IDisposable
         _sceneBuffer.Dispose();
         _resolveBuffer?.Dispose();
         _refractionBuffer?.Dispose();
+        _fluids.Dispose();
         _rippleMap.Dispose();
         _decalTextures.Dispose();
         if (_decalBuffer != 0) GL.DeleteBuffer(_decalBuffer);

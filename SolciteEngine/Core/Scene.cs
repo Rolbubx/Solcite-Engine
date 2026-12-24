@@ -1,3 +1,4 @@
+using SolciteEngine.Core.Fluid;
 using SolciteEngine.Utils;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
@@ -13,6 +14,8 @@ public sealed class Scene : IDisposable
     private readonly List<GameObject> _updateBuffer = new();
     private readonly List<GameObject> _keyBuffer = new();
     private readonly List<Water> _waters = new();
+    private readonly List<FluidVolume> _fluids = new();
+    private FluidWorld? _fluidWorld;
     private readonly List<Terrain> _terrains = new();
     private readonly List<Sound> _sounds = new();
 
@@ -35,6 +38,9 @@ public sealed class Scene : IDisposable
 
     /// <summary>Bodies of water (lakes, ponds, sea) in the scene.</summary>
     public IReadOnlyList<Water> Waters => _waters;
+
+    /// <summary>Volumes of water that flows (see <see cref="FluidVolume"/>).</summary>
+    public IReadOnlyList<FluidVolume> Fluids => _fluids;
 
     public Sun? Sun { get; set; }
     public List<PointLight> PointLights { get; } = new();
@@ -215,6 +221,19 @@ public sealed class Scene : IDisposable
         foreach (var water in waters) _waters.Remove(water);
     }
 
+    /// <summary>Adds volumes of flowing water. They run while the scene does (<see cref="Simulate"/>).</summary>
+    public void Add(params FluidVolume[] fluids)
+    {
+        foreach (var fluid in fluids)
+            if (!_fluids.Contains(fluid)) _fluids.Add(fluid);
+    }
+
+    public void Remove(params FluidVolume[] fluids)
+    {
+        foreach (var fluid in fluids) _fluids.Remove(fluid);
+        if (_fluids.Count == 0) _fluidWorld = null;
+    }
+
     /// <summary>Detaches objects from the scene without destroying them.</summary>
     public void Remove(params GameObject[] objects)
     {
@@ -240,6 +259,8 @@ public sealed class Scene : IDisposable
         _terrains.Clear();
         foreach (var water in _waters) water.Dispose();
         _waters.Clear();
+        _fluids.Clear();
+        _fluidWorld = null;
         foreach (var sound in _sounds) sound.Stop();
         _sounds.Clear();
         Wind = new Wind();
@@ -404,6 +425,12 @@ public sealed class Scene : IDisposable
         _updateBuffer.AddRange(_roots);
         foreach (var obj in _updateBuffer) obj.Update(deltaTime);
         foreach (var obj in _updateBuffer) obj.LateUpdate(deltaTime); // cameras follow where things ended up
+
+        if (_fluids.Count > 0 && Simulate)
+        {
+            (_fluidWorld ??= new FluidWorld(this)).Sync();   // after everything moved, so the water meets things where they are
+            foreach (var fluid in _fluids) fluid.Update(deltaTime);
+        }
 
         // Also while editing: the wind blows like the water moves
         foreach (var obj in Traverse()) obj.UpdateFoliage(Wind, WeatherTime, ViewPosition);
