@@ -148,7 +148,7 @@ public sealed partial class MapEditor
             _ => GetTree());
 
         yield return new McpTool("attach_component",
-            "Attaches a component to an object: a script class from the project's Scripts folder, a built-in physics component (Rigidbody, HingeJoint, BallJoint, FixedJoint, SpringJoint), a navigation component (NavMeshSurface, NavMeshAgent), an Animator (plays a skinned model's animations), Foliage (a model with bones sways in the scene's wind), or a PointLight / SpotLight that follows the object.",
+            "Attaches a component to an object: a script class from the project's Scripts folder, a built-in physics component (Rigidbody, HingeJoint, BallJoint, FixedJoint, SpringJoint), a navigation component (NavMeshSurface, NavMeshAgent), an Animator (plays a skinned model's animations; RootMotion makes them move the object), TwoBoneIK (an arm or leg reaches for the object named Target, or a foot stays on the ground), LookAtIK (a head turns to the object named Target), Foliage (a model with bones sways in the scene's wind), or a PointLight / SpotLight that follows the object.",
             Schema(new JsonObject
             {
                 ["type"] = Str("Script class name (see get_tree > scriptTypes), PointLight or SpotLight"),
@@ -175,7 +175,7 @@ public sealed partial class MapEditor
                 ["path"] = Str("An object's name or path (\"Parent/Child\"), a point / spot light's name, or \"Volume\" (the scene's post-processing)"),
                 ["component"] = Str("For the Volume, which part of it: Saail (real-time indirect light: Enabled, Mode Standard/Advanced, Intensity, Quality Low/Medium/High, Distance, Detail), " +
                     "ToneMapping, or an effect (Bloom, Ssao...). Otherwise optional: set a component of the object instead of the object itself: a script type " +
-                    "(Decal, Puddle, Rigidbody, Animator, your own scripts...), Foliage (Flexibility, Flutter) or Material (Color, Metallic, Roughness, Emissive, Reflection, UvScale...)"),
+                    "(Decal, Puddle, Rigidbody, Animator, TwoBoneIK, LookAtIK, your own scripts...), Foliage (Flexibility, Flutter) or Material (Color, Metallic, Roughness, Emissive, Reflection, UvScale...)"),
                 ["properties"] = new JsonObject
                 {
                     ["type"] = "object",

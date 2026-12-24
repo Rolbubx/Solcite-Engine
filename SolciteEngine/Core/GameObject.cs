@@ -569,6 +569,7 @@ public sealed class GameObject
         if (!Enabled || IsDestroyed) return;
         if (Scene is { Simulate: false }) return;
 
+        _pose?.ClearReach();   // the inverse kinematics below starts again from the animation
         foreach (var script in _scripts.ToArray())
         {
             if (IsDestroyed) return;
@@ -583,6 +584,7 @@ public sealed class GameObject
                 Log.Error($"Script {script.GetType().Name} on '{Name}' failed and was disabled: {e.Message}");
             }
         }
+        _pose?.Update();
 
         if (_children.Count == 0) return;
         foreach (var child in _children.ToArray()) child.LateUpdate(deltaTime);

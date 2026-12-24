@@ -119,7 +119,7 @@ public sealed class ScriptWorkspace : IDisposable
     /// Scripts that ship with the engine (the physics ones): offered by "Add script" next to the project's own, and kept
     /// as they are when the project's scripts are recompiled.
     /// </summary>
-    public static IReadOnlyList<Type> BuiltInTypes { get; } = new[] { typeof(Scripting.Rigidbody), typeof(Scripting.HingeJoint), typeof(Scripting.BallJoint), typeof(Scripting.FixedJoint), typeof(Scripting.SpringJoint), typeof(Scripting.NavMeshSurface), typeof(Scripting.NavMeshAgent), typeof(Scripting.Animator), typeof(Scripting.Puddle), typeof(Scripting.Decal) };
+    public static IReadOnlyList<Type> BuiltInTypes { get; } = new[] { typeof(Scripting.Rigidbody), typeof(Scripting.HingeJoint), typeof(Scripting.BallJoint), typeof(Scripting.FixedJoint), typeof(Scripting.SpringJoint), typeof(Scripting.NavMeshSurface), typeof(Scripting.NavMeshAgent), typeof(Scripting.Animator), typeof(Scripting.TwoBoneIK), typeof(Scripting.LookAtIK), typeof(Scripting.Puddle), typeof(Scripting.Decal) };
 
     /// <summary>Compiles every file in the Scripts folder. On success <see cref="Types"/> is replaced.</summary>
     public ScriptCompileResult Compile()

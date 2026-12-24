@@ -233,7 +233,7 @@ SolciteEngine/
   Effects/              BloomEffect, DepthOfFieldEffect, SunRaysEffect, VignetteEffect, ChromaticAberrationEffect,
                         FilmGrainEffect, ColorGradingEffect, ColorCorrectionEffect, FxaaEffect, SsrEffect, SsgiEffect, SsaoEffect, ContactShadowsEffect, TaaEffect, MotionBlurEffect, LensFlareEffect
   Core/Physics/         PhysicsWorld: the BepuPhysics simulation behind Rigidbody (fixed step, static world, queries)
-  Scripting/            Script (base class), Game (the API for scripts), Rigidbody and the joints, NavMeshSurface and NavMeshAgent, Animator, ScriptCompiler (Roslyn, editor only)
+  Scripting/            Script (base class), Game (the API for scripts), Rigidbody and the joints, NavMeshSurface and NavMeshAgent, Animator, TwoBoneIK, LookAtIK, ScriptCompiler (Roslyn, editor only)
   Player/Data/          SaveData: game saves (DataSave, DataLoad, DataUpdate, DataDelete), one JSON file per save
   Editor/               the map editor, project launcher and loader, exporter (Save), importers, gizmos
   Gui/                  the immediate-mode UI toolkit (SkiaSharp)
@@ -667,6 +667,7 @@ keeps its node tree so its animation plays too.
 | `Speed`, `Loop`, `Paused` | playback; a negative speed plays backwards |
 | `FadeTime` | seconds spent blending when you switch clips |
 | `PlayOnStart` | start `Clip` when the scene starts |
+| `RootMotion`, `RootBone` | the animation moves the object (see [Root motion](#root-motion)) |
 
 ```csharp
 public class Hero : Script
@@ -693,6 +694,58 @@ where it is. `TryGetBonePosition("RightHand", out var position)` gives a bone's 
 
 Limits: at most 128 bones per mesh and 4 bones per vertex; culling uses a generous box around the model (arms swing out of
 its rest shape); clicking an animated object in the editor picks its rest shape.
+
+### Root motion
+
+Some animations really travel: the walk goes forward, the roll crosses the room. Tick **`RootMotion`** on the `Animator` and
+the object goes along: what the root bone does along the ground (steps and turns) is taken out of the pose and given to the
+object, so feet do not slide. Up and down stays in the pose. It follows loops, cross-fades, `Speed` and the object's scale.
+
+- **`RootBone`**: the bone that carries the object. Empty = the topmost one the animations move (usually the root or the hips).
+- An animation made "in place" has nothing to give: export it without that option (Mixamo: untick **In Place**).
+- An object with a (not kinematic) `Rigidbody` is given the speed instead, so it still falls and bumps into things.
+- To move it yourself, with collisions for instance, listen to `RootMoved`: the Animator then leaves the object where it is.
+
+```csharp
+var animator = Self.GetScript<Animator>();
+animator.RootMotion = true;
+animator.RootMoved += (move, turn) =>   // metres in the world, degrees about the vertical
+{
+    Self.MoveAndSlide(move, 0.5f);
+    Self.RotateY(turn);
+};
+```
+
+`RootMotionDelta` and `RootTurnDelta` hold the same values for the last frame.
+
+### Inverse kinematics
+
+Two components bend the bones after the `Animator` posed them (or without one). Add as many as you need to the object with
+the model; they work in the order they were added. `Target` is the name of an object; from code, `TargetPosition` aims at a
+point instead. `Weight` goes from 0 (the animation alone) to 1.
+
+**`TwoBoneIK`** makes a hand or a foot reach a point by bending the arm or the leg:
+
+| Setting | |
+|---|---|
+| `Bone` | the hand or foot |
+| `MiddleBone`, `UpperBone` | the forearm and upper arm (empty: the two bones above `Bone`; name them if the rig has twist bones between) |
+| `BendTarget` | an object the elbow or knee points to (empty: it bends the way the animation does) |
+| `KeepRotation` | the hand or foot keeps the direction the animation gave it |
+| `PlantOnGround` | for a foot without a target: lift it onto stairs and slopes and tilt it with them |
+| `FootHeight`, `StepHeight` | height of the ankle above the sole; the highest step it is lifted onto (metres) |
+
+**`LookAtIK`** turns a head to a target: `Bone`, `MaxAngle` (degrees), `Speed` (0 = at once) and `Forward`, the way the model
+faces as it was made: (0, 0, -1), or (0, 0, 1) for most Mixamo models.
+
+```csharp
+Self.AddScript(new TwoBoneIK { Bone = "RightHand", Target = "Handle" });
+Self.AddScript(new TwoBoneIK { Bone = "LeftFoot", PlantOnGround = true });
+Self.AddScript(new LookAtIK { Bone = "Head", Target = "Player", Forward = Vector3.UnitZ });
+```
+
+Limits: `PlantOnGround` only lifts a foot, it does not lower the hips to reach a step down. Inverse kinematics runs in
+`OnLateUpdate`: `TryGetBonePosition` gives this frame's result there in a script added after it, the last frame's in `OnUpdate`.
 
 ## Dynamic foliage (bones that sway)
 

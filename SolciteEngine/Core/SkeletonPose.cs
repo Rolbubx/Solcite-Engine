@@ -12,10 +12,13 @@ public sealed class SkeletonPose
     private readonly Matrix4[] _local;
     private readonly Matrix4[] _global;
     private readonly float[]?[] _partBones;   // per model part: the bone matrices, 16 floats each (null for a part without a skin)
-    private bool _dirty = true;
+    private bool _dirty = true;        // the node matrices are out of date
+    private bool _bonesDirty = true;   // the bone matrices are
     private Matrix4[]? _sway;        // extra turn of each node about its own origin, in its parent's model-space axes
     private bool[]? _swayed;
     private Matrix4[]? _bindGlobal;
+    private Matrix4[]? _reach;       // the same kind of turn, made by inverse kinematics on top of the rest
+    private bool[]? _reached;
 
     public SkeletonPose(Model model)
     {
@@ -78,7 +81,41 @@ public sealed class SkeletonPose
         _dirty = true;
     }
 
-    private Matrix4 BindGlobal(int node)
+    /// <summary>
+    /// Turns a node, and everything that hangs on it, about its own origin on top of the pose it has (inverse kinematics).
+    /// <paramref name="turn"/> is a rotation in model space. Turns add up until <see cref="ClearReach"/>; the animation
+    /// underneath is left alone. Call <see cref="UpdateNodes"/> to see the result.
+    /// </summary>
+    internal void Reach(int node, Matrix3 turn)
+    {
+        UpdateNodes();
+        _reach ??= new Matrix4[Skeleton.Count];
+        _reached ??= new bool[Skeleton.Count];
+
+        var local = new Matrix4(turn);
+        int parent = Skeleton.Parents[node];
+        if (parent >= 0)
+        {
+            var frame = new Matrix3(_global[parent]);
+            if (MathF.Abs(frame.Determinant) < 1e-20f) return;   // scaled down to nothing: there is no direction to turn in
+            local = new Matrix4(frame * turn * Matrix3.Invert(frame));
+        }
+        _reach[node] = _reached[node] ? _reach[node] * local : local;
+        _reached[node] = true;
+        _dirty = true;
+    }
+
+    /// <summary>Removes every turn made by <see cref="Reach"/> (each frame, before inverse kinematics works on the new pose).</summary>
+    internal void ClearReach()
+    {
+        if (_reached == null) return;
+        _reach = null;
+        _reached = null;
+        _dirty = true;
+    }
+
+    /// <summary>A node's matrix in the pose the model was made in, relative to the model's origin.</summary>
+    internal Matrix4 BindGlobal(int node)
     {
         if (_bindGlobal == null)
         {
@@ -92,10 +129,12 @@ public sealed class SkeletonPose
     private Matrix4 Posed(int node)
     {
         var local = _local[node];
-        if (_swayed == null || !_swayed[node]) return local;
+        bool swayed = _swayed != null && _swayed[node], reached = _reached != null && _reached[node];
+        if (!swayed && !reached) return local;
         var origin = local.Row3;
         local.Row3 = new Vector4(0f, 0f, 0f, 1f);
-        local *= _sway![node];
+        if (swayed) local *= _sway![node];
+        if (reached) local *= _reach![node];
         local.Row3 = origin;
         return local;
     }
@@ -106,12 +145,10 @@ public sealed class SkeletonPose
     /// <summary>Recomputes the node and bone matrices after the local transforms changed (does nothing if they did not).</summary>
     public void Update()
     {
-        if (!_dirty) return;
-        _dirty = false;
+        UpdateNodes();
+        if (!_bonesDirty) return;
+        _bonesDirty = false;
         Revision++;
-        var parents = Skeleton.Parents;
-        for (int i = 0; i < _local.Length; i++)
-            _global[i] = parents[i] < 0 ? Posed(i) : Posed(i) * _global[parents[i]];
 
         var parts = _model.Parts;
         for (int p = 0; p < parts.Count; p++)
@@ -129,6 +166,17 @@ public sealed class SkeletonPose
                 bones[o + 12] = m.M41; bones[o + 13] = m.M42; bones[o + 14] = m.M43; bones[o + 15] = m.M44;
             }
         }
+    }
+
+    /// <summary>Recomputes the node matrices only; the bone matrices follow at the next <see cref="Update"/>.</summary>
+    internal void UpdateNodes()
+    {
+        if (!_dirty) return;
+        _dirty = false;
+        _bonesDirty = true;
+        var parents = Skeleton.Parents;
+        for (int i = 0; i < _local.Length; i++)
+            _global[i] = parents[i] < 0 ? Posed(i) : Posed(i) * _global[parents[i]];
     }
 
     /// <summary>The bone matrices to upload for model part <paramref name="part"/> (null if it is not skinned).</summary>

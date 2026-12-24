@@ -336,4 +336,408 @@ public sealed class AnimationTests : IDisposable
         for (int r = 0; r < 4; r++)
             for (int c = 0; c < 4; c++) Assert.InRange(MathF.Abs(m[r, c] - again[r, c]), 0f, 1e-4f);
     }
+
+    // ---- root motion -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// A walker as Blender and Mixamo export them: centimetres and Z up, under a node that scales and turns it. Its hips are
+    /// 1 m up, 0.3 m off the origin. In one second "Walk" goes 2 m along the model's +Z, bobbing 0.1 m; "Circle" goes 1 m
+    /// along +Z while turning a quarter to the left; "Idle" stands still.
+    /// </summary>
+    private static GameObject Walker()
+    {
+        var skeleton = new Skeleton(new[] { "Armature", "Hips" }, new[] { -1, 0 }, new[]
+        {
+            Matrix4.CreateScale(0.01f) * Matrix4.CreateRotationX(-MathF.PI / 2f),
+            Matrix4.CreateTranslation(30f, 0f, 100f),
+        });
+        // In the hips' parent the model's +Z is -Y, and its up is +Z
+        NodeTrack Track(float[] times, Vector3[] at, Quaternion[] turns) => new(1, times, at, times, turns, Array.Empty<float>(), Array.Empty<Vector3>());
+        var none = Quaternion.Identity;
+        var start = new Vector3(30f, 0f, 100f);
+        var walk = Track(new[] { 0f, 0.5f, 1f }, new[] { start, start + new Vector3(0f, -100f, 10f), start + new Vector3(0f, -200f, 0f) }, new[] { none, none, none });
+        var circle = Track(new[] { 0f, 1f }, new[] { start, start + new Vector3(0f, -100f, 0f) }, new[] { none, Quaternion.FromAxisAngle(Vector3.UnitZ, MathF.PI / 2f) });
+        var idle = Track(new[] { 0f }, new[] { start }, new[] { none });
+
+        var mesh = new Mesh(new Vertex[3], new uint[] { 0, 1, 2 });
+        mesh.SetSkin(new MeshSkin(Enumerable.Repeat(new VertexSkin { Weights = Vector4.UnitX }, 3).ToArray(), new[] { 1 }, new[] { Matrix4.Identity }));
+        var model = Model.FromMesh(mesh);
+        model.Skeleton = skeleton;
+        model.Animations = new[] { new AnimationClip("Walk", 1f, new[] { walk }), new AnimationClip("Circle", 1f, new[] { circle }), new AnimationClip("Idle", 1f, new[] { idle }) };
+        return new GameObject(model, Vector3.Zero) { Name = "Walker" };
+    }
+
+    private static (Scene scene, GameObject walker, Animator animator) Walk(string clip, bool loop = true, Action<GameObject, Animator>? configure = null)
+    {
+        var scene = new Scene { Simulate = true };
+        var walker = Walker();
+        var animator = walker.AddScript(new Animator { Clip = clip, Loop = loop, RootMotion = true });
+        configure?.Invoke(walker, animator);
+        scene.Add(walker);
+        return (scene, walker, animator);
+    }
+
+    private static Vector3 Hips(GameObject walker) => walker.Pose!.NodeMatrix(1).ExtractTranslation();
+
+    private static void Near(Vector3 expected, Vector3 actual, float tolerance = 0.01f) =>
+        Assert.True((expected - actual).Length <= tolerance, $"expected {expected}, got {actual}");
+
+    [Fact]
+    public void RootMotion_IsOffByDefault()
+    {
+        var (scene, walker, _) = Walk("Walk", loop: false, (_, a) => a.RootMotion = false);
+        Run(scene, 1.5f);
+
+        Near(Vector3.Zero, walker.Position);
+        Near(new Vector3(0.3f, 1f, 2f), Hips(walker));
+    }
+
+    [Fact]
+    public void RootMotion_CarriesTheObject_ThroughLoops_AndLeavesTheBobInThePose()
+    {
+        var (scene, walker, _) = Walk("Walk");
+        Run(scene, 2.5f);
+
+        Near(new Vector3(0f, 0f, 5f), walker.Position);
+        Near(new Vector3(0.3f, 1.1f, 0f), Hips(walker));
+    }
+
+    [Fact]
+    public void RootMotion_CountsEveryLoopOfALongFrame()
+    {
+        var (scene, walker, _) = Walk("Walk");
+        scene.Update(3.25f);
+
+        Near(new Vector3(0f, 0f, 6.5f), walker.Position);
+    }
+
+    [Fact]
+    public void RootMotion_GoesBack_WhenPlayedBackwards()
+    {
+        var (scene, walker, _) = Walk("Walk", configure: (_, a) => a.Speed = -1f);
+        Run(scene, 2.5f);
+
+        Near(new Vector3(0f, 0f, -5f), walker.Position);
+    }
+
+    [Fact]
+    public void RootMotion_FollowsTheObjectsTurnScaleAndParent()
+    {
+        var (scene, walker, _) = Walk("Walk", loop: false, (w, _) =>
+        {
+            w.Transform.EulerAngles = new Vector3(0f, 90f, 0f);
+            w.Transform.Scale = new Vector3(2f);
+        });
+        var way = Vector3.TransformVector(Vector3.UnitZ, walker.Transform.WorldMatrix);   // twice as big, sideways
+        Run(scene, 1.5f);
+
+        Near(way * 2f, walker.Position);
+        Assert.InRange(MathF.Abs(walker.Position.X), 3.99f, 4.01f);
+    }
+
+    [Fact]
+    public void RootMotion_WhatIsSeen_IsWhereTheClipPutsIt_TurnsIncluded()
+    {
+        var (scene, walker, _) = Walk("Circle", loop: false);
+        var (plainScene, plain, _) = Walk("Circle", loop: false, (_, a) => a.RootMotion = false);
+
+        for (int i = 0; i < 66; i++)
+        {
+            scene.Update(1f / 60f);
+            plainScene.Update(1f / 60f);
+            var seen = walker.Pose!.NodeMatrix(1) * walker.Transform.WorldMatrix;
+            var expected = plain.Pose!.NodeMatrix(1) * plain.Transform.WorldMatrix;
+            for (int r = 0; r < 4; r++) Near(RowOf(expected, r), RowOf(seen, r));
+        }
+        Near(new Vector3(0.3f, 1f, 0f), Hips(walker));
+        for (int r = 0; r < 3; r++) Near(RowOf(Walker().Pose!.NodeMatrix(1), r) * 100f, RowOf(walker.Pose!.NodeMatrix(1), r) * 100f);   // the turn left the pose
+        Near(Vector3.UnitX, Vector3.TransformVector(Vector3.UnitZ, walker.Transform.WorldMatrix));   // a quarter turn to the left
+    }
+
+    private static Vector4 RowOf(Matrix4 m, int row) => new(m[row, 0], m[row, 1], m[row, 2], m[row, 3]);
+
+    private static void Near(Vector4 expected, Vector4 actual) => Assert.True((expected - actual).Length <= 0.005f, $"expected {expected}, got {actual}");
+
+    [Fact]
+    public void RootMotion_FourQuarterCircles_ComeBackToTheStart()
+    {
+        var (scene, walker, _) = Walk("Circle");
+        Run(scene, 4f, 1f / 50f);
+
+        Near(Vector3.Zero, walker.Position, 0.02f);
+        Near(Vector3.UnitZ, Vector3.TransformVector(Vector3.UnitZ, walker.Transform.WorldMatrix), 0.02f);
+    }
+
+    [Fact]
+    public void RootMotion_FadesBetweenClips_AndDoesNotJumpOnPlayOrSeek()
+    {
+        var (scene, walker, animator) = Walk("Walk");
+        Run(scene, 0.75f);
+        float before = walker.Position.Z;
+        animator.Play("Idle", fade: 0.5f);
+        animator.Seek(0.9f);
+        Assert.Equal(before, walker.Position.Z);
+
+        float last = before, speed = 2f;
+        for (int i = 0; i < 40; i++)
+        {
+            scene.Update(1f / 60f);
+            float now = (walker.Position.Z - last) * 60f;
+            Assert.InRange(now, -0.01f, speed + 0.01f);   // it slows down to a stop, never backwards
+            (last, speed) = (walker.Position.Z, now);
+        }
+        Assert.InRange(speed, -0.001f, 0.001f);
+        Assert.InRange(last - before, 0.45f, 0.55f);   // half of the metre it would have walked
+    }
+
+    [Fact]
+    public void RootMotion_IsLeftToWhoeverListens()
+    {
+        var total = Vector3.Zero;
+        var (scene, walker, animator) = Walk("Walk", loop: false, (_, a) => a.RootMoved += (move, _) => total += move);
+        Run(scene, 0.5f);
+        Assert.InRange(animator.RootMotionDelta.Z, 0.03f, 0.04f);
+        Run(scene, 1f);
+
+        Near(new Vector3(0f, 0f, 2f), total);
+        Near(Vector3.Zero, walker.Position);
+        Assert.Equal(Vector3.Zero, animator.RootMotionDelta);
+    }
+
+    [Fact]
+    public void RootMotion_PushesARigidbody_AndLetsGoWhenPaused()
+    {
+        var (scene, walker, animator) = Walk("Walk", configure: (w, _) =>
+        {
+            w.Collision = CollisionMode.Sphere;
+            w.AddScript(new Rigidbody { LockRotation = true, Drag = 0f });
+        });
+        Run(scene, 1f);
+        var body = walker.GetScript<Rigidbody>()!;
+        Assert.InRange(body.Velocity.Z, 1.9f, 2.1f);
+        Assert.InRange(walker.Position.Z, 1.8f, 2.1f);
+        Assert.True(body.Velocity.Y < -5f, "it still falls");
+
+        animator.Paused = true;
+        Run(scene, 0.1f);
+        Assert.InRange(body.Velocity.Z, -0.01f, 0.01f);
+        body.Velocity = new Vector3(3f, 0f, 0f);   // no longer the animation's
+        Run(scene, 0.1f);
+        Assert.InRange(body.Velocity.X, 2.9f, 3.1f);
+    }
+
+    [Fact]
+    public void RootMotion_WithAnUnknownBone_PlaysInPlaceAsBefore()
+    {
+        var (scene, walker, _) = Walk("Walk", loop: false, (_, a) => a.RootBone = "Tail");
+        Run(scene, 1.5f);
+
+        Near(Vector3.Zero, walker.Position);
+        Near(new Vector3(0.3f, 1f, 2f), Hips(walker));
+    }
+
+    // ---- inverse kinematics ----------------------------------------------------------------------
+
+    /// <summary>A leg: thigh at 1 m, knee at 0.55 m a little forward (-Z), ankle at 0.1 m, toes in front. In centimetres under a scaling node.</summary>
+    private static GameObject Leg()
+    {
+        var joints = new[] { new Vector3(0f, 100f, 0f), new Vector3(0f, 55f, -5f), new Vector3(0f, 10f, 0f), new Vector3(0f, 0f, -15f) };
+        var locals = new List<Matrix4> { Matrix4.CreateScale(0.01f) };
+        for (int i = 0; i < joints.Length; i++) locals.Add(Matrix4.CreateTranslation(joints[i] - (i == 0 ? Vector3.Zero : joints[i - 1])));
+        var mesh = new Mesh(new Vertex[3], new uint[] { 0, 1, 2 });
+        mesh.SetSkin(new MeshSkin(Enumerable.Repeat(new VertexSkin { Weights = Vector4.UnitX }, 3).ToArray(), new[] { 1 }, new[] { Matrix4.Identity }));
+        var model = Model.FromMesh(mesh);
+        model.Skeleton = new Skeleton(new[] { "Armature", "Thigh", "Shin", "Foot", "Toes" }, new[] { -1, 0, 1, 2, 3 }, locals.ToArray());
+        return new GameObject(model, Vector3.Zero) { Name = "Leg", Collision = CollisionMode.None };
+    }
+
+    private static Vector3 Joint(GameObject obj, string bone) =>
+        (obj.Pose!.NodeMatrix(obj.Pose.Skeleton.IndexOf(bone)) * obj.Transform.WorldMatrix).ExtractTranslation();
+
+    private static (Scene scene, GameObject leg) Reaching(Script ik)
+    {
+        var scene = new Scene { Simulate = true };
+        var leg = Leg();
+        leg.AddScript(ik);
+        scene.Add(leg);
+        return (scene, leg);
+    }
+
+    [Theory]
+    [InlineData(0f, 0.4f, -0.3f)]
+    [InlineData(0.3f, 0.5f, 0.4f)]
+    [InlineData(-0.5f, 0.9f, 0.1f)]
+    [InlineData(0f, 1.6f, 0.2f)]
+    public void TwoBoneIK_ReachesThePoint_WithoutStretching_AndKeepsTheFootsDirection(float x, float y, float z)
+    {
+        var target = new Vector3(x, y, z);
+        var (scene, leg) = Reaching(new TwoBoneIK { Bone = "Foot", TargetPosition = target });
+        var toes = Joint(leg, "Toes") - Joint(leg, "Foot");
+        Run(scene, 0.5f);   // again and again: it does not add up
+
+        Near(target, Joint(leg, "Foot"), 0.002f);
+        Near(toes, Joint(leg, "Toes") - Joint(leg, "Foot"), 0.002f);
+        float bone = new Vector2(0.45f, 0.05f).Length;
+        Assert.Equal(bone, (Joint(leg, "Thigh") - Joint(leg, "Shin")).Length, 3);
+        Assert.Equal(bone, (Joint(leg, "Shin") - Joint(leg, "Foot")).Length, 3);
+        Near(new Vector3(0f, 1f, 0f), Joint(leg, "Thigh"), 0.001f);
+    }
+
+    [Fact]
+    public void TwoBoneIK_OutOfReach_StretchesTowardsIt()
+    {
+        var (scene, leg) = Reaching(new TwoBoneIK { Bone = "Foot", TargetPosition = new Vector3(5f, 1f, 0f) });
+        Run(scene, 0.1f);
+
+        Near(new Vector3(2f * new Vector2(0.45f, 0.05f).Length, 1f, 0f), Joint(leg, "Foot"), 0.005f);
+    }
+
+    [Fact]
+    public void TwoBoneIK_KneePointsForward_OrToTheBendTarget()
+    {
+        var ik = new TwoBoneIK { Bone = "Foot", TargetPosition = new Vector3(0f, 0.4f, 0f) };
+        var (scene, leg) = Reaching(ik);
+        scene.Add(new GameObject(SolciteEngine.Utils.Primitives.Cube(1f), new Vector3(3f, 0.7f, 0f)) { Name = "Pole", Collision = CollisionMode.None });
+        Run(scene, 0.1f);
+        Assert.True(Joint(leg, "Shin").Z < -0.2f, "the way it bent already");
+
+        ik.BendTarget = "Pole";
+        Run(scene, 0.1f);
+        Assert.True(Joint(leg, "Shin").X > 0.2f, "towards the pole");
+        Assert.InRange(Joint(leg, "Shin").Z, -0.01f, 0.01f);
+        Near(new Vector3(0f, 0.4f, 0f), Joint(leg, "Foot"), 0.002f);
+    }
+
+    [Fact]
+    public void TwoBoneIK_WeightAndDisabling_GiveTheLegBackToTheAnimation()
+    {
+        var ik = new TwoBoneIK { Bone = "Foot", Target = "Ball", Weight = 0.5f };
+        var (scene, leg) = Reaching(ik);
+        scene.Add(new GameObject(SolciteEngine.Utils.Primitives.Cube(0.1f), new Vector3(0f, 0.5f, -0.2f)) { Name = "Ball", Collision = CollisionMode.None });
+        leg.Position = new Vector3(0f, 0f, 0f);
+        Run(scene, 0.5f);
+        Near(new Vector3(0f, 0.3f, -0.1f), Joint(leg, "Foot"), 0.002f);
+
+        ik.Enabled = false;
+        Run(scene, 0.1f);
+        Near(new Vector3(0f, 0.1f, 0f), Joint(leg, "Foot"), 0.001f);
+    }
+
+    [Fact]
+    public void TwoBoneIK_WorksOnAMovedTurnedScaledObject()
+    {
+        var target = new Vector3(4.2f, 3.0f, -2.3f);
+        var (scene, leg) = Reaching(new TwoBoneIK { Bone = "Foot", TargetPosition = target });
+        leg.Position = new Vector3(4f, 2f, -2f);
+        leg.Transform.EulerAngles = new Vector3(10f, 130f, 0f);
+        leg.Transform.Scale = new Vector3(2f);
+        Run(scene, 0.1f);
+
+        Near(target, Joint(leg, "Foot"), 0.005f);
+    }
+
+    [Fact]
+    public void PlantOnGround_LiftsTheFootOntoAStep_AndTiltsItOnASlope()
+    {
+        var (scene, leg) = Reaching(new TwoBoneIK { Bone = "Foot", PlantOnGround = true });
+        var step = new GameObject(SolciteEngine.Utils.Primitives.Cube(1f), new Vector3(0f, -0.3f, 0f)) { Collision = CollisionMode.Box };   // its top is at 0.2
+        scene.Add(step);
+        Run(scene, 1f);
+        Near(new Vector3(0f, 0.3f, 0f), Joint(leg, "Foot"), 0.005f);
+
+        step.Position = new Vector3(0f, -2f, 0f);   // nothing within reach: the animation's own place
+        Run(scene, 1f);
+        Near(new Vector3(0f, 0.1f, 0f), Joint(leg, "Foot"), 0.005f);
+
+        step.Transform.Scale = new Vector3(4f, 1f, 4f);
+        step.Transform.EulerAngles = new Vector3(20f, 0f, 0f);
+        step.Position = new Vector3(0f, -0.5f, 0f);
+        Run(scene, 1f);
+        Assert.True(scene.PhysicsRaycast(new Vector3(0f, 2f, 0f), -Vector3.UnitY, 5f, out var hit));
+        var up = Vector3.TransformVector(Vector3.UnitY, leg.Pose!.NodeMatrix(3)).Normalized();
+        Near(hit.Normal, up, 0.02f);
+        Assert.True(MathF.Abs(up.Z) > 0.3f);
+    }
+
+    [Fact]
+    public void PlantOnGround_IgnoresTheColliderOfTheCharacterItself()
+    {
+        var scene = new Scene { Simulate = true };
+        var player = new GameObject(SolciteEngine.Utils.Primitives.Cube(2f), new Vector3(0f, 0.5f, 0f)) { Collision = CollisionMode.Box };
+        var leg = Leg();
+        leg.Position = new Vector3(0f, -0.5f, 0f);
+        leg.AddScript(new TwoBoneIK { Bone = "Foot", PlantOnGround = true });
+        player.AddChild(leg);
+        scene.Add(player);
+        Run(scene, 0.5f);
+
+        Near(new Vector3(0f, 0.1f, 0f), Joint(leg, "Foot"), 0.005f);
+    }
+
+    [Fact]
+    public void IK_WithAWrongBone_ChangesNothing()
+    {
+        var (scene, leg) = Reaching(new TwoBoneIK { Bone = "Tail", TargetPosition = Vector3.One });
+        leg.AddScript(new TwoBoneIK { Bone = "Thigh", TargetPosition = Vector3.One });   // nothing above it to bend
+        leg.AddScript(new LookAtIK { Bone = "Nose", TargetPosition = Vector3.One });
+        Run(scene, 0.1f);
+
+        Near(new Vector3(0f, 0.1f, 0f), Joint(leg, "Foot"), 0.001f);
+        Assert.All(leg.Scripts, s => Assert.True(s.Enabled));
+    }
+
+    private static Vector3 Gaze(GameObject arm) =>
+        Vector3.TransformVector(-Vector3.UnitZ, arm.Pose!.NodeMatrix(arm.Pose.Skeleton.IndexOf("Bone1")) * arm.Transform.WorldMatrix).Normalized();
+
+    [Fact]
+    public void LookAtIK_FacesTheTarget_UpToItsLimit_AndEasesBack()
+    {
+        var look = new LookAtIK { Bone = "Bone1", TargetPosition = new Vector3(3f, 2f, -3f) };
+        var (scene, arm, _) = Setup(a => a.PlayOnStart = false);
+        arm.AddScript(look);
+        Run(scene, 0.05f);
+        float early = (Gaze(arm) - new Vector3(3f, 1f, -3f).Normalized()).Length;
+        Run(scene, 2f);
+        Near(new Vector3(3f, 1f, -3f).Normalized(), Gaze(arm), 0.005f);
+        Assert.True(early > 0.1f, "it eases there");
+
+        look.TargetPosition = new Vector3(5f, 1f, 5f);   // 135 degrees to the side: too far
+        Run(scene, 2f);
+        Assert.InRange(MathHelper.RadiansToDegrees(MathF.Acos(-Gaze(arm).Z)), 69f, 71f);
+
+        look.TargetPosition = null;
+        Run(scene, 3f);
+        Near(-Vector3.UnitZ, Gaze(arm), 0.005f);
+    }
+
+    [Fact]
+    public void LookAtIK_WorksOnTopOfTheAnimation_EvenPaused()
+    {
+        var (scene, arm, animator) = Setup(a => { a.Clip = "Bend"; a.Loop = false; });
+        arm.AddScript(new LookAtIK { Bone = "Bone1", Speed = 0f, Weight = 0.5f, MaxAngle = 120f, TargetPosition = new Vector3(5f, 1f, 0f) });
+        Run(scene, 1.5f);
+        animator.Paused = true;
+        var once = Gaze(arm);
+        Run(scene, 1f);
+
+        Near(once, Gaze(arm), 0.001f);
+        Near(new Vector3(1f, 0f, -1f).Normalized(), once, 0.01f);   // half way to the side
+    }
+
+    [Fact]
+    public void AnimationComponents_KeepTheirSettingsInACopy()
+    {
+        var leg = Leg();
+        leg.AddScript(new Animator { RootMotion = true, RootBone = "Thigh" });
+        leg.AddScript(new TwoBoneIK { Bone = "Foot", Target = "Ball", PlantOnGround = true, FootHeight = 0.2f });
+        leg.AddScript(new LookAtIK { Forward = Vector3.UnitZ, MaxAngle = 30f });
+        var copy = leg.Clone();
+
+        Assert.Equal((true, "Thigh"), (copy.GetScript<Animator>()!.RootMotion, copy.GetScript<Animator>()!.RootBone));
+        var ik = copy.GetScript<TwoBoneIK>()!;
+        Assert.Equal(("Foot", "Ball", true, 0.2f), (ik.Bone, ik.Target, ik.PlantOnGround, ik.FootHeight));
+        Assert.Equal((Vector3.UnitZ, 30f), (copy.GetScript<LookAtIK>()!.Forward, copy.GetScript<LookAtIK>()!.MaxAngle));
+        Assert.DoesNotContain(ParameterAccess.Describe(ik), p => p.Name == "TargetPosition");
+        Assert.DoesNotContain(ParameterAccess.Describe(copy.GetScript<Animator>()!), p => p.Name.EndsWith("Delta"));
+    }
 }

@@ -49,7 +49,21 @@ public class Animator : Script
     /// <summary>Freezes the pose.</summary>
     public bool Paused;
 
+    /// <summary>
+    /// The animation moves the object: the steps and turns its root bone makes along the ground are taken out of the pose
+    /// and given to the object, so a walk really walks and its feet do not slide. Up and down stays in the pose. An object
+    /// with a <see cref="Rigidbody"/> is given the speed instead; to move it yourself, listen to <see cref="RootMoved"/>.
+    /// </summary>
+    public bool RootMotion;
+
+    /// <summary>The bone whose movement is the object's (empty: the topmost one the animations move, usually the root or the hips).</summary>
+    public string RootBone = "";
+
     private State? _current, _previous;
+    private int _rootNode = -1;
+    private string? _rootFor;       // the RootBone that _rootNode was looked up for
+    private Model? _rootModel;
+    private bool _pushing;          // the Rigidbody still has the speed given to it
     private float _fade = 1f, _fadeLength;
     private readonly List<(string clip, float time, Action action)> _events = new();
     private Vector3[] _positionA = Array.Empty<Vector3>(), _positionB = Array.Empty<Vector3>();
@@ -60,6 +74,21 @@ public class Animator : Script
 
     /// <summary>Called when a clip that does not loop reaches its end (with the clip's name).</summary>
     public event Action<string>? ClipFinished;
+
+    /// <summary>
+    /// With <see cref="RootMotion"/>, called every frame the animation moves the object: the movement in the world and the
+    /// turn about the object's vertical axis in degrees. While anything listens the Animator leaves the object where it is,
+    /// so the listener can move it its own way: <c>animator.RootMoved += (move, turn) =&gt; Self.MoveAndSlide(move, 0.5f);</c>
+    /// </summary>
+    public event Action<Vector3, float>? RootMoved;
+
+    /// <summary>How far <see cref="RootMotion"/> moved the object in the last frame (world space).</summary>
+    [NotAParameter]
+    public Vector3 RootMotionDelta { get; private set; }
+
+    /// <summary>How far <see cref="RootMotion"/> turned the object in the last frame (degrees, about its vertical axis).</summary>
+    [NotAParameter]
+    public float RootTurnDelta { get; private set; }
 
     /// <summary>The names of the model's animations.</summary>
     public IReadOnlyList<string> Clips => Self.Model.Animations.Select(a => a.Name).ToArray();
@@ -142,35 +171,170 @@ public class Animator : Script
 
     public override void OnUpdate(float deltaTime)
     {
-        if (Pose == null || _current == null || Paused || deltaTime <= 0f) return;
+        RootMotionDelta = Vector3.Zero;
+        RootTurnDelta = 0f;
+        if (deltaTime <= 0f) return;
+        if (Pose == null || _current == null || Paused) { MoveObject(default, deltaTime); return; }
 
-        Advance(_current, deltaTime, fireEvents: true);
+        var playing = _current;
+        var motion = Advance(playing, deltaTime, fireEvents: true);
         if (_previous != null)
         {
-            Advance(_previous, deltaTime, fireEvents: false);
+            var fading = Advance(_previous, deltaTime, fireEvents: false);
             _fade += deltaTime / MathF.Max(_fadeLength, 1e-4f);
             if (_fade >= 1f) { _previous = null; _fade = 1f; }
+            // An event may just have started another clip: this frame's steps were still all the old one's
+            if (_current == playing) motion = GroundMotion.Blend(fading, motion, FadeWeight);
         }
         Evaluate();
+        MoveObject(motion, deltaTime);
     }
 
-    private void Advance(State state, float deltaTime, bool fireEvents)
+    // ---- root motion -----------------------------------------------------------------------------
+
+    /// <summary>A movement along the ground in the model's space: a turn about Y (radians), then a step.</summary>
+    private readonly record struct GroundMotion(float Turn, Vector3 Step)
     {
-        if (state.Finished) return;
+        /// <summary>This movement, then <paramref name="next"/>.</summary>
+        public GroundMotion Then(GroundMotion next) => new(Wrap(Turn + next.Turn), Rotate(Step, next.Turn) + next.Step);
+
+        public GroundMotion Inverse() => new(-Turn, -Rotate(Step, -Turn));
+
+        public Matrix4 Matrix => Matrix4.CreateRotationY(Turn) * Matrix4.CreateTranslation(Step);
+
+        public static GroundMotion Blend(GroundMotion from, GroundMotion to, float weight) =>
+            new(from.Turn + Wrap(to.Turn - from.Turn) * weight, Vector3.Lerp(from.Step, to.Step, weight));
+
+        public static Vector3 Rotate(Vector3 v, float turn) => Vector3.TransformVector(v, Matrix4.CreateRotationY(turn));
+
+        public static float Wrap(float angle) => MathF.IEEERemainder(angle, MathF.Tau);
+    }
+
+    /// <summary>The node that carries the object, or -1 (root motion is off, or nothing in the model moves).</summary>
+    private int RootNode()
+    {
+        if (!RootMotion || Pose is not { } pose) return -1;
+        if (_rootFor == RootBone && _rootModel == Self.Model) return _rootNode;
+        _rootFor = RootBone;
+        _rootModel = Self.Model;
+        if (RootBone.Length > 0)
+        {
+            _rootNode = pose.Skeleton.IndexOf(RootBone);
+            if (_rootNode < 0) Log.Warn($"Animator on '{Self.Name}': the model has no bone called '{RootBone}', so there is no root motion.");
+            return _rootNode;
+        }
+
+        // Parents come before their children: the first node that goes anywhere is the topmost one
+        _rootNode = -1;
+        foreach (var clip in Self.Model.Animations)
+            foreach (var track in clip.Tracks)
+                if ((_rootNode < 0 || track.Node < _rootNode) && track.Positions.Any(p => (p - track.Positions[0]).LengthSquared > 1e-10f))
+                    _rootNode = track.Node;
+        return _rootNode;
+    }
+
+    /// <summary>The root node's matrix in the model's space at a moment of a clip (what it hangs on is taken as modelled).</summary>
+    private static Matrix4 RootMatrix(SkeletonPose pose, NodeTrack track, float time)
+    {
+        var skeleton = pose.Skeleton;
+        int node = track.Node, parent = skeleton.Parents[node];
+        var local = Skeleton.Compose(track.SamplePosition(time, skeleton.BindPosition[node]),
+            track.SampleRotation(time, skeleton.BindRotation[node]), track.SampleScale(time, skeleton.BindScale[node]));
+        return parent < 0 ? local : local * pose.BindGlobal(parent);
+    }
+
+    /// <summary>How far a clip has carried its root along the ground since its first frame.</summary>
+    private GroundMotion Travelled(AnimationClip clip, float time)
+    {
+        int node = RootNode();
+        if (node < 0 || Array.Find(clip.Tracks, t => t.Node == node) is not { } track) return default;
+        var first = RootMatrix(Pose!, track, 0f);
+        var now = RootMatrix(Pose!, track, time);
+
+        // Of the turn since the first frame, the part about the vertical
+        var turned = Matrix3.Transpose(new Matrix3(Matrix4.CreateFromQuaternion(first.ExtractRotation()))) *
+                     new Matrix3(Matrix4.CreateFromQuaternion(now.ExtractRotation()));
+        var q = new Matrix4(turned).ExtractRotation();
+        float turn = MathF.Abs(q.Y) + MathF.Abs(q.W) < 1e-6f ? 0f : GroundMotion.Wrap(2f * MathF.Atan2(q.Y, q.W));
+        var step = now.ExtractTranslation() - GroundMotion.Rotate(first.ExtractTranslation(), turn);
+        step.Y = 0f;
+        return new GroundMotion(turn, step);
+    }
+
+    /// <summary>The movement between two moments of a clip that went past its end (or, backwards, its start) <paramref name="loops"/> times.</summary>
+    private GroundMotion Moved(AnimationClip clip, float before, float after, int loops)
+    {
+        if (RootNode() < 0) return default;
+        // Where the object is after the movement M(t) of the clip is M(t) in front of its place: the later one goes first
+        var motion = Travelled(clip, after);
+        if (loops != 0)
+        {
+            var whole = Travelled(clip, clip.Duration);
+            if (loops < 0) whole = whole.Inverse();
+            for (int i = 0; i < Math.Min(Math.Abs(loops), 1000); i++) motion = motion.Then(whole);
+        }
+        return motion.Then(Travelled(clip, before).Inverse());
+    }
+
+    private void MoveObject(GroundMotion motion, float deltaTime)
+    {
+        var body = Self.GetScript<Rigidbody>();
+        bool pushes = body is { IsSimulated: true, IsKinematic: false, IsTrigger: false } && RootMoved == null;
+        if (motion == default)
+        {
+            // Let go of the body once; after that whatever else moves it is free to
+            if (_pushing && pushes) Push(body!, Vector3.Zero, 0f);
+            _pushing = false;
+            return;
+        }
+
+        var transform = Self.Transform;
+        RootMotionDelta = Vector3.TransformVector(motion.Step, transform.WorldMatrix);
+        RootTurnDelta = motion.Turn * MathUtil.Rad2Deg;
+        if (RootMoved != null)
+        {
+            _pushing = false;
+            RootMoved(RootMotionDelta, RootTurnDelta);
+        }
+        else if (pushes)
+        {
+            Push(body!, RootMotionDelta / deltaTime, motion.Turn / deltaTime);
+            _pushing = true;
+        }
+        else
+        {
+            transform.Position += Vector3.TransformVector(motion.Step, transform.LocalMatrix);
+            if (motion.Turn != 0f)
+                transform.Rotation = (Matrix4.CreateRotationY(motion.Turn) * Matrix4.CreateFromQuaternion(transform.Rotation)).ExtractRotation();
+        }
+    }
+
+    private void Push(Rigidbody body, Vector3 velocity, float spin)
+    {
+        body.Velocity = new Vector3(velocity.X, body.Velocity.Y, velocity.Z);   // falling is gravity's business
+        body.AngularVelocity = Vector3.Normalize(Vector3.TransformVector(Vector3.UnitY, Self.Transform.WorldMatrix)) * spin;
+    }
+
+    /// <summary>Moves a clip on; returns how far it carried its root meanwhile.</summary>
+    private GroundMotion Advance(State state, float deltaTime, bool fireEvents)
+    {
+        if (state.Finished) return default;
         float duration = state.Clip.Duration;
         float before = state.Time;
         float after = before + deltaTime * Speed;
 
-        if (duration <= 0f) { state.Time = 0f; return; }
+        if (duration <= 0f) { state.Time = 0f; return default; }
         bool wrapped = false, finished = false;
+        int loops = 0;
         if (state.Loop)
         {
-            if (after >= duration) { after %= duration; wrapped = true; }
-            else if (after < 0f) { after = duration + after % duration; wrapped = true; }
+            if (after >= duration) { loops = (int)(after / duration); after %= duration; wrapped = true; }
+            else if (after < 0f) { loops = (int)(after / duration) - 1; after = duration + after % duration; wrapped = true; }
         }
         else if (after >= duration) { after = duration; finished = true; }
         else if (after <= 0f && Speed < 0f) { after = 0f; finished = true; }
         state.Time = after;
+        var motion = Moved(state.Clip, before, after, loops);
 
         if (fireEvents)
             foreach (var (clip, at, action) in _events.ToArray())
@@ -187,6 +351,7 @@ public class Animator : Script
             state.Finished = true;
             if (fireEvents) ClipFinished?.Invoke(state.Clip.Name);
         }
+        return motion;
     }
 
     /// <summary>Samples the playing clip (and the one fading out) into the pose.</summary>
@@ -217,7 +382,14 @@ public class Animator : Script
         Overlay(_current, _positionA, _rotationA, _scaleA);
         if (_previous != null) Overlay(_previous, _positionB, _rotationB, _scaleB);
 
-        float w = _previous == null ? 1f : _fade * _fade * (3f - 2f * _fade);   // ease in and out
+        int root = RootNode();
+        if (root >= 0)
+        {
+            KeepInPlace(pose, _current, root, _positionA, _rotationA, _scaleA);
+            if (_previous != null) KeepInPlace(pose, _previous, root, _positionB, _rotationB, _scaleB);
+        }
+
+        float w = FadeWeight;
         foreach (int node in _touchedList)
         {
             if (_previous == null)
@@ -228,6 +400,21 @@ public class Animator : Script
         }
         foreach (int node in _touchedList) _touched[node] = false;
         pose.Update();
+    }
+
+    /// <summary>How much of the pose is the current clip's (the rest is the one fading out): eases in and out.</summary>
+    private float FadeWeight => _previous == null ? 1f : _fade * _fade * (3f - 2f * _fade);
+
+    /// <summary>Takes out of the root's pose what the clip has carried it along the ground: the object does that part.</summary>
+    private void KeepInPlace(SkeletonPose pose, State state, int root, Vector3[] positions, Quaternion[] rotations, Vector3[] scales)
+    {
+        var travelled = Travelled(state.Clip, state.Time);
+        if (travelled == default) return;
+        var local = Skeleton.Compose(positions[root], rotations[root], scales[root]);
+        int parent = pose.Skeleton.Parents[root];
+        var above = parent < 0 ? Matrix4.Identity : pose.BindGlobal(parent);
+        if (MathF.Abs(above.Determinant) < 1e-20f) return;
+        Skeleton.Decompose(local * above * travelled.Inverse().Matrix * Matrix4.Invert(above), out positions[root], out rotations[root], out _);
     }
 
     private void Touch(State state)
