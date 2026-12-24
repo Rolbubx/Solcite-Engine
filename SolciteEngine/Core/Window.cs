@@ -360,7 +360,15 @@ public sealed class Window : GameWindow
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         if (Offline != null) return;   // an offline render steps the world itself, one film frame at a time
         Gamepads.Poll(IsFocused);   // before the pause below, so that an unfocused game lets go of the triggers
-        if (PauseWhenUnfocused && !IsFocused) return;
+        // An AI client usually has the focus while it drives the editor: its calls are still answered, and the world
+        // runs while it plays input or waits for the game.
+        if (PauseWhenUnfocused && !IsFocused && !Game.Simulated.Busy)
+        {
+#if !GAME
+            Editor?.PumpMcp();
+#endif
+            return;
+        }
 
         float dt = (float)args.Time;
         bool typing = Ui.WantTextInput;
@@ -373,10 +381,11 @@ public sealed class Window : GameWindow
         Game.DeltaTime = gameDt;
         Game.Time += gameDt;
         Game.Frame++;
+        Game.Simulated.Step(dt);
 
         // The D-pad and A work the game's menus (before the scripts, so a press the menus use stays theirs).
         if (Editor == null || (Editor.Playing && !Editor.CodeMode))
-            GameUi.Navigate(Gamepads.Current, Viewport, Game.Paused);
+            GameUi.Navigate(Game.Gamepad, Viewport, Game.Paused);
 
         // A menu in the game UI asked for the mouse: let go of the captured cursor.
         if (GameUi.ShowCursor && CursorState == CursorState.Grabbed) CursorState = CursorState.Normal;
@@ -392,12 +401,15 @@ public sealed class Window : GameWindow
             if (_skipNextMouseDelta) _skipNextMouseDelta = false;
             else Camera.Look(MouseState.Delta.X, MouseState.Delta.Y);
         }
+        if (CursorState == CursorState.Grabbed) Camera.Look(Game.Simulated.MouseDelta.X, Game.Simulated.MouseDelta.Y);
 
         // The controller flies the same free camera: sticks move and look, triggers go down and up.
-        if ((FreeCamera || Game.ViewDetached) && Editor is not { CodeMode: true }) Camera.Fly(Gamepads.Current, dt);
+        if ((FreeCamera || Game.ViewDetached) && Editor is not { CodeMode: true }) Camera.Fly(Game.Gamepad, dt);
 
         AudioEngine.SetListener(Camera.Position, Camera.Right);
         OnFrameUpdate?.Invoke(dt);
+        foreach (var key in Game.Simulated.Pressed) DispatchKey(KeyAction.Down, key);
+        foreach (var key in Game.Simulated.Released) DispatchKey(KeyAction.Up, key);
         if (!typing) DispatchHeldKeys(gameDt);
         Game.Tick(gameDt);
         Scene.Update(gameDt);
@@ -842,12 +854,12 @@ public sealed class Window : GameWindow
 
         var mouse = GetMouseWorldPosition();
         foreach (var key in AllKeys)
-            if (KeyboardState.IsKeyDown(key))
+            if (KeyboardState.IsKeyDown(key) || Game.Simulated.IsDown(key))
                 Scene.DispatchKey(KeyAction.Held, key, mouse, Camera.Position, deltaTime);
     }
 
     /// <summary>The mouse position inside <see cref="Viewport"/>, in points from its top-left corner.</summary>
-    public Vector2 MouseInViewport => new(MousePosition.X - Viewport.X, MousePosition.Y - Viewport.Y);
+    public Vector2 MouseInViewport => Game.Simulated.MousePosition ?? new(MousePosition.X - Viewport.X, MousePosition.Y - Viewport.Y);
 
     /// <summary>A world-space ray through the mouse cursor (through the viewport centre while the cursor is captured).</summary>
     public Ray GetMouseRay()

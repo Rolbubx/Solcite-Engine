@@ -7,11 +7,13 @@ using SolciteEngine.Gui;
 using SolciteEngine.Scripting;
 using SolciteEngine.Utils;
 using OpenTK.Mathematics;
+using OpenTK.Windowing.GraphicsLibraryFramework;
 
 namespace SolciteEngine.Editor;
 
 // The MCP tools: execute_script, create_script, compile_game, create_object, delete_object, get_tree, attach_component,
-// set_properties, set_camera, focus_object, screenshot and get_logs. They run on the editor's thread (McpServer.Pump,
+// set_properties, set_camera, focus_object, screenshot, get_logs, play, stop, send_input, wait_and_capture and
+// describe_type. They run on the editor's thread (McpServer.Pump,
 // called from Update), so they can touch the scene freely; screenshot answers a few frames later, once the view is drawn.
 public sealed partial class MapEditor
 {
@@ -22,6 +24,15 @@ public sealed partial class MapEditor
     private List<string>? _capture;   // while set, Say() also lands here (what a tool reports back)
 
     private static readonly string[] ShapeNames = { "Cube", "Sphere", "Plane", "Cylinder", "Cone", "Capsule", "Torus", "Puddle", "Decal" };
+
+    /// <summary>Runs the MCP calls that are waiting. Each one is a step of its own, apart from what was done by hand before it.</summary>
+    public void PumpMcp()
+    {
+        if (_mcp is not { HasWork: true }) return;
+        CommitHistory();
+        _mcp.Pump();
+        MarkEdited();
+    }
 
     /// <summary>Starts the MCP server on <paramref name="port"/> (see <c>--mcp</c>).</summary>
     public void StartMcp(int port)
@@ -236,6 +247,233 @@ public sealed partial class MapEditor
                 ["limit"] = Num("integer", "At most this many of the most recent matching lines (1-500, default 50)"),
             }),
             GetLogs);
+
+        yield return new McpTool("play",
+            "Starts the game in the editor, like the Play button: unsaved scripts are saved and compiled, then they run. " +
+            "Use send_input and wait_and_capture to test it, then stop.",
+            Schema(new JsonObject()),
+            _ => PlayGame());
+
+        yield return new McpTool("stop",
+            "Stops the game: the scene goes back to what it was before play, and simulated input is released.",
+            Schema(new JsonObject()),
+            _ => StopGame());
+
+        static JsonObject List(string description) => new()
+        {
+            ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = description,
+        };
+        static JsonObject Pair(string description) => new()
+        {
+            ["type"] = "array", ["items"] = new JsonObject { ["type"] = "number" }, ["minItems"] = 2, ["maxItems"] = 2, ["description"] = description,
+        };
+
+        yield return new McpTool("send_input",
+            "While playing, holds keys, mouse buttons and / or controller input for `seconds`, then releases them; scripts see " +
+            "it through Game (IsKeyDown, WasKeyPressed, Gamepad...) and key callbacks. Answers after the release. It does not " +
+            "click the game UI with the mouse (menus work with the controller's D-pad and A).",
+            Schema(new JsonObject
+            {
+                ["keys"] = List("Key names: \"W\", \"Space\", \"LeftShift\", \"Up\", \"Enter\", \"D1\"..."),
+                ["mouse_buttons"] = List("\"Left\", \"Right\" or \"Middle\""),
+                ["mouse_position"] = Pair("Where the cursor is, [x,y] in the game view from its top-left corner"),
+                ["mouse_move"] = Pair("Mouse movement [dx,dy] (x right, y down), spread over the duration"),
+                ["scroll"] = Num("number", "Mouse wheel notches, positive = away from the player"),
+                ["gamepad"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["description"] = "Controller input of the first player",
+                    ["properties"] = new JsonObject
+                    {
+                        ["buttons"] = List($"{string.Join(", ", Enum.GetNames<GamepadButton>())}"),
+                        ["left_stick"] = Pair("[x,y] from -1 to 1, y up"),
+                        ["right_stick"] = Pair("[x,y] from -1 to 1, y up"),
+                        ["left_trigger"] = Num("number", "0 to 1"),
+                        ["right_trigger"] = Num("number", "0 to 1"),
+                    },
+                },
+                ["seconds"] = Num("number", "How long to hold, up to 30. Default 0.1 (a tap)"),
+            }),
+            null) { RunLater = SendInput };
+
+        yield return new McpTool("wait_and_capture",
+            "Waits (the game keeps running if it is playing), then returns where the named objects are, the warnings and errors " +
+            "logged meanwhile, and a picture of the view.",
+            Schema(new JsonObject
+            {
+                ["seconds"] = Num("number", "How long to wait, up to 30. Default 1"),
+                ["objects"] = List("Names or paths of objects to report"),
+                ["screenshot"] = Num("boolean", "Default true"),
+                ["ui"] = Num("boolean", "true: the whole editor window, game UI included. Default false"),
+                ["width"] = Num("integer", "Largest width of the image in pixels (64-1920, default 1024)"),
+            }),
+            null) { RunLater = WaitAndCapture };
+
+        yield return new McpTool("describe_type",
+            "Lists the settings of a type that set_properties / create_object accept, with their types and the allowed values " +
+            "of enums. With path, also their current values on that object or light.",
+            Schema(new JsonObject
+            {
+                ["type"] = Str("GameObject, Material, Foliage, PointLight, SpotLight, a script or component name (Rigidbody...), or a part of the Volume (Saail, Bloom...)"),
+                ["path"] = Str("Optional. An object's name or path, or a light's name"),
+            }, "type"),
+            DescribeType);
+    }
+
+    // ---- play / stop / input ---------------------------------------------------------------------
+
+    private const float MaxWaitSeconds = 30f;   // the server gives up on a call after 60 s
+
+    private string PlayGame()
+    {
+        if (Playing) return "Already playing.";
+        string report = Captured(Play);
+        return Playing ? report : throw new InvalidOperationException("Play did not start. " + report);
+    }
+
+    private string StopGame() => Playing ? Captured(Stop) : "Not playing.";
+
+    private Task<McpReply> SendInput(JsonElement args)
+    {
+        if (!Playing) throw new InvalidOperationException("Not playing: call play first.");
+        float seconds = Math.Clamp(OptFloat(args, "seconds") ?? 0.1f, 0f, MaxWaitSeconds);
+
+        var input = new InputFrame
+        {
+            Keys = Names<Keys>(args, "keys"),
+            MouseButtons = Names<MouseButton>(args, "mouse_buttons"),
+            MousePosition = OptVector2(args, "mouse_position"),
+            MouseMove = OptVector2(args, "mouse_move") ?? Vector2.Zero,
+            Scroll = OptFloat(args, "scroll") ?? 0f,
+        };
+        if (args.TryGetProperty("gamepad", out var pad) && pad.ValueKind == JsonValueKind.Object)
+            input = input with
+            {
+                UsesGamepad = true,
+                Buttons = Names<GamepadButton>(pad, "buttons"),
+                LeftStick = OptVector2(pad, "left_stick") ?? Vector2.Zero,
+                RightStick = OptVector2(pad, "right_stick") ?? Vector2.Zero,
+                LeftTrigger = Math.Clamp(OptFloat(pad, "left_trigger") ?? 0f, 0f, 1f),
+                RightTrigger = Math.Clamp(OptFloat(pad, "right_trigger") ?? 0f, 0f, 1f),
+            };
+
+        var done = new TaskCompletionSource<McpReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var simulated = _window.Game.Simulated;
+        simulated.Hold(input, seconds);
+        simulated.After(seconds, () => done.TrySetResult(new McpReply(
+            Playing ? FormattableString.Invariant($"Input held for {seconds:0.##} s, then released.") : "The game stopped during the input.")));
+        return done.Task;
+    }
+
+    private Task<McpReply> WaitAndCapture(JsonElement args)
+    {
+        float seconds = Math.Clamp(OptFloat(args, "seconds") ?? 1f, 0f, MaxWaitSeconds);
+        bool screenshot = OptBool(args, "screenshot") ?? true, ui = OptBool(args, "ui") ?? false;
+        int width = Math.Clamp(OptInt(args, "width") ?? 1024, 64, 1920);
+        var names = Strings(args, "objects");
+        long since = Log.LastId;
+
+        var done = new TaskCompletionSource<Task<McpReply>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _window.Game.Simulated.After(seconds, () =>
+        {
+            // On the editor's thread: the scene is read and the picture asked for here
+            try { done.TrySetResult(Observe(names, since, screenshot, ui, width)); }
+            catch (Exception e) { done.TrySetException(e); }
+        });
+        return done.Task.Unwrap();
+    }
+
+    private Task<McpReply> Observe(IReadOnlyList<string> names, long since, bool screenshot, bool ui, int width)
+    {
+        var text = new StringBuilder().AppendLine(Playing ? "Playing." : "Not playing.");
+        foreach (var name in names)
+            text.AppendLine(FindObject(name) is { } obj
+                ? $"{name}: at {Fmt(obj.WorldPosition)}{(obj.Enabled ? "" : ", disabled")}"
+                : $"{name}: not in the scene");
+
+        var problems = Log.Recent(20, since, Log.Severity("warn"), null);
+        if (problems.Count == 0) text.AppendLine("No new warnings or errors.");
+        foreach (var e in problems) text.Append(e.Level).Append(": ").AppendLine(e.Message);
+
+        string report = text.ToString().TrimEnd();
+        if (!screenshot) return Task.FromResult(new McpReply(report));
+        return _window.CaptureAsync(ui, 1, width).ContinueWith(t => new McpReply(report, t.Result.Png), TaskScheduler.Default);
+    }
+
+    private static Vector2? OptVector2(JsonElement args, string key)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(key, out var v) || v.ValueKind == JsonValueKind.Null) return null;
+        return (Vector2)Convert(v, typeof(Vector2), key);
+    }
+
+    private static List<string> Strings(JsonElement args, string key)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(key, out var v) || v.ValueKind == JsonValueKind.Null) return new();
+        if (v.ValueKind != JsonValueKind.Array || v.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String))
+            throw new ArgumentException($"'{key}' must be a list of names.");
+        return v.EnumerateArray().Select(e => e.GetString()!).ToList();
+    }
+
+    private static List<T> Names<T>(JsonElement args, string key) where T : struct, Enum =>
+        Strings(args, key).Select(name => Enum.GetNames<T>().Contains(name, StringComparer.OrdinalIgnoreCase)
+            ? Enum.Parse<T>(name, ignoreCase: true)
+            : throw new ArgumentException($"Unknown value '{name}' in '{key}'.")).ToList();
+
+    // ---- describe_type ---------------------------------------------------------------------------
+
+    private string DescribeType(JsonElement args)
+    {
+        string name = Arg(args, "type");
+        string? path = OptString(args, "path");
+        bool Is(string other) => name.Equals(other, StringComparison.OrdinalIgnoreCase);
+
+        var post = _window.Renderer.Post;
+        object? instance = post.Find(name);
+        Type? type = instance?.GetType()
+            ?? new[] { typeof(GameObject), typeof(Material), typeof(FoliageSway), typeof(PointLight), typeof(SpotLight) }.FirstOrDefault(t => Is(t.Name))
+            ?? (Is("Foliage") ? typeof(FoliageSway) : null)
+            ?? Scripts.AllTypes.Concat(ScriptWorkspace.BuiltInTypes).FirstOrDefault(t => Is(t.Name));
+        if (type == null)
+            throw new ArgumentException($"Unknown type '{name}'. Use GameObject, Material, Foliage, PointLight, SpotLight, " +
+                $"{string.Join(", ", Scripts.AllTypes.Select(t => t.Name))}, or a part of the Volume: {string.Join(", ", post.KnownNames())}.");
+
+        if (path != null && instance == null)
+        {
+            if (FindObject(path) is { } obj)
+                instance = type == typeof(GameObject) ? obj
+                    : type == typeof(Material) ? obj.Material
+                    : type == typeof(FoliageSway) ? obj.Foliage
+                    : obj.Scripts.FirstOrDefault(s => s.GetType() == type);
+            else
+                instance = (object?)Scene.PointLights.FirstOrDefault(l => l.Name == path) ?? Scene.SpotLights.FirstOrDefault(l => l.Name == path);
+            if (instance == null || !type.IsInstanceOfType(instance)) throw new ArgumentException($"No {type.Name} at '{path}'.");
+        }
+        return SettingsOf(type, instance).ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>The settable properties and fields of <paramref name="type"/>, as set_properties accepts them.</summary>
+    private static JsonObject SettingsOf(Type type, object? instance)
+    {
+        var flags = BindingFlags.Public | BindingFlags.Instance;
+        var members = type.GetProperties(flags)
+            .Where(p => p.SetMethod is { IsPublic: true } && p.GetIndexParameters().Length == 0)
+            .Select(p => (p.Name, Type: p.PropertyType, Read: (Func<object, object?>)p.GetValue))
+            .Concat(type.GetFields(flags).Where(f => !f.IsInitOnly).Select(f => (f.Name, Type: f.FieldType, Read: (Func<object, object?>)f.GetValue)));
+
+        var list = new JsonArray();
+        foreach (var member in members.OrderBy(m => m.Name, StringComparer.Ordinal))
+        {
+            var t = member.Type;
+            if (!(t.IsEnum || t == typeof(bool) || t == typeof(int) || t == typeof(float) || t == typeof(string) ||
+                  t == typeof(Vector2) || t == typeof(Vector3) || t == typeof(Vector4) || t == typeof(Color4))) continue;
+
+            bool euler = type == typeof(GameObject) && member.Name == "EulerAngles";
+            var entry = new JsonObject { ["name"] = euler ? "Rotation" : member.Name, ["type"] = t.Name };
+            if (t.IsEnum) entry["values"] = new JsonArray(Enum.GetNames(t).Select(n => (JsonNode)n).ToArray());
+            if (instance != null) entry["current"] = Describe(member.Read(instance));
+            list.Add(entry);
+        }
+        return new JsonObject { ["type"] = type.Name, ["settings"] = list };
     }
 
     // ---- compile_game / create_script ------------------------------------------------------------

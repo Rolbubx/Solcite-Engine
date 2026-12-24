@@ -104,10 +104,10 @@ public sealed class Game
     /// <summary>
     /// The controller in use (the last one touched). It is never null: with nothing plugged in it just rests.
     /// </summary>
-    public Gamepad Gamepad => _window.Gamepads.Current;
+    public Gamepad Gamepad => Simulated.Gamepad ?? _window.Gamepads.Current;
 
     /// <summary>The controller of one player, 0 to 3, for games played together on one screen.</summary>
-    public Gamepad GetGamepad(int player) => _window.Gamepads[player];
+    public Gamepad GetGamepad(int player) => (player == 0 ? Simulated.Gamepad : null) ?? _window.Gamepads[player];
 
     public bool IsButtonDown(GamepadButton button) => Gamepad.IsDown(button);
 
@@ -117,30 +117,33 @@ public sealed class Game
     /// <summary>True only on the frame the controller button was released.</summary>
     public bool WasButtonReleased(GamepadButton button) => Gamepad.WasReleased(button);
 
-    public bool IsKeyDown(Keys key) => _window.KeyboardState.IsKeyDown(key);
+    public bool IsKeyDown(Keys key) => _window.KeyboardState.IsKeyDown(key) || Simulated.IsDown(key);
 
     /// <summary>True only on the frame the key went down.</summary>
-    public bool WasKeyPressed(Keys key) => _window.KeyboardState.IsKeyPressed(key);
+    public bool WasKeyPressed(Keys key) => _window.KeyboardState.IsKeyPressed(key) || Simulated.WasPressed(key);
 
     /// <summary>True only on the frame the key was released.</summary>
-    public bool WasKeyReleased(Keys key) => _window.KeyboardState.IsKeyReleased(key);
+    public bool WasKeyReleased(Keys key) => _window.KeyboardState.IsKeyReleased(key) || Simulated.WasReleased(key);
 
-    public bool IsMouseDown(MouseButton button) => _window.MouseState.IsButtonDown(button);
+    public bool IsMouseDown(MouseButton button) => _window.MouseState.IsButtonDown(button) || Simulated.IsDown(button);
 
     /// <summary>True only on the frame the mouse button went down (a click).</summary>
-    public bool WasMousePressed(MouseButton button) => _window.MouseState.IsButtonPressed(button);
+    public bool WasMousePressed(MouseButton button) => _window.MouseState.IsButtonPressed(button) || Simulated.WasPressed(button);
 
     /// <summary>True only on the frame the mouse button was released.</summary>
-    public bool WasMouseReleased(MouseButton button) => _window.MouseState.IsButtonReleased(button);
+    public bool WasMouseReleased(MouseButton button) => _window.MouseState.IsButtonReleased(button) || Simulated.WasReleased(button);
 
     /// <summary>The cursor in the game view, in points from its top-left corner.</summary>
     public Vector2 MousePosition => _window.MouseInViewport;
 
     /// <summary>How far the mouse moved since the last frame, in points.</summary>
-    public Vector2 MouseDelta => _window.MouseState.Delta;
+    public Vector2 MouseDelta => _window.MouseState.Delta + Simulated.MouseDelta;
 
     /// <summary>Mouse wheel movement this frame (positive = wheel pushed away from you).</summary>
-    public float MouseScroll => _window.MouseState.ScrollDelta.Y;
+    public float MouseScroll => _window.MouseState.ScrollDelta.Y + Simulated.Scroll;
+
+    /// <summary>Input played by a tool (the MCP send_input), seen by scripts as if the player did it.</summary>
+    internal SimulatedInput Simulated { get; } = new();
 
     /// <summary>True when the cursor is over a UI panel or button, so a click there is probably not meant for the world.</summary>
     public bool IsMouseOverUi => _window.Ui.Gui.IsPointOverUi(_window.MousePosition);
@@ -454,5 +457,139 @@ public sealed class Game
         _freeCameraBefore = null;
         CursorLocked = false;
         _window.Gamepads.Silence();
+    }
+}
+
+/// <summary>What is held at once by <see cref="SimulatedInput"/>. Sticks have X to the right and Y up, triggers go from 0 to 1.</summary>
+internal sealed record InputFrame
+{
+    public IReadOnlyCollection<Keys> Keys { get; init; } = Array.Empty<Keys>();
+    public IReadOnlyCollection<MouseButton> MouseButtons { get; init; } = Array.Empty<MouseButton>();
+    public Vector2? MousePosition { get; init; }
+    /// <summary>Total movement, spread over the whole duration.</summary>
+    public Vector2 MouseMove { get; init; }
+    public float Scroll { get; init; }
+    public bool UsesGamepad { get; init; }
+    public IReadOnlyCollection<GamepadButton> Buttons { get; init; } = Array.Empty<GamepadButton>();
+    public Vector2 LeftStick { get; init; }
+    public Vector2 RightStick { get; init; }
+    public float LeftTrigger { get; init; }
+    public float RightTrigger { get; init; }
+}
+
+/// <summary>
+/// Keyboard, mouse and controller input played by a tool, next to the real one. It is held for a time and then released by
+/// itself, so nothing can stay stuck. <see cref="Step"/> is called once per frame, before the scripts run.
+/// </summary>
+internal sealed class SimulatedInput
+{
+    private static readonly InputFrame None = new();
+
+    private sealed class Wait
+    {
+        public float SecondsLeft;
+        public int FramesAfter = 2;   // the last held frame, then the one that shows the release
+        public required Action Done;
+    }
+
+    private readonly Gamepad _pad = new(0);
+    private readonly List<Wait> _waits = new();
+    private InputFrame _requested = None, _now = None, _before = None;
+    private float _duration, _secondsLeft;
+    private bool _holding;
+
+    /// <summary>Something is held, being released, or waited for: the world must keep running.</summary>
+    public bool Busy => _holding || _waits.Count > 0 || _now != None || _before != None;
+
+    public Vector2 MouseDelta { get; private set; }
+    public float Scroll { get; private set; }
+    public Vector2? MousePosition => _now.MousePosition;
+
+    /// <summary>The simulated controller while it is in use (including the frame of its release), else null.</summary>
+    public Gamepad? Gamepad => _now.UsesGamepad || _before.UsesGamepad ? _pad : null;
+
+    public IEnumerable<Keys> Held => _now.Keys;
+    public IEnumerable<Keys> Pressed => _now.Keys.Where(k => !_before.Keys.Contains(k));
+    public IEnumerable<Keys> Released => _before.Keys.Where(k => !_now.Keys.Contains(k));
+
+    public bool IsDown(Keys key) => _now.Keys.Contains(key);
+    public bool WasPressed(Keys key) => IsDown(key) && !_before.Keys.Contains(key);
+    public bool WasReleased(Keys key) => !IsDown(key) && _before.Keys.Contains(key);
+
+    public bool IsDown(MouseButton button) => _now.MouseButtons.Contains(button);
+    public bool WasPressed(MouseButton button) => IsDown(button) && !_before.MouseButtons.Contains(button);
+    public bool WasReleased(MouseButton button) => !IsDown(button) && _before.MouseButtons.Contains(button);
+
+    /// <summary>Holds <paramref name="input"/> from the next frame for <paramref name="seconds"/> (at least one frame).</summary>
+    public void Hold(InputFrame input, float seconds)
+    {
+        _requested = input;
+        _duration = _secondsLeft = Math.Max(seconds, 0.001f);
+        _holding = true;
+    }
+
+    /// <summary>Calls <paramref name="done"/> from <see cref="Step"/> once <paramref name="seconds"/> have gone by.</summary>
+    public void After(float seconds, Action done) => _waits.Add(new Wait { SecondsLeft = seconds, Done = done });
+
+    public void Step(float deltaTime)
+    {
+        _before = _now;
+        MouseDelta = Vector2.Zero;
+        Scroll = 0f;
+
+        if (_holding && _secondsLeft > 0f)
+        {
+            _now = _requested;
+            MouseDelta = _now.MouseMove * (MathF.Min(deltaTime, _secondsLeft) / _duration);
+            if (_secondsLeft == _duration) Scroll = _now.Scroll;   // a notch of the wheel happens once
+            _secondsLeft -= deltaTime;
+        }
+        else
+        {
+            _now = None;
+            _holding = false;
+        }
+        ReadPad();
+
+        for (int i = 0; i < _waits.Count; i++)
+        {
+            var wait = _waits[i];
+            if (wait.SecondsLeft > 0f) wait.SecondsLeft -= deltaTime;
+            else if (--wait.FramesAfter <= 0)
+            {
+                _waits.RemoveAt(i--);
+                wait.Done();
+            }
+        }
+    }
+
+    /// <summary>Releases everything at once and ends every wait (the game stops).</summary>
+    public void Clear()
+    {
+        _now = _before = _requested = None;
+        _holding = false;
+        MouseDelta = Vector2.Zero;
+        Scroll = 0f;
+        _pad.Disconnect();
+        var waits = _waits.ToArray();
+        _waits.Clear();
+        foreach (var wait in waits) wait.Done();
+    }
+
+    private void ReadPad()
+    {
+        if (Gamepad == null) return;
+        Span<byte> buttons = stackalloc byte[15];
+        foreach (var button in _now.Buttons)
+            if ((int)button < buttons.Length) buttons[(int)button] = 1;
+
+        // Read expects raw axes: Y down, triggers at -1 when at rest
+        float Trigger(float pull, GamepadButton button) => (_now.Buttons.Contains(button) ? 1f : pull) * 2f - 1f;
+        Span<float> axes = stackalloc float[]
+        {
+            _now.LeftStick.X, -_now.LeftStick.Y, _now.RightStick.X, -_now.RightStick.Y,
+            Trigger(_now.LeftTrigger, GamepadButton.LeftTrigger), Trigger(_now.RightTrigger, GamepadButton.RightTrigger),
+        };
+        _pad.Read("Simulated controller", buttons, axes);
     }
 }

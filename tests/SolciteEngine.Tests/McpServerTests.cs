@@ -2,7 +2,11 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
+using OpenTK.Mathematics;
+using OpenTK.Windowing.GraphicsLibraryFramework;
+using SolciteEngine.Core;
 using SolciteEngine.Editor;
+using SolciteEngine.Scripting;
 using Xunit;
 
 namespace SolciteEngine.Tests;
@@ -88,5 +92,61 @@ public sealed class McpServerTests : IDisposable
                 Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
         }
         finally { Directory.Delete(folder, recursive: true); }
+    }
+}
+
+public sealed class SimulatedInputTests
+{
+    [Fact]
+    public void AHeldKeyIsPressedOnceThenReleasedByItself()
+    {
+        var input = new SimulatedInput();
+        input.Hold(new InputFrame { Keys = new[] { Keys.W } }, 0.25f);
+
+        input.Step(0.1f);
+        Assert.True(input.IsDown(Keys.W) && input.WasPressed(Keys.W));
+        input.Step(0.1f);
+        Assert.True(input.IsDown(Keys.W) && !input.WasPressed(Keys.W));
+        input.Step(0.1f);
+        input.Step(0.1f);
+        Assert.True(!input.IsDown(Keys.W) && input.WasReleased(Keys.W));
+        input.Step(0.1f);
+        Assert.False(input.WasReleased(Keys.W));
+        Assert.False(input.Busy);
+    }
+
+    [Fact]
+    public void ATapShorterThanAFrameStillLastsOneFrameAndIsWaitedFor()
+    {
+        var input = new SimulatedInput();
+        bool done = false, seenReleased = false;
+        input.Hold(new InputFrame { UsesGamepad = true, Buttons = new[] { GamepadButton.A }, LeftStick = new Vector2(0f, 1f) }, 0.001f);
+        input.After(0.001f, () => done = true);
+
+        input.Step(0.1f);
+        Assert.True(input.Gamepad!.WasPressed(GamepadButton.A));
+        Assert.True(input.Gamepad.LeftStick.Y > 0.9f);
+        while (!done && input.Busy)
+        {
+            input.Step(0.1f);
+            seenReleased |= input.Gamepad?.WasReleased(GamepadButton.A) == true;
+        }
+        Assert.True(done && seenReleased);
+    }
+
+    [Fact]
+    public void TheMouseMovesByTheAskedAmountAndScrollsOnce()
+    {
+        var input = new SimulatedInput();
+        input.Hold(new InputFrame { MouseMove = new Vector2(100f, 0f), Scroll = 1f }, 0.25f);
+        float moved = 0f, scrolled = 0f;
+        for (int i = 0; i < 6; i++)
+        {
+            input.Step(0.1f);
+            moved += input.MouseDelta.X;
+            scrolled += input.Scroll;
+        }
+        Assert.Equal(100f, moved, 3);
+        Assert.Equal(1f, scrolled);
     }
 }
