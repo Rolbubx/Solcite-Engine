@@ -40,7 +40,7 @@ Add a **Rigidbody** to an object (**Add script**, or **+ > Physics** for a ready
 *Crate pyramid + ball*) and press Play. It falls, stacks, slides and bounces. Everything solid **without** a
 Rigidbody is the fixed world. The engine uses [BepuPhysics v2](https://github.com/bepu/bepuphysics2).
 
-> 📷 Screenshot here: a crate pyramid hit by a ball.
+![A crate pyramid hit by a ball](images/physics2.png)
 
 A moving body with `Mesh` collision uses the **convex hull** of the model. Triangle meshes are one-sided: use
 closed models or a thin `Box` for walls. The selected object's shape is outlined (green for Rigidbody, blue for fixed).

@@ -9,7 +9,7 @@ Click an element to select it, drag to move, drag its corner to resize (Snap rou
 panels, placed from an **anchor** (corner, edge, centre or stretch) plus an offset, so they stay put at any window
 size. **UI scale** enlarges everything. Drop an image file on the window to use it.
 
-> 📷 Screenshot here: the UI tab with a HUD preset.
+![The UI tab with a HUD preset](images/hud.png)
 
 ## Button actions
 

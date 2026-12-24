@@ -3,7 +3,7 @@
 SolciteEngine is a 3D game engine and map editor. You build a world in the editor, write scripts in C#,
 press **Play** to try it, and ship it as a normal program.
 
-> 📷 Screenshot here: the editor with a scene open.
+![The editor with a scene open](images/physics.png)
 
 ## Start here
 

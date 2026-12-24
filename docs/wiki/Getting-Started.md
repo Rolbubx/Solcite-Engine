@@ -42,7 +42,7 @@ You can delete it at any time. Start the editor with `--setup` to run the setup 
 The launcher has three tabs: **Projects**, **New project** and **Join project**.
 In **New project**, pick **Game**, give a name and a location, and create it.
 
-> 📷 Screenshot here: the "New project" tab.
+![The "New project" tab](images/new-project-tab.png)
 
 A project is a folder named `Project-<name>`:
 

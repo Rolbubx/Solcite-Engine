@@ -25,7 +25,7 @@ To draw your own sky, see [sky shaders](Effects-and-Shaders.md#sky-shaders).
 Scene.Skybox = new Skybox(new PhysicalSky { Clouds = new CloudLayer { Coverage = 0.55f, WindSpeed = 15f } });
 ```
 
-> 📷 Screenshot here: a cloudy sky.
+![A cloudy sky](images/clouds.png)
 
 - **Shape**: `Coverage`, `Density`, `Altitude`, `Thickness`, `ShapeSize`, `DetailTiling`, `DetailStrength`, `Seed`.
 - **Type**: `CloudType`, 0 flat sheet, 1 tall cumulus.

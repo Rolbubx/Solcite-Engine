@@ -1,6 +1,8 @@
 # Editor tour
 
-> 📷 Screenshot here: the whole editor, with the panels numbered.
+![The whole editor, with the panels numbered](images/editor-tour.png)
+
+1 toolbar, 2 Hierarchy, 3 view, 4 Inspector, 5 Project panel.
 
 ## The layout
 

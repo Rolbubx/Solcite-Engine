@@ -4,7 +4,7 @@ Direct light comes from the sun and lamps ([Lights and shadows](Lights-and-Shado
 that bounces: sun hits the floor and lights the ceiling. SolciteEngine computes it live, with nothing to bake and
 no box to place.
 
-> 📷 Screenshot here: the same room without SAAIL, with SAAIL, with ASAIL.
+![The same room without SAAIL, with SAAIL, with ASAIL](images/lighting-compare.png)
 
 ## Turn it on
 
@@ -82,7 +82,7 @@ In the viewport's view list: **Indirect** (bounced light alone), **Probes** (eac
 and red rings are the three grids), **DistanceField**, **LightingCache** and **TriangleScene** (what ASAIL's rays
 see; needs 4.3).
 
-> 📷 Screenshot here: the Probes debug view.
+![The Probes debug view](images/probes.png)
 
 ## Limits of SAAIL
 

@@ -5,7 +5,7 @@
 Choose the **Terrain** tool (**T**) and hold the left mouse button on the ground. Brushes: Raise, Lower (or Shift),
 Smooth, Flatten, Noise and Paint, with radius, strength and colours.
 
-> 📷 Screenshot here: sculpting a hill.
+![Sculpting a hill](images/terrain.png)
 
 ```csharp
 var terrain = new Terrain(width: 80f, depth: 80f, resolution: 160);

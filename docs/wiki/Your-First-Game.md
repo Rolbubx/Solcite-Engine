@@ -15,7 +15,7 @@ This adds a capsule that walks, and a camera that follows it.
 Press **Play**. Move with **WASD** or the arrows, run with **Shift**, jump with **Space**, and hold the
 **right mouse button** to look around. A gamepad also works. Press **Stop**.
 
-> 📷 Screenshot here: the player on the floor, with the Hierarchy visible.
+![The player on the floor, with the Hierarchy visible](images/player.png)
 
 ## 3. Add the game rules
 
@@ -58,7 +58,7 @@ move it under the floor so nobody sees it, and pick `Rules` in **Add script**.
 
 Open the **UI** tab (next to the Hierarchy) and add a **Label**. Name it `Score` and drag it to the top of the view.
 
-> 📷 Screenshot here: the UI tab with the Score label.
+![The UI tab with the Score label](images/score.png)
 
 ## 5. Make a coin
 
@@ -93,7 +93,7 @@ name it `Coin`, and add the `Coin` script. Place it just above the floor.
 
 Select the coin and press **Ctrl+D** four times. Drag each copy somewhere else.
 
-> 📷 Screenshot here: five coins spread on the floor.
+![Five coins spread on the floor](images/coins.png)
 
 ## 7. Play
 

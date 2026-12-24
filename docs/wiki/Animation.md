@@ -5,7 +5,7 @@
 Import a model with bones and animations (FBX, glTF/GLB or DAE, from Mixamo or Blender for example). Add an
 **Animator** to the object and press Play. Models with only moving parts (a fan, a door) work too.
 
-> 📷 Screenshot here: the Animator in the Inspector.
+![The Animator in the Inspector](images/animator.png)
 
 | Setting | Meaning |
 |---|---|

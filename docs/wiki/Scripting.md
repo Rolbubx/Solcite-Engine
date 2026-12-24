@@ -19,7 +19,7 @@ You can also add it from code:
 Self.AddScript(new Buoyancy { Density = 0.3f });
 ```
 
-> 📷 Screenshot here: a script's settings in the Inspector.
+![A script's settings in the Inspector](images/script.png)
 
 ## When your code runs
 

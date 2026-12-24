@@ -40,7 +40,7 @@ In the Sequenceur object's Inspector:
 
 **Play** previews. **Render** draws every frame slowly at full quality. **Esc** cancels.
 
-> 📷 Screenshot here: the render progress panel.
+![The render progress panel](images/render.png)
 
 You need **ffmpeg** (in `SOLCITE_FFMPEG`, next to the editor, or on the PATH). Without it you get PNG frames and
 the command to make the video.

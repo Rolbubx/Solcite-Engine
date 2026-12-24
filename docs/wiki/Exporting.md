@@ -5,7 +5,7 @@
 Press **Build** (next to Save). Its settings are kept in `build.json` in the project (commit that file) and applied
 by **Save**.
 
-> 📷 Screenshot here: the Build window.
+![The Build window](images/build.png)
 
 | Setting | Choices |
 |---|---|
