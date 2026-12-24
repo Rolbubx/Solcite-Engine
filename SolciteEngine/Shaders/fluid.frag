@@ -10,6 +10,9 @@ in float vDepth;
 in float vFall;
 in float vAlong;
 in float vLanding;
+in float vLip;
+in float vSide;
+in float vLift;
 
 out vec4 FragColor;
 
@@ -47,6 +50,8 @@ uniform float uDepthColorRate;
 uniform float uRippleStrength;
 uniform float uRefractionStrength;
 uniform float uFoamAmount;
+uniform float uCaustics;
+uniform float uSparkle;
 
 #include "sky_light.glsl"
 #include "sun_shadow.glsl"
@@ -89,17 +94,30 @@ float sunLight(vec3 p)
 
 // ---- carried by the current ------------------------------------------------------------------------------
 // A pattern dragged along by a flow that differs from place to place gets torn apart. So it is dragged for a moment
-// only and starts again, twice, half a turn apart: one fades out while the other is in its best years.
+// only and starts again, twice, half a turn apart: one fades out while the other is in its best years. Not everywhere at
+// the same time (shift), or all of the water would seem to breathe.
 const float TURN = 0.8;   // seconds
 
-vec2 rippleLayer(vec2 p, float turn)
+vec2 carried(vec2 p, float turn, float shift, out float weight)
 {
-    float age = fract(uTime / TURN + turn);
-    vec2 q = p - vFlow * (age - 0.5) * TURN + turn * 7.3;
+    float age = fract(uTime / TURN + turn + shift);
+    weight = 1.0 - abs(age * 2.0 - 1.0);
+    return p - vFlow * (age - 0.5) * TURN + turn * 7.3;
+}
+
+const mat2 TURN_A = mat2(0.799, 0.602, -0.602, 0.799);     // 37 degrees
+const mat2 TURN_B = mat2(0.485, -0.875, 0.875, 0.485);     // -61 degrees
+
+// Three sizes of ripples, turned so that their tiling never lines up. fine = strength of the smallest
+vec2 rippleLayer(vec2 p, float turn, float shift, float fine)
+{
+    float weight;
+    vec2 q = carried(p, turn, shift, weight);
     vec2 idle = vec2(0.03, 0.021) * uTime;
-    vec2 a = texture(uRippleMap, q * 0.55 + idle).rg * 2.0 - 1.0;
-    vec2 b = texture(uRippleMap, q.yx * 1.7 - idle * 1.7).gr * 2.0 - 1.0;
-    return (a + b * 0.6) * (1.0 - abs(age * 2.0 - 1.0));
+    vec2 a = texture(uRippleMap, q * 0.31 + idle).rg * 2.0 - 1.0;
+    vec2 b = texture(uRippleMap, TURN_A * q * 0.83 - idle * 1.7).rg * 2.0 - 1.0;
+    vec2 c = texture(uRippleMap, TURN_B * q * 2.1 + idle * 2.6).rg * 2.0 - 1.0;
+    return (a + b * TURN_A * 0.7 + c * TURN_B * 0.5 * fine) * weight;   // v * M turns back
 }
 
 // Distance to the nearest wall between bubbles, as in water.frag
@@ -119,27 +137,50 @@ float bubbleWalls(vec2 p)
     return sqrt(d2) - sqrt(d1);
 }
 
-float foamLayer(vec2 p, float turn, float density, float footprint)
+// x = cover, y = how thick it is there (its light and shade)
+vec2 foamLayer(vec2 p, float turn, float shift, float density, float footprint)
 {
-    float age = fract(uTime / TURN + turn);
-    vec2 q = p - vFlow * (age - 0.5) * TURN + turn * 7.3;
-    q += (textureLod(uRippleMap, q * 0.27, 4.5).rg - 0.5) * 0.9;
-    // Milky patches, torn at their edges, with bubbles that show as thinner spots in them
-    float patches = textureLod(uRippleMap, q * 0.31 + 0.17, 3.0).a * 0.6 + textureLod(uRippleMap, q * 1.3, 2.0).a * 0.4;
-    float milk = smoothstep(0.75 - 0.6 * density, 1.05 - 0.5 * density, patches);
-    float wall = density * 0.45, aa = max(footprint * 9.0, 0.16);
-    float bubbles = 1.0 - smoothstep(wall - aa, wall + aa, bubbleWalls(q * 9.0));
-    return milk * mix(0.45, 1.0, bubbles) * (1.0 - abs(age * 2.0 - 1.0));
+    float weight;
+    vec2 q = carried(p, turn, shift, weight);
+    q += (textureLod(uRippleMap, q * 0.27, 4.5).rg - 0.5) * 0.7;
+    // Milky patches; the fine part is smeared out along the current, the more the faster it runs
+    float speed = length(vFlow);
+    vec2 along = vFlow / max(speed, 0.05) * min(speed * 0.05, 0.13);
+    float smear = 0.0;
+    for (int i = 0; i < 4; ++i) smear += textureLod(uRippleMap, (q + along * (float(i) - 1.5)) * 1.15, 1.5).a;
+    smear = 0.5 + (smear * 0.25 - 0.5) * (1.0 + 0.6 * smoothstep(0.5, 2.0, speed));
+    float patches = textureLod(uRippleMap, q * 0.31 + 0.17, 3.0).a * 0.5 + smear * 0.5;
+    float edge = 0.78 - 0.55 * density;
+    float milk = smoothstep(edge, edge + 0.28, patches);
+    // Slow foam shows its bubbles, as thinner spots
+    float calm = (1.0 - smoothstep(0.6, 1.8, speed)) * (1.0 - smoothstep(0.006, 0.02, footprint));
+    if (calm > 0.0 && milk > 0.0)
+    {
+        float wall = density * 0.45, aa = max(footprint * 9.0, 0.16);
+        milk *= mix(1.0, mix(0.5, 1.0, 1.0 - smoothstep(wall - aa, wall + aa, bubbleWalls(q * 9.0))), calm);
+    }
+    return vec2(milk, smear) * weight;
 }
 
-float foamCover(vec2 p, float density, float footprint)
+vec2 foamCover(vec2 p, float shift, float density, float footprint)
 {
-    if (density < 0.01) return 0.0;
+    if (density < 0.01) return vec2(0.0, 0.5);
     density = min(density, 1.3);
-    float far = smoothstep(0.015, 0.05, footprint), haze = clamp(density * 0.6, 0.0, 1.0);
-    if (far >= 1.0) return haze;
-    float lace = foamLayer(p, 0.0, density, footprint) + foamLayer(p, 0.5, density, footprint);
-    return mix(max(lace, haze * 0.3), haze, far);
+    float far = smoothstep(0.03, 0.12, footprint), haze = clamp(density * 0.55, 0.0, 1.0);
+    if (far >= 1.0) return vec2(haze, 0.5);
+    vec2 foam = foamLayer(p, 0.0, shift, density, footprint) + foamLayer(p, 0.5, shift, density, footprint);
+    return mix(vec2(max(foam.x, haze * 0.25), foam.y), vec2(haze, 0.5), far);
+}
+
+// The net of light that ripples throw on the bed, as lit.frag has it under a Water: bright where cells meet
+float causticLight(vec2 p, float depth, float footprint)
+{
+    float strength = smoothstep(0.02, 0.2, depth) * exp(-depth * 0.45) * (1.0 - smoothstep(0.04, 0.15, footprint));
+    if (strength < 0.01) return 0.0;
+    vec2 q = p / 0.55 + (textureLod(uRippleMap, p * 0.2 + uTime * 0.02, 3.0).rg - 0.5) * 0.8;
+    vec2 drift = vec2(0.11, -0.07) * uTime;
+    float a = exp(-bubbleWalls(q + drift) * 7.0), b = exp(-bubbleWalls(q * 1.37 - drift.yx + 3.7) * 7.0);
+    return pow(a * 0.65 + b * 0.65, 2.0) * strength;
 }
 
 vec3 skyIn(vec3 r)
@@ -163,51 +204,73 @@ void main()
     if (!curtain && !gl_FrontFacing) discard;   // there is no view from below
 
     vec2 uv = vClip.xy / vClip.w * 0.5 + 0.5;
-    float fragDepth = linearDepth(gl_FragCoord.z);
+    float fragDepth = vClip.w;   // where the surface is: its depth in the buffer may be a little nearer (vLift)
     vec3 toEye = uViewPos - vWorldPos;
     float viewDistance = length(toEye);
     vec3 V = toEye / viewDistance;
     vec2 p = vWorldPos.xz;
     float footprint = length(fwidth(p));
     float speed = length(vFlow);
-
-    // Light
-    vec3 sunDir = -uDirLight.direction;
-    vec3 sun = uHasDirLight ? uDirLight.color * sunLight(vWorldPos) : vec3(0.0);
-    vec3 sky = uIbl ? shLight(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.6666667, 0.25)) * uIblDiffuse : uAmbient;
-    vec3 ambient = giAmbient(sky, vWorldPos, vec3(0.0, 1.0, 0.0));
-    vec3 white = (ambient * 1.1 + sun * max(sunDir.y, 0.0) * 0.75) * 0.9;
+    float steep = length(vSlope);
+    float gust = texture(uRippleMap, p * 0.023 + uTime * 0.004).a;   // slow, large patches
+    float shift = gust * 1.5;
 
     // Normal: the simulated surface, and ripples: a breath of them on still water, more the faster it runs
-    vec2 ripples = rippleLayer(p, 0.0) + rippleLayer(p, 0.5);
-    float rough = (0.05 + 0.16 * smoothstep(0.1, 2.5, speed)) * uRippleStrength * exp(-viewDistance * 0.02);
-    vec2 slope = vSlope * min(1.0, 1.5 / max(length(vSlope), 1e-4));
+    float nearDetail = exp(-viewDistance * 0.05);
+    vec2 ripples = rippleLayer(p, 0.0, shift, nearDetail) + rippleLayer(p, 0.5, shift, nearDetail);
+    float rough = (0.045 + 0.075 * smoothstep(0.3, 0.7, gust) + 0.17 * smoothstep(0.1, 2.5, speed)) * uRippleStrength
+                * exp(-viewDistance * 0.012);
+    vec2 slope = vSlope * min(1.0, 1.5 / max(steep, 1e-4));
     vec3 N;
-    float streaks = 0.0;
+    float streaks = 0.0, faces = 1.0;
     if (curtain)
     {
         // It falls faster the further down: the streaks stretch
         float fallen = sqrt(vFall + 0.05) * 0.9 - uTime * 1.6;
-        vec2 q = vec2(vAlong * 1.3, fallen * 0.55);
-        streaks = texture(uRippleMap, q).a * 0.6 + texture(uRippleMap, q * vec2(3.1, 1.3) + 0.37).a * 0.4;
+        vec2 q = vec2(vAlong * 1.3, fallen * 0.45);
+        streaks = texture(uRippleMap, q).a * 0.55 + texture(uRippleMap, q * vec2(3.1, 1.2) + 0.37).a * 0.45;
         vec3 face = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
         if (dot(face, V) < 0.0) face = -face;
-        N = normalize(face + vec3(ripples.x, 0.3, ripples.y) * 0.35);
+        faces = dot(face, V);
+        // Round at the top, where it comes over the ledge
+        N = normalize(face + vec3(0.0, 0.2 + 1.2 * exp(-vFall * 9.0), 0.0) + vec3(ripples.x, 0.0, ripples.y) * 0.3);
     }
     else N = normalize(vec3(-slope.x - ripples.x * rough, 1.0, -slope.y - ripples.y * rough));
 
     // What is behind, bent by the surface: more where it is deeper, and never something in front of the water
-    float below = max(linearDepth(texture(uSceneDepth, uv).r) - fragDepth, 0.0) * max(V.y, 0.0);
+    float gap = linearDepth(texture(uSceneDepth, uv).r) - fragDepth;   // below 0 where vLift pulls it through the ground
+    float below = max(gap, 0.0) * max(V.y, 0.0);
     vec2 lean = curtain ? vec2(ripples.x, streaks - 0.5) : N.xz;
     vec2 bent = uv + lean * uRefractionStrength * smoothstep(0.0, 0.6, below) / (1.0 + viewDistance * 0.06);
     if (linearDepth(texture(uSceneDepth, bent).r) < fragDepth) bent = uv;
     bent = clamp(bent, vec2(0.001), vec2(0.999));
-    float thickness = clamp(linearDepth(texture(uSceneDepth, bent).r) - fragDepth, 0.0, 60.0);
-    if (curtain) thickness = 0.5;   // a sheet, but full of bubbles
+    float bed = linearDepth(texture(uSceneDepth, bent).r);
+    float thickness = clamp(bed - fragDepth, 0.0, 60.0);
     vec3 behind = texture(uSceneColor, bent).rgb;
 
+    // Light. The shadows that show in clear water are those on its bed, those on its surface only where it is murky or white
+    vec3 sunDir = -uDirLight.direction;
+    float sunUp = smoothstep(0.0, 0.08, sunDir.y);
+    float lit = uHasDirLight ? sunLight(vWorldPos) : 0.0, litBed = lit;
+    vec3 bedPos = uViewPos - toEye * (bed / fragDepth);
+    if (uHasDirLight && !curtain && thickness > 0.02 && thickness < 4.0)
+        litBed = mix(sunLight(bedPos), lit, smoothstep(1.0, 4.0, thickness));
+    vec3 sunColor = uHasDirLight ? uDirLight.color : vec3(0.0), sun = sunColor * lit;
+    vec3 sky = uIbl ? shLight(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.6666667, 0.25)) * uIblDiffuse : uAmbient;
+    vec3 ambient = giAmbient(sky, vWorldPos, vec3(0.0, 1.0, 0.0));
+
+    if (curtain) thickness = 0.35;   // a sheet, but full of bubbles
+    else
+    {
+        behind *= 1.0 - 0.13 * smoothstep(0.0, 0.03, below);   // wet ground is darker
+        if (uCaustics > 0.0 && thickness < 8.0)
+        {
+            float net = causticLight(bedPos.xz, max(vWorldPos.y - bedPos.y, 0.0), footprint);
+            behind *= 1.0 + net * litBed * sunUp * uCaustics * 1.1;
+        }
+    }
     vec3 body = mix(uShallowColor, uDeepColor, 1.0 - exp(-thickness * uDepthColorRate)) *
-                (ambient + sun * max(sunDir.y, 0.0) * 0.35);
+                (ambient + sunColor * litBed * max(sunDir.y, 0.0) * 0.35);
     vec3 through = exp(-uAbsorption * thickness);
     vec3 color = behind * through + body * (1.0 - through);
 
@@ -217,32 +280,53 @@ void main()
     vec3 r = reflect(-V, N);
     r.y = abs(r.y);
     color = mix(color, skyIn(r), fresnel);
+
+    // The sun on it, as in water.frag: a sheen, sparkles where a ripple faces it, and its light through steep waves
     float NdotH = max(dot(N, normalize(sunDir + V)), 0.0);
-    color += sun * pow(NdotH, 1200.0) * 4.0 * smoothstep(0.0, 0.08, sunDir.y);
+    float glint = pow(NdotH, 300.0) * 12.25 * 0.4 + pow(NdotH, 2400.0) * 95.8 * 0.12 * nearDetail * uSparkle;
+    color += sun * glint * sunUp;
+    float towardsSun = pow(clamp(dot(V, -normalize(sunDir + N * 0.6)), 0.0, 1.0), 4.0);
+    color += uShallowColor * sun * towardsSun * smoothstep(0.05, 0.7, steep) * (1.0 - fresnel) * 0.6 * sunUp;
 
     // Foam: where it runs faster than its own waves, stands steep, or lands
-    float cover;
+    vec2 foam;
+    float broken = smoothstep(0.05, 1.2, vFall);
     if (curtain)
     {
-        float broken = smoothstep(0.1, 1.5, vFall);
-        cover = smoothstep(0.62 - 0.35 * broken, 0.8 - 0.1 * broken, streaks) * (0.55 + 0.4 * broken) + 0.15;
-        cover = clamp(cover * mix(0.6, 1.0, smoothstep(0.01, 0.1, vDepth)), 0.0, 1.0);
+        float at = 0.56 - 0.26 * broken;
+        foam.x = smoothstep(at, at + 0.22, streaks) * (0.5 + 0.45 * broken) + 0.1 + 0.12 * broken;
+        foam.x = clamp(foam.x * mix(0.6, 1.0, smoothstep(0.01, 0.1, vDepth)), 0.0, 1.0);
+        foam.y = streaks;
     }
     else
     {
         float froude = speed / sqrt(9.81 * max(vDepth, 0.02));
-        float density = smoothstep(0.7, 2.0, froude) * smoothstep(0.6, 3.0, speed) * 0.7 +
-                        smoothstep(0.3, 1.0, length(vSlope)) * 0.9 * smoothstep(0.2, 1.0, speed);
-        cover = foamCover(p, density * smoothstep(0.005, 0.05, vDepth) + vLanding * 1.1, footprint);
+        float density = (smoothstep(0.7, 2.2, froude) * smoothstep(0.6, 3.0, speed) * 0.65 +
+                         smoothstep(0.35, 1.2, steep) * 0.6 * smoothstep(0.3, 1.5, speed)) * (0.6 + 0.8 * gust);
+        density = min(density, 0.62) * smoothstep(0.008, 0.06, vDepth) * (1.0 - 0.7 * vLip) + vLanding * 1.0;
+        foam = foamCover(p, shift, density, footprint);
     }
-    color = mix(color, white, clamp(cover * uFoamAmount, 0.0, 1.0) * 0.92);
+    // Lit as something rough and white, with the thick parts lighter than the thin
+    vec3 white = (ambient * 1.1 + sun * mix(max(sunDir.y, 0.0), max(dot(N, sunDir), 0.0), 0.5) * 0.75) * 0.9;
+    white *= clamp(0.72 + (foam.y - 0.35) * 0.9, 0.6, 1.0);
+    float cover = clamp(foam.x * uFoamAmount, 0.0, 1.0);
+    color = mix(color, white, cover * 0.92);
 
     if (uFogDensity > 0.0)
         color = mix(color, uFogColor, 1.0 - exp(-viewDistance * uFogDensity * exp(-0.02 * max(vWorldPos.y, 0.0))));
 
-    // Thin water fades into the ground instead of ending in a line
-    float edge = curtain ? smoothstep(0.003, 0.03, vDepth) * (0.35 + 0.65 * clamp(cover + streaks * 0.5, 0.0, 1.0))
-                         : smoothstep(0.0, 0.03, below) * smoothstep(0.002, 0.012, vDepth + smoothstep(0.01, 0.05, below));
+    // Thin water fades into the ground instead of ending in a line, and a falling sheet frays at its sides
+    float edge;
+    if (curtain)
+        edge = smoothstep(0.003, 0.03, vDepth) * (0.35 + 0.65 * clamp(cover + streaks * 0.5, 0.0, 1.0)) *
+               smoothstep(0.0, 0.25, vSide - (1.0 - streaks) * 0.55 * broken) *
+               smoothstep(0.02, 0.15, faces);   // seen from its side it would only be a line
+    else
+    {
+        // By its depth too, which is 0 over dry ground: a film does not end in the triangles it is made of
+        float film = mix(0.015, 0.05, smoothstep(0.0, 0.05, vLift));
+        edge = (vLift > 0.001 ? smoothstep(-vLift, 0.03 - 0.6 * vLift, gap) : smoothstep(0.0, 0.03, below)) * smoothstep(0.002, film, vDepth);
+    }
     color = mix(texture(uSceneColor, uv).rgb, color, edge);
 
     FragColor = vec4(color, curtain ? 1.0 : 1.0 - fresnel * edge * (1.0 - cover));   // what screen-space reflections may add

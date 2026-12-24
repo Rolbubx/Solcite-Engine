@@ -247,6 +247,12 @@ public sealed class FluidVolume
     /// <summary>How much things that move through the water push it along and make it splash (0 = not at all).</summary>
     public float Interaction { get; set; } = 1f;
 
+    /// <summary>Strength of the net of sunlight that the ripples throw on the ground under the water (0 = none).</summary>
+    public float Caustics { get; set; } = 1f;
+
+    /// <summary>Strength of the sparkles where the ripples face the sun (0 = none).</summary>
+    public float Sparkle { get; set; } = 1f;
+
     /// <summary>Amount of foam where the water runs fast, tumbles or falls (0 = none).</summary>
     public float FoamAmount { get; set; } = 1f;
 

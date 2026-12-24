@@ -1740,6 +1740,8 @@ water brush in hand. The blue box is the part of the world where water can be.
 - Move (W) and Scale (R) change the box, not the water: it stays where it is in the world, and what is left outside is gone. The
   edges hold water like walls. `Lowest level` is flat ground at the bottom of the box: keep it under the terrain.
 - `Column size` is the detail: half the size is about eight times the work.
+- **Look** has the colours and how strong the ripples, the foam, the net of sunlight on the bed (`Caustics`) and the sparkles
+  (`Sparkle`) are. Foam comes by itself where the water runs fast, tumbles or lands.
 - **Stop** puts the water back as it was before **Play**. Undo takes back what you pour, fill or resize, not where the water ran
   by itself. In a live collaboration everyone gets the water as it was last edited, and it settles on each computer.
 

@@ -515,6 +515,9 @@ public sealed partial class MapEditor
         g.Slider("Depth colour rate", fluid.DepthColorRate, 0.02f, 2f, v => fluid.DepthColorRate = v);
         g.Slider("Ripple strength", fluid.RippleStrength, 0f, 2f, v => fluid.RippleStrength = v);
         g.Slider("Refraction", fluid.RefractionStrength, 0f, 0.3f, v => fluid.RefractionStrength = v, "0.000");
+        g.Slider("Caustics", fluid.Caustics, 0f, 3f, v => fluid.Caustics = v);
+        g.Tooltip("The net of sunlight on the ground under the water.");
+        g.Slider("Sparkle", fluid.Sparkle, 0f, 3f, v => fluid.Sparkle = v);
         g.Slider("Foam", fluid.FoamAmount, 0f, 2f, v => fluid.FoamAmount = v);
     }
 

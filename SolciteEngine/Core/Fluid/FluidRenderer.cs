@@ -115,6 +115,8 @@ internal sealed class FluidRenderer : IDisposable
         Shader.SetFloat("uRippleStrength", volume.RippleStrength);
         Shader.SetFloat("uRefractionStrength", volume.RefractionStrength);
         Shader.SetFloat("uFoamAmount", volume.FoamAmount);
+        Shader.SetFloat("uCaustics", volume.Caustics);
+        Shader.SetFloat("uSparkle", volume.Sparkle);
 
         int calls = 0;
         GL.BindVertexArray(_vao);
@@ -171,7 +173,8 @@ internal sealed class FluidRenderer : IDisposable
         }
     }
 
-    /// <summary>Some column of the block has its ground more than 1.5 columns' width above that of the next one.</summary>
+    /// <summary>Some column of the block has its ground more than 1.5 columns' width above that of the next one
+    /// (steep slopes count too: the shader tells them from ledges).</summary>
     internal static bool HasLedge(FluidVolume volume, int layer, int blockX, int blockZ)
     {
         var solver = volume.Solver;
