@@ -1193,17 +1193,20 @@ public sealed class PhysicsTests
     }
 
     [Fact]
-    public void AHeavyCharacter_IsFollowedInAFewMilliseconds()
+    public void AMovingMesh_IsFollowedEveryFrame()
     {
+        // With a file to write the times to, a heavy mesh; without, one that leaves the CPU to the tests running next to it
+        string? file = Environment.GetEnvironmentVariable("SOLCITE_TEST_TIMES");
+        bool measure = !string.IsNullOrEmpty(file);
         var scene = NewScene();
-        var heavy = new GameObject(Plank(70), Vector3.Zero);   // 58,800 triangles
+        var heavy = new GameObject(Plank(measure ? 70 : 20), Vector3.Zero);   // 58,800 or 4,800 triangles
         scene.Add(heavy);
         Crate(scene, new Vector3(1f, 0.5f, 0f), configure: b => b.IsKinematic = true);
         Turn(heavy, 1f);
         scene.Update(Frame);
         var skin = new System.Diagnostics.Stopwatch();
         var all = new System.Diagnostics.Stopwatch();
-        const int warm = 60, timed = 60;   // the runtime optimizes what runs often
+        int warm = measure ? 60 : 5, timed = measure ? 60 : 5;   // the runtime optimizes what runs often
         for (int i = 0; i < warm + timed; i++)
         {
             if (i == warm) (skin, all) = (new(), new());
@@ -1216,7 +1219,7 @@ public sealed class PhysicsTests
             all.Stop();
         }
         Assert.Equal(warm + timed, scene.Physics!.PosesFollowed);   // the crate's body was not there yet in the very first frame
-        if (Environment.GetEnvironmentVariable("SOLCITE_TEST_TIMES") is { Length: > 0 } file)
-            File.WriteAllText(file, $"{heavy.SolidMesh.TriangleCount} triangles: tree {skin.Elapsed.TotalMilliseconds / timed:0.00} ms, with physics {all.Elapsed.TotalMilliseconds / timed:0.00} ms");
+        if (measure)
+            File.WriteAllText(file!, $"{heavy.SolidMesh.TriangleCount} triangles: tree {skin.Elapsed.TotalMilliseconds / timed:0.00} ms, with physics {all.Elapsed.TotalMilliseconds / timed:0.00} ms");
     }
 }
