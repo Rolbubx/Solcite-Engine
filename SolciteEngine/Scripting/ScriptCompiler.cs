@@ -15,7 +15,7 @@ namespace SolciteEngine.Scripting;
 public sealed class ScriptCompiler
 {
     // Same implicit usings the project gets from <ImplicitUsings>, which Roslyn does not add on its own.
-    private const string ImplicitUsings =
+    internal const string ImplicitUsings =
         "global using System; global using System.Collections.Generic; global using System.IO; " +
         "global using System.Linq; global using System.Threading; global using System.Threading.Tasks;";
 
@@ -72,14 +72,8 @@ public sealed class ScriptCompiler
     {
         if (_references != null) return _references;
 
-        var paths = ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Where(p => Path.GetFileName(p) is { } name &&
-                        !name.StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase) &&
-                        !name.StartsWith("System.Reflection.Metadata", StringComparison.OrdinalIgnoreCase));
-
         var references = new List<MetadataReference>();
-        foreach (var path in paths)
+        foreach (var path in ReferencePaths())
         {
             try
             {
@@ -92,6 +86,13 @@ public sealed class ScriptCompiler
         }
         return _references = references;
     }
+
+    internal static IEnumerable<string> ReferencePaths() =>
+        ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => Path.GetFileName(p) is { } name &&
+                        !name.StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase) &&
+                        !name.StartsWith("System.Reflection.Metadata", StringComparison.OrdinalIgnoreCase));
 
     private static string Format(Diagnostic d)
     {

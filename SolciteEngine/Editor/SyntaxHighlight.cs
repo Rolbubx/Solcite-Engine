@@ -102,6 +102,22 @@ public static partial class SyntaxHighlight
         "depth", "worldPosition", "cameraPosition", "direction",
     };
 
+    private static readonly string[] ShaderFunctions =
+    {
+        // the engine's library (Shaders/SHADER_API.txt)
+        "sampleScene", "sampleDepth", "sampleWorld", "isSky", "dither", "sunDisc", "skyColor", "hash", "noise", "fbm",
+        "voronoi", "remap", "saturate", "rotate", "hsv", "rgbToHsv", "fresnel", "stripes", "checker", "circle", "applyLut",
+        "triplanar", "bump",
+        // GLSL's own
+        "abs", "acos", "asin", "atan", "ceil", "clamp", "cos", "cross", "dFdx", "dFdy", "distance", "dot", "exp", "floor",
+        "fract", "fwidth", "inversesqrt", "length", "log", "max", "min", "mix", "mod", "normalize", "pow", "reflect",
+        "refract", "sign", "sin", "smoothstep", "sqrt", "step", "tan", "texture",
+    };
+
+    /// <summary>Every word the shader language knows, for autocomplete.</summary>
+    internal static IEnumerable<string> ShaderWords =>
+        ShaderKeywords.Concat(ShaderTypes).Concat(ShaderValues).Concat(ShaderFunctions);
+
     [GeneratedRegex("""//.*|/\*[\s\S]*?(\*/|$)|"[^"\n]*"?|\d+(\.\d*)?([eE][+-]?\d+)?|\.\d+|[A-Za-z_]\w*|\#\w+""")]
     private static partial Regex ShaderToken();
 

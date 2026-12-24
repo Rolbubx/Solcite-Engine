@@ -306,12 +306,17 @@ file is saved.
 | Indent / outdent | `Tab` / `Shift+Tab` |
 | Comment the lines | `Ctrl+/` (`Ctrl+:` on AZERTY) |
 | Copy, cut, paste, select all | `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A` (copy or cut with nothing selected takes the line) |
-| Leave the text | `Esc` |
+| Suggestions | they appear as you type and after a `.`; `Ctrl+Space` asks for them |
+| Take a suggestion | `Tab`, `Enter` or a click (`Up` / `Down` choose) |
+| Close the suggestions, then leave the text | `Esc` |
 
 A saved script is recompiled and the new code is swapped onto every object (turn this off in the gear menu); a saved
 shader reloads by itself. A file changed by another program is read again, or offers **Reload** if you have unsaved edits.
 
-There is no completion yet. For that, **External** opens the file in your own editor, and unticking **Built-in code
+In scripts the suggestions come from Roslyn, the C# compiler the editor already uses, so they know your other scripts and
+show what the engine's methods take; in shaders they are the language's words and the names in the file.
+
+**External** opens the file in your own editor, and unticking **Built-in code
 editor** in the gear menu makes double-click do so too. The program is Visual Studio Code (`code`, which must be on the
 PATH) unless you name another in the gear menu: `rider`, `notepad`, ... or `default`. **Open project in editor** always
 uses it. Settings are kept in `editor.settings.json` next to the project file.

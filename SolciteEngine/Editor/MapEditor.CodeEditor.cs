@@ -1,5 +1,6 @@
 using SolciteEngine.Core;
 using SolciteEngine.Gui;
+using SolciteEngine.Utils;
 using SkiaSharp;
 
 namespace SolciteEngine.Editor;
@@ -47,6 +48,7 @@ public sealed partial class MapEditor
             document = new CodeDocument { Path = path };
             if (!ReadDocument(document)) return false;
             _documents.Add(document);
+            if (!document.IsShader) _completion.WarmUp();
         }
         Show(document);
         return true;
@@ -54,6 +56,7 @@ public sealed partial class MapEditor
 
     private void Show(CodeDocument? document)
     {
+        if (document != _activeDocument) StopCompletion();
         _activeDocument = document;
         if (document != null) G.FocusCodeEditor("code:" + document.Path);
     }
@@ -206,8 +209,9 @@ public sealed partial class MapEditor
             var errors = ErrorsOf(document);
             float footer = errors.Count > 0 ? 22f : 0f;
             Colorize(document);
-            if (g.CodeEditor("code:" + document.Path, document.Buffer, g.AvailableHeight - footer, document.Colors, errors))
+            if (g.CodeEditor("code:" + document.Path, document.Buffer, g.AvailableHeight - footer, document.Colors, errors, _popup))
                 SaveDocument(document);
+            UpdateCompletion(document);
             if (errors.Count > 0)
             {
                 var first = errors.MinBy(e => e.Key);
@@ -216,6 +220,146 @@ public sealed partial class MapEditor
             if (close) CloseDocument(document);
         }
         g.End();
+    }
+
+    // ---- autocomplete ----------------------------------------------------------------------------
+
+    private readonly CodeCompletion _completion = new();
+    private readonly CompletionPopup _popup = new();
+    private Task<Suggestions>? _asking;
+    private Suggestions? _suggestions;                        // the last answer, filtered as the user types
+    private List<Suggestion> _shown = new();
+    private (CodeDocument document, TextPos start)? _word;    // the word being completed
+    private (Suggestion suggestion, Task<string?> text)? _detail;
+
+    private static TextPos WordStart(TextBuffer buffer)
+    {
+        string line = buffer.Lines[buffer.Caret.Line];
+        int column = buffer.Caret.Column;
+        while (column > 0 && (char.IsLetterOrDigit(line[column - 1]) || line[column - 1] == '_')) column--;
+        return buffer.Caret with { Column = column };
+    }
+
+    private static int OffsetOf(TextBuffer buffer, TextPos p)
+    {
+        int offset = p.Column;
+        for (int i = 0; i < p.Line; i++) offset += buffer.Lines[i].Length + 1;
+        return offset;
+    }
+
+    private static TextPos PositionOf(TextBuffer buffer, int offset)
+    {
+        int line = 0;
+        while (line < buffer.Lines.Count - 1 && offset > buffer.Lines[line].Length) offset -= buffer.Lines[line++].Length + 1;
+        return buffer.Clamp(new TextPos(line, offset));
+    }
+
+    private void StopCompletion()
+    {
+        _popup.Close();
+        _word = null;
+        _asking = null;
+        _suggestions = null;
+        _detail = null;
+    }
+
+    /// <summary>Runs after the editor has taken the frame's input: asks for, filters and applies suggestions.</summary>
+    private void UpdateCompletion(CodeDocument document)
+    {
+        var buffer = document.Buffer;
+        if (_popup.Accepted >= 0 && _popup.Accepted < _shown.Count && _suggestions != null)
+        {
+            Accept(buffer, _suggestions, _shown[_popup.Accepted]);
+            StopCompletion();
+            return;
+        }
+        if (_popup.Dismissed) StopCompletion();
+
+        var start = WordStart(buffer);
+        // the caret left the word: its suggestions are over
+        if (_word is { } word && (word.document != document || word.start != start || buffer.HasSelection)) StopCompletion();
+
+        bool letter = _popup.Typed is { } c && (char.IsLetter(c) || c == '_');
+        bool wants = _popup.Asked || _popup.Typed == '.' || (letter && _word == null && buffer.Caret.Column - start.Column == 1);
+        if (wants)
+        {
+            StopCompletion();
+            _word = (document, start);
+            _asking = Ask(document, _popup.Asked ? null : _popup.Typed);
+        }
+        if (_word == null) return;
+
+        if (_asking is { IsCompleted: true })
+        {
+            if (_asking.IsCompletedSuccessfully) _suggestions = _asking.Result;
+            else
+            {
+                Log.Warn($"Autocomplete failed: {_asking.Exception?.GetBaseException().Message}");
+                StopCompletion();
+                return;
+            }
+            _asking = null;
+        }
+        if (_suggestions == null) return;
+
+        string typed = buffer.Lines[start.Line][start.Column..buffer.Caret.Column];
+        var selected = _popup.Selected < _shown.Count && _popup.IsOpen ? _shown[_popup.Selected] : null;
+        var shown = CodeCompletion.Filter(_suggestions, typed);
+        if (!shown.SequenceEqual(_shown) || !_popup.IsOpen)
+        {
+            _shown = shown;
+            _popup.Items = shown.Select(s => s.Label).ToList();
+            _popup.Selected = Math.Max(0, selected == null ? 0 : shown.IndexOf(selected));
+        }
+        _popup.Start = start;
+        // nothing typed yet (after a dot, or Ctrl+Space) or a name of the user's own: Enter stays Enter
+        _popup.Soft = _suggestions.Soft || (typed.Length == 0 && !_popup.Asked);
+        if (!_popup.IsOpen) return;   // nothing matches now; Backspace may bring some back
+
+        var current = _shown[Math.Min(_popup.Selected, _shown.Count - 1)];
+        if (_detail?.suggestion != current)
+        {
+            var from = _suggestions;
+            _detail = (current, Task.Run(() => CodeCompletion.DescribeAsync(from, current)));
+            _popup.Detail = null;
+        }
+        if (_detail is { text.IsCompletedSuccessfully: true } done) _popup.Detail = done.text.Result;
+    }
+
+    private Task<Suggestions> Ask(CodeDocument document, char? typed)
+    {
+        var buffer = document.Buffer;
+        string text = string.Join("\n", buffer.Lines);
+        int position = OffsetOf(buffer, buffer.Caret);
+        if (document.IsShader) return Task.FromResult(CodeCompletion.Shader(text, position));
+
+        // the other scripts, as they are in their tabs or else on disk
+        var others = new List<(string, string)>();
+        foreach (var file in Scripts.Files.Select(Path.GetFullPath))
+        {
+            if (file.Equals(document.Path, StringComparison.OrdinalIgnoreCase)) continue;
+            var open = _documents.FirstOrDefault(d => d.Path.Equals(file, StringComparison.OrdinalIgnoreCase));
+            try { others.Add((Path.GetFileName(file), open?.Buffer.Text ?? File.ReadAllText(file))); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        string name = document.Name;
+        return Task.Run(() => _completion.CSharpAsync(name, text, position, others, typed));
+    }
+
+    private void Accept(TextBuffer buffer, Suggestions suggestions, Suggestion suggestion)
+    {
+        int start = OffsetOf(buffer, WordStart(buffer)), caret = OffsetOf(buffer, buffer.Caret);
+        try
+        {
+            var edit = Task.Run(() => CodeCompletion.EditAsync(suggestions, suggestion, start, caret)).GetAwaiter().GetResult();
+            buffer.Select(PositionOf(buffer, edit.Start), PositionOf(buffer, edit.Start + edit.Length));
+            buffer.Insert(edit.Text);
+            buffer.MoveTo(PositionOf(buffer, edit.Caret));
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"Autocomplete failed: {e.Message}");
+        }
     }
 
     /// <summary>The errors of the file as last saved (none while it has newer, unsaved edits: the lines may have moved).</summary>

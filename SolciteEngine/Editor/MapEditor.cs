@@ -1130,6 +1130,7 @@ public sealed partial class MapEditor : IDisposable
         EndCollab("Collaboration stopped: the editor is closing.");
         _mcp?.Dispose();
         Scripts.Dispose();
+        _completion.Dispose();
         // The open scene is disposed by the window, the others here. Gizmo, markers and ring are objects of the open scene.
         foreach (var scene in _scenes)
             if (scene != Scene) scene.Dispose();
