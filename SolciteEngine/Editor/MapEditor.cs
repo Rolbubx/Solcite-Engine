@@ -1094,10 +1094,10 @@ public sealed partial class MapEditor : IDisposable
     private GameObject? FindCameraObject() =>
         Scene.Traverse().FirstOrDefault(o => !o.EditorOnly && o.Scripts.Any(s => s.GetType().Name == "GameCamera"));
 
-    /// <summary>A compiled script class from Scripts/, by name (with a message when it is missing).</summary>
+    /// <summary>A script class from Scripts/ or from the engine, by name (with a message when it is missing).</summary>
     private Type? FindScriptType(string name, bool quiet = false)
     {
-        var type = Scripts.Types.FirstOrDefault(t => t.Name == name);
+        var type = Scripts.AllTypes.FirstOrDefault(t => t.Name == name);
         if (type == null && !quiet)
             Say($"Script '{name}' not found: Scripts/{name}.cs is missing or the scripts do not compile.", error: true);
         return type;

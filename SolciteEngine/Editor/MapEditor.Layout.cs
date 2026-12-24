@@ -962,7 +962,7 @@ public sealed partial class MapEditor
 
         if (Scripts.Types.Count == 0) g.TextDim("No project scripts compiled yet (Project > Scripts, or the Console for errors).");
 
-        var addable = ScriptWorkspace.BuiltInTypes.Concat(Scripts.Types).ToList();
+        var addable = Scripts.AllTypes.ToList();
         var names = addable.Select(t => t.Name).ToList();
         int choice = -1;
         if (g.Combo("Add script", ref choice, names) && choice >= 0)

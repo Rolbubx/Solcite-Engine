@@ -31,7 +31,7 @@ public sealed partial class MapEditor
     private UndoHistory ActiveHistory => UiMode ? UiHistory : SceneHistory;
 
     private Type? ScriptTypeByName(string fullName) =>
-        Scripts.Types.Concat(ScriptWorkspace.BuiltInTypes).FirstOrDefault(t => t.FullName == fullName);
+        Scripts.AllTypes.FirstOrDefault(t => t.FullName == fullName);
 
     /// <summary>Something may have been edited: record it once the action is over.</summary>
     private void MarkEdited() => _historyDirty = true;
