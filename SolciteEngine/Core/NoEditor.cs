@@ -13,6 +13,7 @@ public sealed class MapEditor : IDisposable
     private MapEditor() { }
 
     public bool Playing => true;
+    public bool CodeMode => false;
     public void Update(float dt) { }
     public void Draw(float dt) { }
     public void OnKeyDown(OpenTK.Windowing.GraphicsLibraryFramework.Keys key) { }
