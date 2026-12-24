@@ -420,7 +420,7 @@ public sealed partial class MapEditor
             ["objects"] = new JsonArray(Scene.Roots.Where(o => !o.EditorOnly).Select(o => (JsonNode)Node(o)).ToArray()),
             ["pointLights"] = new JsonArray(Scene.PointLights.Select(l => (JsonNode)new JsonObject { ["name"] = l.Name, ["position"] = Vec(l.Position) }).ToArray()),
             ["spotLights"] = new JsonArray(Scene.SpotLights.Select(l => (JsonNode)new JsonObject { ["name"] = l.Name, ["position"] = Vec(l.Position) }).ToArray()),
-            ["scriptTypes"] = new JsonArray(ScriptWorkspace.BuiltInTypes.Concat(Scripts.Types).Select(t => (JsonNode)t.Name).ToArray()),
+            ["scriptTypes"] = new JsonArray(Scripts.AllTypes.Select(t => (JsonNode)t.Name).ToArray()),
         };
         return tree.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
@@ -473,7 +473,7 @@ public sealed partial class MapEditor
 
         var scriptType = Scripts.Types.FirstOrDefault(s => s.Name.Equals(type, StringComparison.OrdinalIgnoreCase))
             ?? ScriptWorkspace.BuiltInTypes.FirstOrDefault(s => s.Name.Equals(type, StringComparison.OrdinalIgnoreCase))
-            ?? throw new ArgumentException($"Unknown component '{type}'. Script types: {string.Join(", ", ScriptWorkspace.BuiltInTypes.Concat(Scripts.Types).Select(s => s.Name))}; or PointLight / SpotLight.");
+            ?? throw new ArgumentException($"Unknown component '{type}'. Script types: {string.Join(", ", Scripts.AllTypes.Select(s => s.Name))}; or PointLight / SpotLight.");
         foreach (var t in targets) t.AddScript(scriptType);
         return $"Attached script {scriptType.Name} to {targets.Count} object(s).";
     }
