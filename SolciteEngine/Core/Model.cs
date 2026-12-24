@@ -32,6 +32,11 @@ public sealed class Model : IDisposable
     /// <summary>The animations that came with the model (see <see cref="Scripting.Animator"/>).</summary>
     public IReadOnlyList<AnimationClip> Animations { get; internal set; } = Array.Empty<AnimationClip>();
 
+    /// <summary>The names of the model's blend shapes (a smile, a blink), each once. An <see cref="Scripting.Animator"/> sets them.</summary>
+    public IReadOnlyList<string> BlendShapes => _blendShapes ??= _parts.SelectMany(p => p.Mesh.Shapes).Select(s => s.Name).Distinct().ToArray();
+
+    private string[]? _blendShapes;
+
     /// <summary>
     /// The room an animated model can take: its rest <see cref="Bounds"/> grown by half its size on every side (arms
     /// swing, jumps lift it). What culling uses; collision keeps using <see cref="Bounds"/>.

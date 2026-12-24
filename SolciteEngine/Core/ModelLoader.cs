@@ -111,15 +111,20 @@ internal static unsafe class ModelLoader
                     {
                         shared = BuildMesh(aiMesh);
                         shared.SetSkin(BuildSkin(aiMesh, skeleton, path));
+                        shared.SetShapes(BuildShapes(aiMesh, shared, path));
                         skinned[i] = shared;
                     }
-                    meshes.Add((i, shared));
+                    meshes.Add((i, shared));   // its shapes were read with it
                 }
                 else
                 {
                     var mesh = BuildMesh(aiMesh);
                     // A part without bones follows its node, rigidly.
-                    if (skeleton != null) mesh.SetSkin(RigidSkin(mesh.Vertices.Length, node));
+                    if (skeleton != null)
+                    {
+                        mesh.SetSkin(RigidSkin(mesh.Vertices.Length, node));
+                        mesh.SetShapes(BuildShapes(aiMesh, mesh, path));
+                    }
                     meshes.Add((i, mesh));
                 }
             }
@@ -156,7 +161,7 @@ internal static unsafe class ModelLoader
             if (skeleton != null)
             {
                 model.Skeleton = skeleton;
-                model.Animations = BuildAnimations(scene, skeleton);
+                model.Animations = BuildAnimations(scene, skeleton, parts, used.Select(u => u.node).ToArray());
             }
             int textureCount = context.Textures.Values.Count(t => t != null);
             Log.Info($"'{Path.GetFileName(path)}': {parts.Count} part(s), {parts.Sum(p => p.Mesh.Indices.Length / 3)} triangles, " +
@@ -203,12 +208,12 @@ internal static unsafe class ModelLoader
 
     // ---- skeletons and animations ----------------------------------------------------------------
 
-    /// <summary>True if the file has bones or animations: it needs its node tree.</summary>
+    /// <summary>True if the file has bones, blend shapes or animations: it needs its node tree.</summary>
     private static bool HasSkeleton(AiScene* scene)
     {
         if (scene->MNumAnimations > 0) return true;
         for (uint i = 0; i < scene->MNumMeshes; i++)
-            if (scene->MMeshes[i]->MNumBones > 0) return true;
+            if (scene->MMeshes[i]->MNumBones > 0 || scene->MMeshes[i]->MNumAnimMeshes > 0) return true;
         return false;
     }
 
@@ -310,7 +315,7 @@ internal static unsafe class ModelLoader
         return new MeshSkin(vertices, new[] { Math.Max(node, 0) }, new[] { Matrix4.Identity });
     }
 
-    private static List<AnimationClip> BuildAnimations(AiScene* scene, Skeleton skeleton)
+    private static List<AnimationClip> BuildAnimations(AiScene* scene, Skeleton skeleton, List<ModelPart> parts, int[] partNodes)
     {
         var clips = new List<AnimationClip>();
         for (uint a = 0; a < scene->MNumAnimations; a++)
@@ -354,9 +359,94 @@ internal static unsafe class ModelLoader
             }
 
             string name = animation->MName.AsString;
-            clips.Add(new AnimationClip(string.IsNullOrEmpty(name) ? $"clip{a}" : name, Seconds(animation->MDuration), tracks.ToArray()));
+            clips.Add(new AnimationClip(string.IsNullOrEmpty(name) ? $"clip{a}" : name, Seconds(animation->MDuration), tracks.ToArray())
+            {
+                Shapes = BuildShapeTracks(animation, ticksPerSecond, skeleton, parts, partNodes),
+            });
         }
         return clips;
+    }
+
+    /// <summary>The blend shape keys of a clip. <paramref name="partNodes"/>: the node each part hangs on.</summary>
+    private static ShapeTrack[] BuildShapeTracks(Animation* animation, float ticksPerSecond, Skeleton skeleton, List<ModelPart> parts, int[] partNodes)
+    {
+        var tracks = new List<ShapeTrack>();
+        for (uint c = 0; c < animation->MNumMorphMeshChannels; c++)
+        {
+            MeshMorphAnim* channel = animation->MMorphMeshChannels[c];
+            if (channel->MNumKeys == 0) continue;
+            // Named after the node; from an FBX, with "*" and a number behind it
+            string name = channel->MName.AsString;
+            int node = skeleton.IndexOf(name);
+            if (node < 0 && name.LastIndexOf('*') is > 0 and var star) node = skeleton.IndexOf(name[..star]);
+            var moved = Enumerable.Range(0, parts.Count).Where(p => partNodes[p] == node && parts[p].Mesh.Shapes.Length > 0).ToArray();
+            if (node < 0 || moved.Length == 0) continue;
+
+            int count = moved.Min(p => parts[p].Mesh.Shapes.Length);
+            var shapes = new SortedSet<int>();
+            for (uint k = 0; k < channel->MNumKeys; k++)
+                for (uint v = 0; v < channel->MKeys[k].MNumValuesAndWeights; v++)
+                    if (channel->MKeys[k].MValues[v] < count) shapes.Add((int)channel->MKeys[k].MValues[v]);
+            var order = shapes.ToArray();
+            var times = new float[channel->MNumKeys];
+            var weights = new float[times.Length][];
+            for (int k = 0; k < times.Length; k++)
+            {
+                var key = channel->MKeys[k];
+                times[k] = (float)(key.MTime / ticksPerSecond);
+                weights[k] = new float[order.Length];
+                for (uint v = 0; v < key.MNumValuesAndWeights; v++)
+                    if (Array.BinarySearch(order, (int)key.MValues[v]) is >= 0 and var at) weights[k][at] = (float)key.MWeights[v];
+            }
+            if (order.Length > 0) tracks.Add(new ShapeTrack(moved, order, times, weights));
+        }
+        return tracks.ToArray();
+    }
+
+    /// <summary>The blend shapes of a mesh, as what they add to it (Assimp gives the whole vertices).</summary>
+    private static BlendShape[] BuildShapes(AiMesh* m, Mesh mesh, string file)
+    {
+        if (m->MNumAnimMeshes == 0) return Array.Empty<BlendShape>();
+        var shapes = new List<BlendShape>();
+        Vertex[]? flat = null;   // the mesh with normals worked out the way those of a shape without any are
+        for (uint s = 0; s < m->MNumAnimMeshes; s++)
+        {
+            AnimMesh* shape = m->MAnimMeshes[s];
+            var positions = new Vector3[mesh.Vertices.Length];
+            var normals = new Vector3[positions.Length];
+            string name = shape->MName.AsString;
+            // From an FBX the name comes twice, once for the slider and once for its shape: "Smile.Smile"
+            int half = name.Length / 2;
+            if (name.Length > 2 && name[half] == '.' && name[..half] == name[(half + 1)..]) name = name[..half];
+            if (string.IsNullOrEmpty(name)) name = $"shape{s}";
+            // One that does not fit still takes its place, empty: the animations count them
+            if (shape->MNumVertices != positions.Length)
+                Log.Warn($"'{Path.GetFileName(file)}': the blend shape '{name}' does not fit its mesh; it is ignored.");
+            else if (shape->MVertices != null)
+            {
+                for (int v = 0; v < positions.Length; v++)
+                {
+                    var p = shape->MVertices[v];
+                    positions[v] = new Vector3(p.X, p.Y, p.Z) - mesh.Vertices[v].Position;
+                }
+                if (shape->MNormals != null)
+                    for (int v = 0; v < normals.Length; v++)
+                    {
+                        var n = shape->MNormals[v];
+                        normals[v] = new Vector3(n.X, n.Y, n.Z) - mesh.Vertices[v].Normal;
+                    }
+                else
+                {
+                    if (flat == null) Mesh.GenerateNormals(flat = mesh.Vertices.ToArray(), mesh.Indices);
+                    var bent = mesh.Vertices.ToArray();
+                    for (int v = 0; v < bent.Length; v++) bent[v].Position += positions[v];
+                    Mesh.GenerateNormals(bent, mesh.Indices);
+                    for (int v = 0; v < normals.Length; v++) normals[v] = bent[v].Normal - flat[v].Normal;
+                }
+            }
+            shapes.Add(new BlendShape(name, shape->MWeight, positions, normals));
+        }
+        return shapes.ToArray();
     }
 
     // ---- meshes ----------------------------------------------------------------------------------

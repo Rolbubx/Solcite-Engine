@@ -73,6 +73,7 @@ public sealed class GameObject
     {
         script.Self = this;
         _scripts.Add(script);
+        if (script is Scripting.Animator animator) animator.HoldShapes();   // also while editing, when scripts do not run
         return script;
     }
 
@@ -91,6 +92,7 @@ public sealed class GameObject
     {
         if (!_scripts.Remove(script)) return;
         if (script.Started) script.OnDestroy();
+        if (script is Scripting.Animator) _pose?.ClearBlendShapes();
     }
 
     /// <summary>Called once when a key goes down (any key, automatically). Null = ignore.</summary>
@@ -521,6 +523,7 @@ public sealed class GameObject
         Parent?.RemoveChild(this);
         Scene?.RemoveRoot(this);
         Scene = null;
+        _pose?.Release();
         _model.Release();
     }
 
@@ -845,7 +848,7 @@ public sealed class GameObject
     private static void ApplySkin(Shader shader, SkeletonPose? pose, int part, Mesh mesh)
     {
         var bones = pose != null && mesh.Skin != null ? pose.BonesOf(part) : null;
-        shader.SetSkinned(bones != null);
+        shader.SetSkinned(bones != null, pose != null && pose.BindShapes(part));
         if (bones != null) shader.SetMatrix4Array("uBones", bones, mesh.Skin!.BoneNodes.Length);
     }
 

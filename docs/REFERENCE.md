@@ -668,6 +668,7 @@ keeps its node tree so its animation plays too.
 | `FadeTime` | seconds spent blending when you switch clips |
 | `PlayOnStart` | start `Clip` when the scene starts |
 | `RootMotion`, `RootBone` | the animation moves the object (see [Root motion](#root-motion)) |
+| Blend shapes | a slider for each shape of the model (see [Blend shapes](#blend-shapes)) |
 
 ```csharp
 public class Hero : Script
@@ -746,6 +747,27 @@ Self.AddScript(new LookAtIK { Bone = "Head", Target = "Player", Forward = Vector
 
 Limits: `PlantOnGround` only lifts a foot, it does not lower the hips to reach a step down. Inverse kinematics runs in
 `OnLateUpdate`: `TryGetBonePosition` gives this frame's result there in a script added after it, the last frame's in `OnUpdate`.
+
+### Blend shapes
+
+Blend shapes (shape keys in Blender, morph targets in glTF) bend a mesh without bones: a smile, a blink, a lip-sync mouth.
+They come with the model (glTF/GLB or FBX), and the clips that animate them play in the `Animator` like any other,
+cross-fades included. A model that has shapes but no bones works too: put an `Animator` on it.
+
+To set one yourself, use the **Blend shapes** sliders of the `Animator` in the Inspector (saved with the scene), or:
+
+```csharp
+var animator = Self.GetScript<Animator>();
+animator.SetBlendShape("Smile", 0.8f);   // 0 = none, 1 = all of it; false if the model has no such shape
+animator.ClearBlendShape("Smile");       // back to what the animation does with it
+```
+
+A shape you set stays at that weight whatever the animation does. `BlendShapes` lists the names, `GetBlendShape(name)` tells
+how much shows. A name that several meshes of the model share (face, eyelashes) moves them together. Any number of shapes can
+show at once; the mesh is only sent to the graphics card again when a weight changes.
+
+Limits: clicks and collisions use the rest shape. In a model with shapes, as in one with bones, no part is instanced or cut
+into clusters: keep big scenery in a file of its own.
 
 ## Dynamic foliage (bones that sway)
 

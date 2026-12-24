@@ -59,6 +59,57 @@ public class Animator : Script
     /// <summary>The bone whose movement is the object's (empty: the topmost one the animations move, usually the root or the hips).</summary>
     public string RootBone = "";
 
+    /// <summary>
+    /// The blend shapes held at a weight, as text: <c>Smile=0.8; Blink=1</c>. The Inspector shows a slider for each shape
+    /// instead; scripts use <see cref="SetBlendShape"/>.
+    /// </summary>
+    public string Shapes
+    {
+        get => HasShapes
+            ? string.Join("; ", Self.Pose!.HeldShapes.Select(s => FormattableString.Invariant($"{s.Key}={s.Value}")))
+            : _shapes;
+        set
+        {
+            _shapes = value ?? "";
+            if (HasShapes) Self.Pose!.ClearBlendShapes();
+            HoldShapes();
+        }
+    }
+
+    private string _shapes = "";
+    private bool HasShapes => Self != null && Self.Model.BlendShapes.Count > 0 && Self.Pose != null;
+
+    /// <summary>Passes on the shapes set before the Animator was on an object.</summary>
+    internal void HoldShapes()
+    {
+        if (_shapes.Length == 0 || !HasShapes) return;
+        foreach (var entry in _shapes.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int equals = entry.LastIndexOf('=');
+            if (equals > 0 && float.TryParse(entry[(equals + 1)..], System.Globalization.CultureInfo.InvariantCulture, out float weight))
+                Self.Pose!.SetBlendShape(entry[..equals].Trim(), weight);
+        }
+    }
+
+    /// <summary>The names of the model's blend shapes (a smile, a blink...).</summary>
+    public IReadOnlyList<string> BlendShapes => Self.Model.BlendShapes;
+
+    /// <summary>
+    /// Shows <paramref name="weight"/> of a blend shape, from 0 (none) to 1 (all of it), over whatever the animation does
+    /// with it: <c>animator.SetBlendShape("Smile", 0.8f)</c>. It stays until <see cref="ClearBlendShape"/>. Returns false if
+    /// the model has no such shape.
+    /// </summary>
+    public bool SetBlendShape(string name, float weight) => HasShapes && Self.Pose!.SetBlendShape(name, weight);
+
+    /// <summary>Gives a blend shape back to the animation.</summary>
+    public void ClearBlendShape(string name)
+    {
+        if (HasShapes) Self.Pose!.ClearBlendShape(name);
+    }
+
+    /// <summary>How much of a blend shape shows now, set by you or by the animation.</summary>
+    public float GetBlendShape(string name) => HasShapes ? Self.Pose!.BlendShapeWeight(name) : 0f;
+
     private State? _current, _previous;
     private int _rootNode = -1;
     private string? _rootFor;       // the RootBone that _rootNode was looked up for
@@ -399,6 +450,8 @@ public class Animator : Script
                     Quaternion.Slerp(_rotationB[node], _rotationA[node], w), Vector3.Lerp(_scaleB[node], _scaleA[node], w));
         }
         foreach (int node in _touchedList) _touched[node] = false;
+        pose.AnimateShapes(_current.Clip, _current.Time, w);
+        if (_previous != null) pose.AnimateShapes(_previous.Clip, _previous.Time, 1f - w);
         pose.Update();
     }
 

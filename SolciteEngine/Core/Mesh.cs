@@ -25,6 +25,12 @@ public sealed class Mesh : IDisposable
     /// <summary>Bone influences of every vertex (null for a mesh that is not skinned). See <see cref="SetSkin"/>.</summary>
     public MeshSkin? Skin { get; private set; }
 
+    /// <summary>The shapes the mesh can take (a smile, a closed eye). See <see cref="SetShapes"/>.</summary>
+    internal BlendShape[] Shapes { get; private set; } = Array.Empty<BlendShape>();
+
+    /// <summary>For each vertex the levels of detail add after the mesh's own, the one it was made from.</summary>
+    internal int[] ExtraSources => _lods.SelectMany(l => l.ExtraSources).ToArray();
+
     private int _skinVbo;
 
     /// <summary>Counts the calls to <see cref="UpdateVertices"/>: what was drawn of an earlier shape is out of date.</summary>
@@ -95,7 +101,7 @@ public sealed class Mesh : IDisposable
         return levels;
     }
 
-    private bool WantsClusters => Skin == null && Indices.Length / 3 >= MeshSimplifier.MinClusteredTriangles;
+    private bool WantsClusters => Skin == null && Shapes.Length == 0 && Indices.Length / 3 >= MeshSimplifier.MinClusteredTriangles;
 
     /// <summary>Clusters for a big mesh that is solid (not foliage) and not skinned.</summary>
     private ClusterLod? BuildClusters(MeshLod[] lods, bool lockBorder)
@@ -405,6 +411,13 @@ public sealed class Mesh : IDisposable
         GL.EnableVertexAttribArray(6);
         GL.VertexAttribPointer(6, 4, VertexAttribPointerType.Float, false, VertexSkin.SizeInBytes, 16);
         GL.BindVertexArray(0);
+    }
+
+    /// <summary>Gives the mesh its blend shapes. The model needs a <see cref="Skeleton"/>: the object's pose holds their weights.</summary>
+    internal void SetShapes(BlendShape[] shapes)
+    {
+        if (shapes.Any(s => s.VertexCount != Vertices.Length)) throw new ArgumentException("A shape needs one entry per vertex.", nameof(shapes));
+        Shapes = shapes;
     }
 
     private static void Attribute(int location, int components, string field, int stride)

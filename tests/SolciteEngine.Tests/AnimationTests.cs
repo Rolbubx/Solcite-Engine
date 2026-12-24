@@ -21,7 +21,7 @@ public sealed class AnimationTests : IDisposable
     /// The Assimp library comes with the NuGet package under runtimes/&lt;rid&gt;/native, where the loader of Silk.NET does not
     /// look. Loading it first lets the system find it by its name afterwards (a machine without Assimp still runs these tests).
     /// </summary>
-    private static void PreloadAssimp()
+    internal static void PreloadAssimp()
     {
         string rid = OperatingSystem.IsWindows() ? "win-x64" : OperatingSystem.IsMacOS() ? "osx-x64" : "linux-x64";
         string folder = Path.Combine(AppContext.BaseDirectory, "runtimes", rid, "native");

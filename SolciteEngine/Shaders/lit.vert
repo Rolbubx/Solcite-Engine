@@ -24,6 +24,8 @@ uniform float uVertexSnap; // screen shaders with 'vertexSnap N': vertices snap 
 uniform vec2 uScreenSize;
 uniform bool uSkinned;
 uniform mat4 uBones[128];
+uniform bool uShaped;           // blend shapes: what they add to each vertex, position then normal (Core/BlendShapes.cs)
+uniform samplerBuffer uShapes;
 
 // The depth prepass (Renderer.DepthPrepass) compiles this same file with DEPTH_ONLY, and the lit pass then only draws where
 // the depth is equal: the position must come out the same to the bit in both, whatever else each program works out
@@ -53,12 +55,17 @@ void main()
     vec3 localPosition = aPosition;
     vec3 localNormal = aNormal;
     vec3 localTangent = aTangent;
+    if (uShaped)
+    {
+        localPosition += texelFetch(uShapes, gl_VertexID * 2).xyz;
+        localNormal += texelFetch(uShapes, gl_VertexID * 2 + 1).xyz;
+    }
     if (uSkinned)
     {
         mat4 skin = uBones[int(aBoneIds.x + 0.5)] * aBoneWeights.x + uBones[int(aBoneIds.y + 0.5)] * aBoneWeights.y +
                     uBones[int(aBoneIds.z + 0.5)] * aBoneWeights.z + uBones[int(aBoneIds.w + 0.5)] * aBoneWeights.w;
-        localPosition = (skin * vec4(aPosition, 1.0)).xyz;
-        localNormal = mat3(skin) * aNormal;
+        localPosition = (skin * vec4(localPosition, 1.0)).xyz;
+        localNormal = mat3(skin) * localNormal;
         localTangent = mat3(skin) * aTangent;
     }
     mat4 model = uInstanced ? aInstanceModel : uModel;

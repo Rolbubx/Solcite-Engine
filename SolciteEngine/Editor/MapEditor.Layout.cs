@@ -929,7 +929,14 @@ public sealed partial class MapEditor
             bool open = g.CollapsingHeader(script.GetType().Name + "##script", defaultOpen: true);
             if (open)
             {
-                ParameterEditor.Draw(g, script);
+                ParameterEditor.Draw(g, script, script is Scripting.Animator ? new[] { nameof(Scripting.Animator.Shapes) } : Array.Empty<string>());
+                if (script is Scripting.Animator { BlendShapes.Count: > 0 } animator && g.CollapsingHeader("Blend shapes##shapes"))
+                    foreach (string shape in animator.BlendShapes)
+                    {
+                        g.Slider(shape, animator.GetBlendShape(shape), 0f, 1f, v => animator.SetBlendShape(shape, v));
+                        g.Tooltip("Held at this weight, whatever the animation does with it.");
+                    }
+                if (script is Scripting.Animator { Shapes.Length: > 0 } held && held.BlendShapes.Count > 0 && g.Button("Release blend shapes")) held.Shapes = "";
                 if (g.IconTextButton(IconKind.Code, "Edit", 90f)) OpenScriptSource(script.GetType());
                 g.SameLine();
                 if (g.IconTextButton(IconKind.Trash, "Remove", 100f, ButtonStyle.Danger))

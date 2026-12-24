@@ -361,7 +361,7 @@ public class ClusterOcclusionTests
             $"{what}: {with.Sum(f => (long)f.Triangles)} triangles with cluster occlusion, {without.Sum(f => (long)f.Triangles)} without");
     }
 
-    private static void Same(List<(byte[] Pixels, int Triangles)> with, List<(byte[] Pixels, int Triangles)> without, string what)
+    internal static void Same(List<(byte[] Pixels, int Triangles)> with, List<(byte[] Pixels, int Triangles)> without, string what)
     {
 
         for (int i = 0; i < with.Count; i++)
@@ -375,7 +375,7 @@ public class ClusterOcclusionTests
         }
     }
 
-    private static List<(byte[] Pixels, int Triangles)> Draw(Scene scene, List<View> views, Action<Renderer> set,
+    internal static List<(byte[] Pixels, int Triangles)> Draw(Scene scene, List<View> views, Action<Renderer> set,
         Action<Renderer>? check = null)
     {
         // A renderer of its own: no pyramid left over from the other run

@@ -57,7 +57,7 @@ public sealed class NodeTrack
     }
 
     /// <summary>Index of the first key after <paramref name="time"/> (the length of the array if there is none).</summary>
-    private static int Find(float[] times, float time)
+    internal static int Find(float[] times, float time)
     {
         int lo = 0, hi = times.Length;
         while (lo < hi)
@@ -85,4 +85,7 @@ public sealed class AnimationClip
     public float Duration { get; }
 
     public NodeTrack[] Tracks { get; }
+
+    /// <summary>The keys of the blend shapes it moves.</summary>
+    internal ShapeTrack[] Shapes { get; init; } = Array.Empty<ShapeTrack>();
 }

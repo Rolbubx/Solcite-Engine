@@ -82,6 +82,7 @@ public sealed class Shader : IDisposable
             GL.DeleteProgram(Handle);
             Handle = program;
             _uniforms.Clear();
+            _skinned = _shaped = -1;   // the new program has not been told
             Log.Info($"Shader '{Name}' reloaded.");
             return true;
         }
@@ -119,7 +120,7 @@ public sealed class Shader : IDisposable
         // A program compiled before (same source, same driver) is loaded from the shader cache.
         string key = ShaderCache.KeyOf(stages.Select(s => versionHeader + s.Source));
         int cached = ShaderCache.TryLoad(key);
-        if (cached != 0) return cached;
+        if (cached != 0) return Ready(cached);
 
         var shaders = stages.Select(s => Compile(s.Type, s.Source, name, versionHeader)).ToArray();
         if (shaders.Contains(0))
@@ -147,6 +148,14 @@ public sealed class Shader : IDisposable
             return null;
         }
         ShaderCache.Store(key, program);
+        return Ready(program);
+    }
+
+    /// <summary>Points the blend shapes' sampler at its own unit: left at 0 it would clash with the texture of another kind there.</summary>
+    private static int Ready(int program)
+    {
+        int shapes = GL.GetUniformLocation(program, "uShapes");
+        if (shapes >= 0) GL.ProgramUniform1(program, shapes, ShapeMix.TextureUnitIndex);
         return program;
     }
 
@@ -194,11 +203,19 @@ public sealed class Shader : IDisposable
     public void SetMatrix4Array(string name, float[] matrices, int count) =>
         GL.ProgramUniformMatrix4(Handle, Location(name), count, false, matrices);
 
-    private int _skinned = -1;
+    private int _skinned = -1, _shaped = -1;
 
-    /// <summary>Tells the vertex shader whether the next draws are skinned (sets the uniform only when it changes).</summary>
-    public void SetSkinned(bool skinned)
+    /// <summary>
+    /// Tells the vertex shader whether the next draws are skinned, and have blend shapes (<see cref="ShapeMix.Bind"/>). Sets
+    /// the uniforms only when they change.
+    /// </summary>
+    public void SetSkinned(bool skinned, bool shaped = false)
     {
+        if (_shaped != (shaped ? 1 : 0))
+        {
+            _shaped = shaped ? 1 : 0;
+            GL.ProgramUniform1(Handle, Location("uShaped"), _shaped);
+        }
         int value = skinned ? 1 : 0;
         if (_skinned == value) return;
         _skinned = value;

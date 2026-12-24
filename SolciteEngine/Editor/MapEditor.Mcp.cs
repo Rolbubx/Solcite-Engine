@@ -148,7 +148,7 @@ public sealed partial class MapEditor
             _ => GetTree());
 
         yield return new McpTool("attach_component",
-            "Attaches a component to an object: a script class from the project's Scripts folder, a built-in physics component (Rigidbody, HingeJoint, BallJoint, FixedJoint, SpringJoint), a navigation component (NavMeshSurface, NavMeshAgent), an Animator (plays a skinned model's animations; RootMotion makes them move the object), TwoBoneIK (an arm or leg reaches for the object named Target, or a foot stays on the ground), LookAtIK (a head turns to the object named Target), Foliage (a model with bones sways in the scene's wind), or a PointLight / SpotLight that follows the object.",
+            "Attaches a component to an object: a script class from the project's Scripts folder, a built-in physics component (Rigidbody, HingeJoint, BallJoint, FixedJoint, SpringJoint), a navigation component (NavMeshSurface, NavMeshAgent), an Animator (plays a skinned model's animations; RootMotion makes them move the object; Shapes holds blend shapes, as \"Smile=0.8; Blink=1\"), TwoBoneIK (an arm or leg reaches for the object named Target, or a foot stays on the ground), LookAtIK (a head turns to the object named Target), Foliage (a model with bones sways in the scene's wind), or a PointLight / SpotLight that follows the object.",
             Schema(new JsonObject
             {
                 ["type"] = Str("Script class name (see get_tree > scriptTypes), PointLight or SpotLight"),

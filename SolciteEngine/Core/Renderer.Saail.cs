@@ -229,6 +229,9 @@ public sealed partial class Renderer
     /// <summary>True while ASAIL lights the scene (<see cref="SaailMode.Advanced"/>): it needs OpenGL 4.3, and its triangles first.</summary>
     public bool AsailActive => _detailMade && _detail is { Far: true };
 
+    /// <summary>True while SAAIL's detail is part of the picture.</summary>
+    internal bool AddsSaailDetail => _detailMade;
+
     /// <summary>Rays ASAIL sends per point on screen and frame (0 while it is off): fewer when they take too long.</summary>
     public float AsailRays => AsailActive ? _detail!.Rays : 0f;
 

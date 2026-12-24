@@ -12,6 +12,8 @@ uniform mat4 uModelBefore;
 uniform bool uSkinned;
 uniform vec2 uUvScale;
 uniform mat4 uBones[128];
+uniform bool uShaped;           // blend shapes, as in lit.vert
+uniform samplerBuffer uShapes;
 out vec2 vUv;
 out vec4 vBefore;
 
@@ -19,6 +21,7 @@ void main()
 {
     vUv = aUV * uUvScale;
     vec4 position = vec4(aPosition, 1.0);
+    if (uShaped) position.xyz += texelFetch(uShapes, gl_VertexID * 2).xyz;
     if (uSkinned)
     {
         mat4 skin = uBones[int(aBoneIds.x + 0.5)] * aBoneWeights.x + uBones[int(aBoneIds.y + 0.5)] * aBoneWeights.y +
