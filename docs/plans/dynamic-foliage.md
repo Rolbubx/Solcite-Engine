@@ -1,6 +1,6 @@
 # Plan: dynamic foliage (bone-driven wind sway)
 
-Status: phases 1 and 2 are implemented (see `docs/REFERENCE.md`, "Dynamic foliage"). Phases 3 and 4 are not.
+Status: phases 1 and 2 are implemented (see `docs/wiki/Landscape.md`, "Swaying trees"). Phases 3 and 4 are not.
 
 Difference from the plan: the sway is a separate layer inside `SkeletonPose`, so it works with `Animator` in any order.
 
@@ -63,7 +63,7 @@ must run once per frame before the shadow, reflection and main passes.
 - When foliage is on: collision defaults to the current rest-pose mesh (leaves do not move physically);
   offer "no collision" for bushes and plants.
 - Persist everywhere the object's state goes: scene save / undo (`SceneCapture`), export
-  (`ObjectsExporter`), collaboration (`CollabSync`), MCP tools, `docs/REFERENCE.md`.
+  (`ObjectsExporter`), collaboration (`CollabSync`), MCP tools, `docs/wiki/`.
 
 ## Phases
 
