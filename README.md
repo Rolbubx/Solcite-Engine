@@ -210,7 +210,8 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 | Feature | Description |
 |---|---|
 | [Controllers](#controllers) | Xbox, PlayStation, Switch and other gamepads, up to 4 players, menus included. |
-| [Adaptive triggers](#dualsense-adaptive-triggers) | A DualSense's triggers resist, click or shake as your scripts say, and controllers rumble. |
+| [Rumble](#controllers) | Xbox and other controllers with motors now shake from your scripts, not only the DualSense. |
+| [Adaptive triggers](#dualsense-adaptive-triggers) | A DualSense's triggers resist, click or shake as your scripts say. |
 | [SAAIL](docs/REFERENCE.md#saail-real-time-indirect-light-everywhere) | Real-time bounced light everywhere around the camera, down to where things touch: one checkbox, nothing to bake or place. [More above](#saail). |
 | [ASAIL](docs/REFERENCE.md#asail-rays-through-triangles) | SAAIL's advanced mode: rays through the real triangles of the scene, without ray tracing hardware. [More above](#asail). |
 | [SATS](docs/REFERENCE.md#performance) | Textures compressed to BC7 and BC5 in the background, kept on disk and shipped with exported games. [More above](#sats). |
@@ -351,6 +352,8 @@ var move = Game.Gamepad.LeftStick;                        // X right, Y up
 if (Game.WasButtonPressed(GamepadButton.A)) Jump();       // A is PlayStation's Cross
 var second = Game.GetGamepad(1);                          // the second player
 ```
+
+`Game.Gamepad.Rumble(1f, 0.5f, 0.2f)` shakes it (heavy motor, light motor, seconds), if the controller has motors.
 
 For a pad that is not recognised, put an SDL `gamecontrollerdb.txt` in your project's `Assets` folder.
 
