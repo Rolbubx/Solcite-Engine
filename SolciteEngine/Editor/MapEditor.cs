@@ -681,6 +681,8 @@ public sealed partial class MapEditor : IDisposable
         _window.Game.ViewDetached = false;
         Playing = true;
         Scene.Simulate = true;
+        // Hide the light markers now: Editor.Update is not called while an offline render (Render) runs, so it would not do it.
+        _markers.Update(_window.Camera, show: false, SelectedLight);
         Say("Playing: scripts run and the game UI works. Press Stop to restore the scene." +
             (FindCameraObject() == null ? "" : " 'Free view' in the toolbar lets you fly around meanwhile."));
     }
