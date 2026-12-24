@@ -144,6 +144,7 @@ public sealed class DebugUI : IDisposable
         g.SeparatorText("Performance");
         g.LabelValue("FPS", $"{1000f / MathF.Max(ms, 0.001f):0}");
         g.LabelValue("Frame time", $"{ms:0.00} ms");
+        DrawCpuTimes();
         g.LabelValue("Objects drawn", $"{_window.Renderer.ObjectsDrawn}");
         g.LabelValue("Draw calls", $"{_window.Renderer.DrawCalls}");
 
@@ -178,6 +179,16 @@ public sealed class DebugUI : IDisposable
         g.LabelValue("Lights with shadows", $"{renderer.ShadowedLights}  ({renderer.ShadowMapsDrawn} maps redrawn)");
         g.Spacing(2f);
         g.TextDim("F1 mouse capture | F2 this window | F5 shaders | RMB look");
+    }
+
+    private void DrawCpuTimes()
+    {
+        var g = G;
+        g.LabelValue("CPU: update", $"{_window.UpdateMs:0.0} ms");
+        g.LabelValue("CPU: interface", $"{_window.InterfaceMs:0.0} ms");
+        g.LabelValue("CPU: 3D view", $"{_window.SceneMs:0.0} ms");
+        g.LabelValue("Waiting to present", $"{_window.PresentMs:0.0} ms");
+        g.Tooltip("Mostly the graphics card finishing the frame (and vsync, when it is on). Large next to the CPU lines: the card is the limit.");
     }
 
     public void DrawCamera()
@@ -501,6 +512,7 @@ public sealed class DebugUI : IDisposable
         if (renderer.Resolution.Enabled)
             g.TextDim($"scene at {renderer.RenderScale * 100f:0} %, GPU {renderer.Resolution.GpuMilliseconds:0.0} ms of {renderer.Resolution.BudgetMilliseconds:0.0}");
         g.TextDim($"{1f / MathF.Max(renderer.AverageFrameTime, 0.001f):0} fps, {renderer.AverageFrameTime * 1000f:0.0} ms per frame");
+        DrawCpuTimes();
     }
 
     /// <summary>The sun: on/off (light and disc), the disc alone, where it is, its light and shadows; add or remove it.</summary>
