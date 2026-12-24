@@ -111,6 +111,12 @@
     </ItemGroup>
 
 
+    <!-- Licenses of the dependencies: shipped with the editor and with every game (this flows to games through their
+         ProjectReference to this project) -->
+    <ItemGroup>
+        <None Include="..\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" Link="THIRD-PARTY-NOTICES.txt" />
+    </ItemGroup>
+
     <!-- The editor ships with its license -->
     <ItemGroup Condition="'$(Configuration)' != 'Game'">
         <None Include="..\LICENSE;..\PROPRIETARY.md" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />

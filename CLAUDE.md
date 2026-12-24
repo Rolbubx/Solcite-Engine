@@ -1,5 +1,6 @@
 # Règles du projet
 
-- **Toujours pousser sur `main`** (`git push origin HEAD:main`) une fois les changements commités, sans passer par une
-  branche ni une PR. Jamais de force-push : si `main` a avancé, `git fetch origin main && git merge origin/main`, puis repousser.
-- Le hook Stop (`.claude/hooks/auto-push.sh`) applique cette règle automatiquement en fin de tour.
+- **Jamais de push sur `main`** : commiter et pousser sur une branche de travail (`claude/...`). Jamais de force-push.
+- **Les nouveaux fichiers demandent mon accord** avant d'être ajoutés à git.
+- Le hook Stop (`.claude/hooks/auto-push.sh`) commite en fin de tour les fichiers déjà suivis et les pousse sur la
+  branche courante (depuis `main`, il crée d'abord une branche `claude/auto-...`).

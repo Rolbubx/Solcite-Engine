@@ -112,7 +112,7 @@ float shadowFactor(vec3 n, vec3 lightDir)
     int c = sunCascade(fs.worldPos, uShadowSoftness, weight);
     if (c >= SHADOW_CASCADES) return 0.0;
     float facing = clamp(dot(n, lightDir), 0.0, 1.0);
-    vec3 surface = normalize(gl_FrontFacing ? fs.normal : -fs.normal);   // without the normal map: the blur follows the real shape
+    vec3 surface = normalize(SURFACE_FRONT ? fs.normal : -fs.normal);   // without the normal map: the blur follows the real shape
     float shadow = cascadeShadow(c, n, surface, facing);
     if (weight < 1.0)
         shadow = mix(c + 1 < SHADOW_CASCADES ? cascadeShadow(c + 1, n, surface, facing) : 0.0, shadow, weight);

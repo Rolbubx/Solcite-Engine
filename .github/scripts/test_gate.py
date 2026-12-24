@@ -3,8 +3,9 @@
 
     test_gate.py <all.trx> <critical.trx> [--min-rate 97]
 
-Publish only if at least --min-rate % of all the tests pass AND every critical test passes
+Publish only if at least --min-rate % of the tests that ran pass AND every critical test passes
 (tests marked [Trait("Category", "Critical")], run on their own with --filter Category=Critical).
+Skipped tests (a CI runner has no graphics card) do not count in the rate; a skipped critical test still blocks.
 Writes publish=true|false to $GITHUB_OUTPUT and a short table to $GITHUB_STEP_SUMMARY.
 Exit code: 0 = publish, 1 = do not publish.
 """
@@ -16,7 +17,7 @@ import xml.etree.ElementTree as ET
 NS = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
 
 
-def read(path):
+def read(path, count_skipped):
     """(total, passed, names of the tests that did not pass) of a TRX file; None if it is missing or unreadable."""
     try:
         root = ET.parse(path).getroot()
@@ -24,6 +25,8 @@ def read(path):
         print(f"::warning::Cannot read {path}: {e}")
         return None
     results = root.findall(".//t:UnitTestResult", NS)
+    if not count_skipped:
+        results = [r for r in results if r.get("outcome") != "NotExecuted"]
     failed = [r.get("testName", "?") for r in results if r.get("outcome") != "Passed"]
     return len(results), len(results) - len(failed), failed
 
@@ -35,7 +38,7 @@ def main():
     ap.add_argument("--min-rate", type=float, default=97.0)
     a = ap.parse_args()
 
-    everything, critical = read(a.all), read(a.critical)
+    everything, critical = read(a.all, False), read(a.critical, True)
     reasons = []
     if everything is None or everything[0] == 0:
         reasons.append("no test results (the tests did not build or run)")
@@ -57,7 +60,7 @@ def main():
         "",
         "| | Passed | Total |",
         "|---|---|---|",
-        f"| All tests | {passed} ({rate:.1f}%) | {total} |",
+        f"| Tests that ran | {passed} ({rate:.1f}%) | {total} |",
         f"| Critical tests | {critical[1]} | {critical[0]} |",
         "",
         f"**{'Publishing the release' if publish else 'Not publishing'}**" + ("" if publish else ": " + "; ".join(reasons)),
