@@ -379,7 +379,6 @@ motors. See the [wiki](docs/wiki/Gamepads.md#dualsense-triggers).
 SolciteEngine is at an early stage (0.1):
 
 - **Adaptive triggers on the DualSense over USB only**.
-- **No multiplayer for games**: live co-editing is for the editor only, and its traffic is not encrypted.
 - **No mobile, web or console builds**, and OpenGL only (no Vulkan, DirectX or Metal).
 - **No ready-made macOS download**: build from source.
 
