@@ -5,6 +5,15 @@ using OpenTK.Mathematics;
 
 namespace SolciteEngine.Core;
 
+/// <summary>When <see cref="Renderer.DepthPrepass"/> is used.</summary>
+public enum DepthPrepassMode
+{
+    /// <summary>While surfaces with see-through pixels (leaves, fences) cover much of the picture.</summary>
+    Auto,
+    On,
+    Off,
+}
+
 /// <summary>
 /// Owns the shaders and render targets and runs the frame:
 /// shadow pass, opaque, skybox, sorted transparent objects, MSAA resolve, then tone mapping to the screen.
@@ -221,10 +230,41 @@ public sealed partial class Renderer : IDisposable
     /// <summary>The streaming pool, for the debug panel and tests; null on OpenGL 4.1.</summary>
     internal ClusterStreamer? Streamer => _streamer;
 
+    /// <summary>For tests; null on OpenGL 4.1.</summary>
+    internal ClusterCuller? Clusters => _clusterCuller;
+
     /// <summary>Leave out of the camera's view the clusters that only show their backs; the picture is the same.</summary>
     internal bool ClusterConeCulling { get; set; } = true;
 
     private bool Cones(Scene scene) => ClusterConeCulling && VertexSnap(scene) == 0f;
+
+    /// <summary>
+    /// SAOS: draw the depth of the camera's opaque objects first, then light only the surface that shows at each pixel. A
+    /// graphics card cannot reject hidden pixels early for a surface that cuts some of its own away, so leaves in front of
+    /// leaves are otherwise all lit. The picture is the same. Custom shaders are drawn the usual way.
+    /// </summary>
+    public DepthPrepassMode DepthPrepass { get; set; } = DepthPrepassMode.Auto;
+
+    /// <summary>
+    /// From what <see cref="CutoutCover"/> on <see cref="DepthPrepassMode.Auto"/> uses the prepass. It stops at 70% of it,
+    /// so as not to go back and forth.
+    /// </summary>
+    public float DepthPrepassCover { get; set; } = 0.5f;
+
+    /// <summary>
+    /// How much of the picture surfaces with see-through pixels take, by the boxes around them (1 = all of it once; more
+    /// where they lie behind one another). Only measured for <see cref="DepthPrepassMode.Auto"/>.
+    /// </summary>
+    public float CutoutCover { get; private set; }
+
+    /// <summary>
+    /// For tests: without the prepass, of two surfaces at the very same depth show the one drawn last, as with it, and not
+    /// the first.
+    /// </summary>
+    internal bool LastOfEqualsShows { get; set; }
+
+    /// <summary>True if this frame had a depth prepass.</summary>
+    public bool DepthPrepassUsed { get; private set; }
 
     /// <summary>
     /// Draw a simplified version of a mesh when the difference would not show (see <see cref="Mesh.GenerateLods"/>):
@@ -329,6 +369,7 @@ public sealed partial class Renderer : IDisposable
             if (_fieldView != null) yield return _fieldView;
             if (_cacheView != null) yield return _cacheView;
             if (_software?.LitIfUsed is { } software) yield return software;
+            if (_layDepth != null) yield return _layDepth;
             foreach (var shader in _occlusion.Shaders) yield return shader;
             foreach (var shader in Post.EffectShaders) yield return shader;
         }
@@ -485,6 +526,7 @@ public sealed partial class Renderer : IDisposable
         // Opaque objects front to back (the depth test then skips hidden pixels early), minus those the occlusion
         // tests found hidden; then new tests against the depth just drawn (a Hi-Z pyramid), answered a frame or two later.
         ObjectsOccluded = 0;
+        DepthPrepassUsed = false;
         bool occlusion = OcclusionCulling && !lines;
         // Snapped vertices move out of their cluster's bounds: nothing is left out then
         var clusters = ClusterOcclusion && occlusion && VertexSnap(scene) == 0f ? ClusterCuller.Current : null;
@@ -493,6 +535,10 @@ public sealed partial class Renderer : IDisposable
                        _software.BeginFrame(_sceneBuffer) ? ClusterCuller.Current : null;
         _softwareReady = false;
         software?.BeginSoftware(_software!, camera.Near);
+        bool laid = !lines && WantsDepthPrepass(camera, occlusion) && LayDepth(scene, camera, occlusion);
+        // The software rasterizer's surfaces before the others then: what they hide is not lit either
+        if (laid && software != null) ShadeSoftware(software, scene, camera, shadows);
+        if (laid) ClusterCuller.Current?.BeginRepeating();
         foreach (var obj in _opaque)
         {
             if (occlusion && _occlusion.IsHidden(obj, camera.Position, camera.Near))
@@ -500,10 +546,16 @@ public sealed partial class Renderer : IDisposable
                 ObjectsOccluded++;
                 continue;
             }
+            if (laid) DrawWhereLaid(HasLaidDepth(obj));
+            else if (LastOfEqualsShows) GL.DepthFunc(HasLaidDepth(obj) ? DepthFunction.Lequal : DepthFunction.Less);
             DrawOrBatch(obj, camera);
         }
+        if (laid) DrawWhereLaid(true);
+        else if (LastOfEqualsShows) GL.DepthFunc(DepthFunction.Lequal);
         DrawBatches();
-        if (software != null) ShadeSoftware(software, scene, camera, shadows);
+        DrawWhereLaid(false);
+        if (laid) ClusterCuller.Current?.EndKeeping();
+        else if (software != null) ShadeSoftware(software, scene, camera, shadows);
         if (clusters != null) DrawRejectedClusters(clusters, scene, camera, shadows);
         software?.EndSoftware();
         if (occlusion)
@@ -583,6 +635,93 @@ public sealed partial class Renderer : IDisposable
         camera.Jitter = Vector2.Zero;
         if (_streaming) _streamer!.EndFrame();
         ClusterCuller.Current = null;
+    }
+
+    // ---- the depth prepass -----------------------------------------------------------------------
+
+    private Shader? _layDepth;       // lit.vert, so that both passes place every vertex alike, with depth.frag
+    private bool _layDepthBroken;
+    private long _keepBytes;
+
+    // A custom shader may move vertices and cut pixels in its own way: the prepass would have to run all of it
+    private static bool HasLaidDepth(GameObject obj) => obj.Material.CustomShader.Length == 0;
+
+    private bool WantsDepthPrepass(Camera camera, bool occlusion)
+    {
+        CutoutCover = 0f;
+        if (DepthPrepass == DepthPrepassMode.Off || _layDepthBroken) return _autoPrepass = false;
+
+        bool measure = DepthPrepass == DepthPrepassMode.Auto;
+        var viewProjection = camera.ViewMatrix * camera.ProjectionMatrix;
+        long clusters = 0, copies = 0;
+        foreach (var obj in _opaque)
+        {
+            if (!HasLaidDepth(obj) || (occlusion && _occlusion.IsHidden(obj, camera.Position, camera.Near))) continue;
+            if (measure) CutoutCover += obj.CutoutCover(viewProjection);
+            if (!obj.ClustersOnGpu) continue;
+            foreach (var part in obj.Model.Parts)
+            {
+                if (!obj.UsesGpuClusters(part.Mesh)) continue;
+                clusters += part.Mesh.Clusters!.Clusters.Length;
+                copies++;
+            }
+        }
+        _autoPrepass = measure && CutoutCover >= DepthPrepassCover * (_autoPrepass ? 0.7f : 1f);
+        if (measure && !_autoPrepass) return false;
+        _keepBytes = copies == 0 ? 0 : ClusterCuller.Current!.KeepingBytes(clusters, copies);
+        return copies == 0 || _keepBytes > 0;
+    }
+
+    private bool _autoPrepass;
+
+    /// <summary>
+    /// Draws the depth of the opaque objects. The lit pass must then make the same draws in the same order, as clusters are
+    /// picked here for both. False, with nothing drawn, if the driver refuses the shader.
+    /// </summary>
+    private bool LayDepth(Scene scene, Camera camera, bool occlusion)
+    {
+        try
+        {
+            _layDepth ??= new Shader(Path.Combine(_shaderDirectory, "lit.vert"), Path.Combine(_shaderDirectory, "depth.frag"),
+                "#define DEPTH_ONLY\n");
+        }
+        catch (InvalidOperationException e)
+        {
+            _layDepthBroken = true;
+            Log.Warn($"Depth prepass off: {e.Message}");
+            return false;
+        }
+        DepthPrepassUsed = true;
+        _layDepth.Use();
+        _layDepth.SetMatrix4("uView", camera.ViewMatrix);
+        _layDepth.SetMatrix4("uProjection", camera.ProjectionMatrix);
+        _layDepth.SetVector2("uScreenSize", new Vector2(_width, _height));
+        _layDepth.SetFloat("uVertexSnap", VertexSnap(scene));
+        _layDepth.SetInt("uDiffuseMap", 0);
+        ClusterCuller.Current?.BeginKeeping(_keepBytes);
+        GL.ColorMask(false, false, false, false);
+        foreach (var obj in _opaque)
+        {
+            if (!HasLaidDepth(obj) || (occlusion && _occlusion.IsHidden(obj, camera.Position, camera.Near))) continue;
+            // Grouped as DrawOrBatch does, probes included
+            if (Instancing && InstanceBatcher.CanBatch(obj) && _batcher.Add(obj, FindProbe(obj))) continue;
+            obj.Draw(camera, _layDepth, false, inViewOnly: true, depthOnly: true);
+            DrawCalls += obj.Model.Parts.Count;
+        }
+        DrawCalls += _batcher.Pending.Count;
+        _batcher.DrawDepth(_layDepth, culling: true);
+        GL.ColorMask(true, true, true, true);
+        ClusterCuller.Current?.EndKeeping();
+        Lit.Use();
+        return true;
+    }
+
+    /// <summary>Draw only where the prepass left this very surface, or the usual way again.</summary>
+    private void DrawWhereLaid(bool laid)
+    {
+        GL.DepthFunc(laid ? DepthFunction.Equal : DepthFunction.Less);
+        GL.DepthMask(!laid);
+        Lit.SetBool("uDepthLaid", laid);
     }
 
     private bool _streaming, _softwareReady;

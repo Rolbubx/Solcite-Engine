@@ -176,6 +176,8 @@ your nose, coarse at the far end of the same mesh, without cracks.
 - **Far away gets really cheap.** Neighbouring clusters are grouped and simplified together, level after level.
 - **Tiny triangles skip the hardware rasterizer.** Triangles a few pixels large are drawn by compute shaders, the idea
   behind Nanite, and lit once per pixel by the same shader as everything else.
+- **Leaves behind leaves aren't lit.** When foliage, fences and the like cover much of the view, a depth prepass starts by
+  itself, and only the surface that shows at each pixel is lit.
 - **Geometry streaming.** Video memory holds the detail the views need, loaded as the camera moves. What is still on its way
   shows coarser, never as a hole.
 - **Wait once, not every time.** For a test mesh of a million triangles, the levels took about 9 s to build and 0.1 s to

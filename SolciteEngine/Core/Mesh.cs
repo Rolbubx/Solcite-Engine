@@ -472,25 +472,28 @@ public sealed class Mesh : IDisposable
     /// <param name="most">How many commands the buffer holds room for.</param>
     /// <param name="counted">Draw only as many as the bound parameter buffer says.</param>
     /// <param name="instanced">Take per-copy attributes from the buffer bound to <see cref="BufferTarget.ArrayBuffer"/>.</param>
-    internal void DrawIndirect(int most, bool counted, bool instanced)
+    /// <param name="commands">Where the commands start in their buffer, in bytes.</param>
+    /// <param name="count">Where their number is in the parameter buffer, in bytes.</param>
+    internal void DrawIndirect(int most, bool counted, bool instanced, long commands = 0, long count = 0)
     {
         if (Streamed != null)
         {
-            Streamed.Streamer.DrawIndirect(most, counted, instanced);
+            Streamed.Streamer.DrawIndirect(most, counted, instanced, commands, count);
             return;
         }
         NeedFull();
-        DrawIndirect(_vao, PrimitiveType, DrawElementsType.UnsignedInt, most, counted, instanced);
+        DrawIndirect(_vao, PrimitiveType, DrawElementsType.UnsignedInt, most, counted, instanced, commands, count);
     }
 
-    internal static void DrawIndirect(int vertexArray, PrimitiveType type, DrawElementsType indices, int most, bool counted, bool instanced)
+    internal static void DrawIndirect(int vertexArray, PrimitiveType type, DrawElementsType indices, int most, bool counted, bool instanced,
+        long commands = 0, long count = 0)
     {
         GL.BindVertexArray(vertexArray);
         if (instanced) BindInstanceAttributes();
         if (counted)
-            GL.Arb.MultiDrawElementsIndirectCount(type, indices, IntPtr.Zero, IntPtr.Zero, most, 0);
+            GL.Arb.MultiDrawElementsIndirectCount(type, indices, (IntPtr)commands, (IntPtr)count, most, 0);
         else
-            GL.MultiDrawElementsIndirect(type, indices, IntPtr.Zero, most, 0);
+            GL.MultiDrawElementsIndirect(type, indices, (IntPtr)commands, most, 0);
         if (instanced) UnbindInstanceAttributes();
         GL.BindBuffer(BufferTarget.DrawIndirectBuffer, 0);
         GL.BindVertexArray(0);

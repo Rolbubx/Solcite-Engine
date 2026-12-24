@@ -647,16 +647,20 @@ public sealed class GameObject
     public void Draw(Camera camera, Shader shader, bool forceWireframe = false) => Draw(camera, shader, forceWireframe, false);
 
     /// <param name="inViewOnly">The camera's own view: clusters outside it can be left out.</param>
-    internal void Draw(Camera camera, Shader shader, bool forceWireframe, bool inViewOnly, bool doubleSided = false)
+    /// <param name="depthOnly">For the depth prepass: the same draws, with a program that writes no colour.</param>
+    internal void Draw(Camera camera, Shader shader, bool forceWireframe, bool inViewOnly, bool doubleSided = false, bool depthOnly = false)
     {
         if (!Visible || !Enabled || IsDestroyed || HiddenShape) return;
         if (IsPuddle && !forceWireframe) return;   // the selection outline still draws
 
         var world = Transform.WorldMatrix;
         shader.SetMatrix4("uModel", world);
-        shader.SetMatrix3("uNormalMatrix", NormalMatrix(world));
-        shader.SetBool("uReceiveShadow", ReceiveShadow);
-        shader.SetVector2i("uDecalMask", forceWireframe ? default : DecalMask);
+        if (!depthOnly)
+        {
+            shader.SetMatrix3("uNormalMatrix", NormalMatrix(world));
+            shader.SetBool("uReceiveShadow", ReceiveShadow);
+            shader.SetVector2i("uDecalMask", forceWireframe ? default : DecalMask);
+        }
 
         if (CullFace && !doubleSided)
         {
@@ -677,7 +681,8 @@ public sealed class GameObject
         {
             var part = parts[i];
             var surface = Surface(part.Material);
-            surface.Apply(shader);
+            if (depthOnly) surface.ApplyDepth(shader);
+            else surface.Apply(shader);
             ApplySkin(shader, pose, i, part.Mesh);
             DrawPart(i, part.Mesh, shader, world, inViewOnly, surface.IsSolid);
         }
@@ -880,6 +885,22 @@ public sealed class GameObject
     {
         var world = Transform.WorldMatrix;
         return new InstanceData { Model = world, NormalMatrix = NormalMatrix(world), DecalMask = DecalMask };
+    }
+
+    /// <summary>
+    /// How much of the view's picture the parts with see-through pixels take, by the boxes around them: 1 = all of it once,
+    /// more where they lie behind one another.
+    /// </summary>
+    internal float CutoutCover(in Matrix4 viewProjection)
+    {
+        float cover = 0f;
+        foreach (var part in _model.Parts)
+        {
+            var diffuse = Material.DiffuseMap ?? part.Material.DiffuseMap;
+            if (diffuse == null || SurfaceState.Solid(diffuse, AlphaCutoff(part.Material))) continue;
+            cover += (Pose != null ? Bounds : part.Mesh.Bounds.Transformed(Transform.WorldMatrix)).ScreenCover(viewProjection);
+        }
+        return cover;
     }
 
     // Opaque surfaces only lose pixels that are almost fully clear. Blended ones only lose the fully clear pixels, so soft alpha still fades.

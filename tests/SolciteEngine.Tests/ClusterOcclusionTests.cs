@@ -105,6 +105,196 @@ public class ClusterOcclusionTests
         });
     }
 
+    // ---- the depth prepass: laying the depth first changes nothing either ----
+
+    /// <summary>Holes with soft edges, as a leaf texture has: see-through, half and whole pixels.</summary>
+    private static Texture Holes()
+    {
+        const int size = 128;
+        var rgba = new byte[size * size * 4];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float wave = MathF.Sin(x * MathF.Tau * 2f / size) * MathF.Sin(y * MathF.Tau * 2f / size);
+                int at = (y * size + x) * 4;
+                (rgba[at], rgba[at + 1], rgba[at + 2]) = ((byte)(60 + x), (byte)(120 + y / 2), 60);
+                rgba[at + 3] = (byte)Math.Clamp((wave + 0.35f) * 400f, 0f, 255f);
+            }
+        return Texture.FromPixels(rgba, size, size);
+    }
+
+    /// <summary>A bush of loose cards turned every way.</summary>
+    private static Mesh Cards(int seed)
+    {
+        var random = new Random(seed);
+        float Next() => (float)random.NextDouble() * 2f - 1f;
+        var vertices = new List<Vertex>();
+        var indices = new List<uint>();
+        for (int i = 0; i < 150; i++)
+        {
+            var center = new Vector3(Next(), Next(), Next()) * 1.5f;
+            var turn = Quaternion.FromEulerAngles(Next() * 3f, Next() * 3f, Next() * 3f);
+            uint first = (uint)vertices.Count;
+            for (int c = 0; c < 4; c++)
+            {
+                var uv = new Vector2(c & 1, c >> 1);
+                vertices.Add(new Vertex
+                {
+                    Position = center + turn * new Vector3(uv.X - 0.5f, uv.Y - 0.5f, 0f), Normal = turn * Vector3.UnitZ, UV = uv, Color = Vector4.One,
+                });
+            }
+            indices.AddRange(new[] { first, first + 1, first + 3, first, first + 3, first + 2 });
+        }
+        return new Mesh(vertices.ToArray(), indices.ToArray(), generateTangents: true);
+    }
+
+    /// <summary>
+    /// Everything the prepass must take: copies of cards, a big mesh in clusters with holes and one without, a skinned bush, a
+    /// mirrored copy, and next to them what it leaves alone (a custom shader, a transparent object).
+    /// </summary>
+    private static Scene Leafy()
+    {
+        var scene = Lit();
+        var holes = Holes();
+        var cards = Cards(1);
+        GameObject Put(Mesh mesh, Vector3 at, bool cut)
+        {
+            var obj = new GameObject(Model.FromMesh(mesh), at);
+            if (cut) (obj.Material.DiffuseMap, obj.CullFace) = (holes, false);
+            scene.Add(obj);
+            return obj;
+        }
+        for (int i = 0; i < 12; i++) Put(cards, new Vector3(i % 4 * 2.2f - 3.3f, 1f, i / 4 * -2.4f + 3f), true).RotateY(i * 37f);
+        Put(cards, new Vector3(4f, 3f, 1f), true).Scale = new Vector3(-1f, 1.2f, 0.8f);
+        Put(cards, new Vector3(-4f, 3f, 1f), true).Wireframe = true;
+        // Clear of the rest: where it crossed something, which of two surfaces wins a tie would differ
+        var custom = Put(cards, new Vector3(3f, 1.5f, 6.8f), true);
+        custom.Scale = new Vector3(0.5f);
+        custom.SetShader("Pulse");
+
+        var plain = ClusterLodTests.Torus();
+        var vertices = plain.Vertices.ToArray();
+        for (int i = 0; i < vertices.Length; i++) vertices[i].UV = new Vector2(vertices[i].Position.X, vertices[i].Position.Z) * 0.8f;
+        var big = new Mesh(vertices, plain.Indices);
+        big.GenerateLods();
+        Assert.NotNull(big.Clusters);
+        Put(big, new Vector3(0f, 1.5f, -6f), true).RotateX(70f);
+        Put(big, new Vector3(-3f, 2.5f, -9f), true).RotateX(50f);
+        Put(big, new Vector3(4f, 0f, -4f), false).Scale = new Vector3(0.7f);
+        Put(big, new Vector3(7f, 3f, -12f), false).RotateX(90f);
+
+        var skinned = Cards(2);
+        var bones = new Skeleton(new[] { "root" }, new[] { -1 }, new[] { Matrix4.Identity });
+        skinned.SetSkin(new MeshSkin(skinned.Vertices.Select(_ => new VertexSkin { Weights = Vector4.UnitX }).ToArray(),
+            new[] { 0 }, new[] { Matrix4.CreateRotationY(0.4f) * Matrix4.CreateTranslation(0.1f, 0.2f, 0.3f) }));
+        var bush = Model.FromMesh(skinned);
+        bush.Skeleton = bones;
+        var moving = new GameObject(bush, new Vector3(-1.5f, 3f, 3f)) { CullFace = false };
+        moving.Material.DiffuseMap = holes;
+        scene.Add(moving);
+
+        var glass = Put(Primitives.Cube(1f), new Vector3(0.5f, 1f, 6f), false);
+        glass.SetColor(0.3f, 0.5f, 1f, 0.4f);
+        scene.Add(new GameObject(Primitives.Cube(1f), new Vector3(0f, -1f, 0f)) { Scale = new Vector3(40f, 0.2f, 40f) });
+        return scene;
+    }
+
+    private static List<View> AroundLeaves()
+    {
+        var views = new List<View>();
+        for (int i = 0; i < 3; i++) views.Add(new(new(0f, 3f, 11f), new(0f, 1f, 0f)));   // last frame's pyramid is in use
+        views.Add(new(new(6f, 4f, 9f), new(0f, 1f, 0f)));
+        views.Add(new(new(-9f, 2f, -5f), new(0f, 1f, -5f)));
+        return views;
+    }
+
+    [GlTheory]
+    [InlineData("as is")]
+    [InlineData("no instancing")]
+    [InlineData("clusters on the CPU")]
+    [InlineData("no occlusion")]
+    [InlineData("no streaming")]
+    [InlineData("every command")]
+    [InlineData("few commands")]
+    [InlineData("snapped vertices")]
+    public void ADepthPrepassChangesNothing(string how)
+    {
+        WithAContext(() =>
+        {
+            using var scene = Leafy();
+            if (how == "snapped vertices") scene.Volume.AddScreenShader("PS1");
+            void Set(Renderer r)
+            {
+                Assert.True(r.MsaaSamples > 1);
+                r.LodPixelError = 0.05f;
+                r.Instancing = how != "no instancing";
+                r.GpuClusters = how != "clusters on the CPU";
+                r.ClusterOcclusion = r.OcclusionCulling = how != "no occlusion";
+                r.GeometryStreaming = how != "no streaming";
+                if (how == "every command") r.Clusters!.ForceAllCommands = true;
+                if (how == "few commands") r.Clusters!.MostCommands = 1;
+            }
+            var with = Draw(scene, AroundLeaves(), r => { Set(r); r.DepthPrepass = DepthPrepassMode.On; }, r => Assert.True(r.DepthPrepassUsed));
+            var without = Draw(scene, AroundLeaves(), r => { Set(r); (r.DepthPrepass, r.LastOfEqualsShows) = (DepthPrepassMode.Off, true); }, r => Assert.False(r.DepthPrepassUsed));
+            SoftwareRasterizerTests.Save(with[2].Pixels, "depth prepass " + how);
+            SoftwareRasterizerTests.Save(without[2].Pixels, "without prepass " + how);
+            Same(with, without, "depth prepass, " + how);
+            Assert.Equal(without.Select(f => f.Triangles), with.Select(f => f.Triangles));
+        });
+    }
+
+    [GlFact]
+    public void ADepthPrepassAndTheSoftwareRasterizerDrawTogether()
+    {
+        WithAContext(() =>
+        {
+            using var scene = Leafy();
+            int software = 0;
+            List<(byte[] Pixels, int Triangles)> Frames(DepthPrepassMode mode) => Draw(scene, AroundLeaves(),
+                r => (r.SoftwareRaster, r.SoftwareTrianglePixels, r.LodPixelError, r.DepthPrepass) = (true, 16f, 0.05f, mode),
+                r => software = Math.Max(software, r.TrianglesInSoftware));
+            var with = Frames(DepthPrepassMode.On);
+            Assert.True(software > 1000, $"{software} triangles in software");
+            var without = Frames(DepthPrepassMode.Off);
+            for (int i = 0; i < with.Count; i++)
+            {
+                int different = 0;
+                for (int p = 0; p < with[i].Pixels.Length; p += 4)
+                    if (!with[i].Pixels.AsSpan(p, 4).SequenceEqual(without[i].Pixels.AsSpan(p, 4))) different++;
+                Assert.InRange(different, 0, 20);   // which of two triangles as near wins in software is chance
+            }
+        });
+    }
+
+    [GlFact]
+    public void ADepthPrepassStartsByItselfAmongLeaves()
+    {
+        WithAContext(() =>
+        {
+            var close = new List<View> { new(new(0f, 3f, 11f), new(0f, 1f, 0f)) };
+            using (var scene = Leafy())
+            {
+                Draw(scene, close, _ => { }, r => Assert.True(r.DepthPrepassUsed, $"cover {r.CutoutCover}"));
+                Draw(scene, close, r => r.DepthPrepassCover = 1000f, r => Assert.False(r.DepthPrepassUsed));
+                Draw(scene, close, r => r.View = DebugView.Wireframe, r => Assert.False(r.DepthPrepassUsed));
+            }
+            using (var scene = BehindAWall())
+                Draw(scene, close, _ => { }, r => Assert.True(!r.DepthPrepassUsed && r.CutoutCover == 0f));
+        });
+    }
+
+    [Fact]
+    public void ABoxCoversItsShareOfThePicture()
+    {
+        var view = Matrix4.LookAt(new Vector3(0f, 0f, 10f), Vector3.Zero, Vector3.UnitY) *
+                   Matrix4.CreatePerspectiveFieldOfView(MathHelper.PiOver2, 1f, 0.1f, 100f);
+        // The view is 20 units wide where the flat box stands
+        Assert.Equal(0.25f, new Aabb(new(-5f, -5f, 0f), new(5f, 5f, 0f)).ScreenCover(view), 3);
+        Assert.Equal(0.5f, new Aabb(new(0f, -50f, 0f), new(50f, 50f, 0f)).ScreenCover(view), 3);   // cut off at the edges
+        Assert.Equal(0f, new Aabb(new(50f, 0f, 0f), new(60f, 5f, 0f)).ScreenCover(view), 3);
+        Assert.Equal(1f, new Aabb(new(-1f), new(1f, 1f, 20f)).ScreenCover(view));                  // reaches behind the camera
+    }
+
     internal static void WithAContext(Action test)
     {
         GLFWProvider.CheckForMainThread = false;
@@ -185,7 +375,8 @@ public class ClusterOcclusionTests
         }
     }
 
-    private static List<(byte[] Pixels, int Triangles)> Draw(Scene scene, List<View> views, Action<Renderer> set)
+    private static List<(byte[] Pixels, int Triangles)> Draw(Scene scene, List<View> views, Action<Renderer> set,
+        Action<Renderer>? check = null)
     {
         // A renderer of its own: no pyramid left over from the other run
         using var renderer = new Renderer(Path.Combine(AppContext.BaseDirectory, "Shaders"), Width, Height)
@@ -206,6 +397,7 @@ public class ClusterOcclusionTests
             camera.Position = view.From;
             camera.LookAt(view.At);
             renderer.Render(scene, camera);
+            check?.Invoke(renderer);
             GL.Finish();   // so that the triangle counts read back are ready by the next frame
 
             var pixels = new byte[Width * Height * 4];

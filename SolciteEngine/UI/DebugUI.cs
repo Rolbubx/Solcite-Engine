@@ -154,6 +154,11 @@ public sealed class DebugUI : IDisposable
         if (GraphicsApi.HasGL43) g.Check("Cluster occlusion", renderer.ClusterOcclusion, v => renderer.ClusterOcclusion = v);
         if (GraphicsApi.HasGL43) g.Check("Software rasterizer", renderer.SoftwareRaster, v => renderer.SoftwareRaster = v);
         if (GraphicsApi.HasGL43) g.Check("Geometry streaming", renderer.GeometryStreaming, v => renderer.GeometryStreaming = v);
+        var prepass = renderer.DepthPrepass;
+        if (g.EnumCombo("Depth prepass", ref prepass)) renderer.DepthPrepass = prepass;
+        g.LabelValue("Prepass now", renderer.DepthPrepass == DepthPrepassMode.Auto
+            ? $"{(renderer.DepthPrepassUsed ? "on" : "off")}  (cutouts cover {renderer.CutoutCover * 100f:0}%)"
+            : renderer.DepthPrepassUsed ? "on" : "off");
         g.Check("Level of detail", renderer.LevelOfDetail, v => renderer.LevelOfDetail = v);
         g.Slider("LOD pixel error", renderer.LodPixelError, 0.25f, 8f, v => renderer.LodPixelError = v, "0.##");
         g.LabelValue("Triangles", $"{renderer.TrianglesDrawn}");

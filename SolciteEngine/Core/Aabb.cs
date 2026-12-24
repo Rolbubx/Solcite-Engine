@@ -43,6 +43,22 @@ public readonly struct Aabb
         return result;
     }
 
+    /// <summary>The share of the picture (0 to 1) taken by the rectangle around this box; 1 if the box reaches behind the camera.</summary>
+    internal float ScreenCover(in Matrix4 viewProjection)
+    {
+        Vector2 min = new(1f), max = new(-1f);
+        for (int i = 0; i < 8; i++)
+        {
+            var corner = new Vector4((i & 1) == 0 ? Min.X : Max.X, (i & 2) == 0 ? Min.Y : Max.Y, (i & 4) == 0 ? Min.Z : Max.Z, 1f);
+            var clip = Vector4.TransformRow(corner, viewProjection);
+            if (clip.W <= 1e-4f) return 1f;
+            var at = Vector2.Clamp(clip.Xy / clip.W, new Vector2(-1f), new Vector2(1f));
+            min = Vector2.ComponentMin(min, at);
+            max = Vector2.ComponentMax(max, at);
+        }
+        return (max.X - min.X) * (max.Y - min.Y) * 0.25f;
+    }
+
     public bool Contains(Vector3 p) =>
         p.X >= Min.X && p.X <= Max.X && p.Y >= Min.Y && p.Y <= Max.Y && p.Z >= Min.Z && p.Z <= Max.Z;
 

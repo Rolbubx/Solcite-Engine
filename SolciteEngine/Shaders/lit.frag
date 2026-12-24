@@ -60,6 +60,7 @@ uniform bool uUnlit;
 uniform bool uReceiveShadow;
 uniform bool uHasDiffuse;
 uniform float uAlphaCutoff;   // texture pixels less opaque than this are cut away (leaves, grass, fences)
+uniform bool uDepthLaid;      // the depth prepass has cut this surface already
 uniform bool uHasSpecular;
 uniform bool uHasNormal;
 uniform sampler2D uDiffuseMap;
@@ -315,7 +316,9 @@ void main()
     if (uHasDiffuse)
     {
         vec4 texel = SURFACE_TEXTURE(uDiffuseMap, fs.uv);
-        if (texel.a < uAlphaCutoff) discard;
+        // After the depth prepass, the depth test does the cutting. The slightly looser test here only keeps apart two surfaces in one
+        // place: with the same one, a rounding between the two passes would leave a hole
+        if (texel.a < (uDepthLaid ? uAlphaCutoff * 0.9 : uAlphaCutoff)) discard;
         // Edge of a cutout: the colour is blended with that of the see-through pixels (often dark, which draws an
         // outline). Keep the shape, but take the colour a few texels further inside the opaque area.
         if (uAlphaCutoff > 0.05 && texel.a < 0.98)

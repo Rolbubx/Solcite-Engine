@@ -101,34 +101,34 @@ Single statements elsewhere that only call these components, hold their settings
 
 | File | Lines | Component | Region |
 |---|---|---|---|
-| `SolciteEngine/Core/Renderer.cs` | 49 to 51 | SAOS | fields `_clusterCuller`, `_software` and `_streamer` |
-| `SolciteEngine/Core/Renderer.cs` | 165 to 227 | SAOS | from `GpuClusters` to `Cones`, with their comments |
-| `SolciteEngine/Core/Renderer.cs` | 389 to 400 | SAOS | in `Render`: starting the cluster culler and geometry streaming |
-| `SolciteEngine/Core/Renderer.cs` | 489 to 495 | SAOS | in `Render`: starting cluster occlusion and the software rasterizer |
-| `SolciteEngine/Core/Renderer.cs` | 553 to 559 | SAOS | in `Render`: the end of the cluster frame |
-| `SolciteEngine/Core/Renderer.cs` | 588 to 648 | SAOS | from `_streaming` to the end of `DrawRejectedClusters` |
-| `SolciteEngine/Core/Renderer.cs` | 1475 to 1479 | SAOS | `ClusterError` |
+| `SolciteEngine/Core/Renderer.cs` | 58 to 60 | SAOS | fields `_clusterCuller`, `_software` and `_streamer` |
+| `SolciteEngine/Core/Renderer.cs` | 174 to 239 | SAOS | from `GpuClusters` to `Cones`, with their comments |
+| `SolciteEngine/Core/Renderer.cs` | 430 to 441 | SAOS | in `Render`: starting the cluster culler and geometry streaming |
+| `SolciteEngine/Core/Renderer.cs` | 531 to 537 | SAOS | in `Render`: starting cluster occlusion and the software rasterizer |
+| `SolciteEngine/Core/Renderer.cs` | 605 to 611 | SAOS | in `Render`: the end of the cluster frame |
+| `SolciteEngine/Core/Renderer.cs` | 727 to 787 | SAOS | from `_streaming` to the end of `DrawRejectedClusters` |
+| `SolciteEngine/Core/Renderer.cs` | 1614 to 1618 | SAOS | `ClusterError` |
 | `SolciteEngine/Core/Mesh.cs` | 36 to 58 | SAOS | from `Clusters` to `_clusterStart` |
 | `SolciteEngine/Core/Mesh.cs` | 74 to 119 | SAOS | from `LoadOrBuildLevels` to the end of `SetLevels` |
 | `SolciteEngine/Core/Mesh.cs` | 132 to 192 | SAOS | from `StartStreaming` to the end of `DropFull` |
 | `SolciteEngine/Core/Mesh.cs` | 213 to 221 | SAOS | `WholeLodFor` |
-| `SolciteEngine/Core/Mesh.cs` | 446 to 497 | SAOS | from `UpdateCut` to the end of the two `DrawIndirect` |
+| `SolciteEngine/Core/Mesh.cs` | 446 to 500 | SAOS | from `UpdateCut` to the end of the two `DrawIndirect` |
 | `SolciteEngine/Core/GameObject.cs` | 232 to 300 | SAOS | from `_cuts` to the end of `SelectClusters` |
 | `SolciteEngine/Core/GameObject.cs` | 304 to 307 | SAOS | in `DrawPart`: everything but the last line of code |
-| `SolciteEngine/Core/GameObject.cs` | 688 to 702 | SAAIL | `DrawSurfaces` |
-| `SolciteEngine/Core/GameObject.cs` | 726 to 742 | SAOS | `DrawClusterColors` |
-| `SolciteEngine/Core/GameObject.cs` | 870 to 877 | SAAIL | from `PlaceBefore` to `RememberPlace` |
+| `SolciteEngine/Core/GameObject.cs` | 693 to 707 | SAAIL | `DrawSurfaces` |
+| `SolciteEngine/Core/GameObject.cs` | 731 to 747 | SAOS | `DrawClusterColors` |
+| `SolciteEngine/Core/GameObject.cs` | 875 to 882 | SAAIL | from `PlaceBefore` to `RememberPlace` |
 | `SolciteEngine/Core/MeshLod.cs` | 40 to 41 | SAOS | `MinClusteredTriangles` |
 | `SolciteEngine/Core/MeshLod.cs` | 109 to 184 | SAOS | `Split`, `Reduce`, `Partition` and `Cone` |
-| `SolciteEngine/Core/InstanceBatcher.cs` | 191 to 197 | SAOS | in `DrawInstances`: the first `if` block |
+| `SolciteEngine/Core/InstanceBatcher.cs` | 187 to 193 | SAOS | in `DrawInstances`: the first `if` block |
 | `SolciteEngine/Core/OcclusionCuller.cs` | 43 to 48 | SAOS | `Pyramid`, `_latest` and `_latestFrame` |
 | `SolciteEngine/Core/OcclusionCuller.cs` | 112 to 142 | SAOS | from `Latest` to the end of `Remember` |
 | `SolciteEngine/Core/IrradianceMaps.cs` | 104 to 111 | SAAIL | `SetShifts` |
 | `SolciteEngine/Shaders/lit.frag` | 1 to 4 | SAOS | the `SOFTWARE_RASTER` branch that includes `software_surface.glsl`, with the comment above it |
-| `SolciteEngine/Shaders/lit.frag` | 311 to 313 | SAOS | in `main`: the `SOFTWARE_RASTER` branch that calls `softwareSurface` |
-| `SolciteEngine/Shaders/lit.frag` | 446 to 447 | SAOS | in `main`: the `SOFTWARE_RASTER` branch of the puddles |
+| `SolciteEngine/Shaders/lit.frag` | 312 to 314 | SAOS | in `main`: the `SOFTWARE_RASTER` branch that calls `softwareSurface` |
+| `SolciteEngine/Shaders/lit.frag` | 449 to 450 | SAOS | in `main`: the `SOFTWARE_RASTER` branch of the puddles |
 | `SolciteEngine/Shaders/gi_probes.glsl` | 78 to 91 | SAAIL | `giReceived`, with its comment |
 | `SolciteEngine/Shaders/gi_probes.glsl` | 170 | SAAIL | in `gridLight`: the `uGiLevels > 1` line |
 | `SolciteEngine/UI/DebugUI.cs` | 58 to 77 | ASAIL | `DrawTriangleReport` |
-| `SolciteEngine/UI/DebugUI.cs` | 757 to 791 | SAAIL, ASAIL | `DrawSaail` |
-| `SolciteEngine/Program.cs` | 259 to 280 | SAOS | `AddDenseMeshes` |
+| `SolciteEngine/UI/DebugUI.cs` | 762 to 796 | SAAIL, ASAIL | `DrawSaail` |
+| `SolciteEngine/Program.cs` | 262 to 283 | SAOS | `AddDenseMeshes` |

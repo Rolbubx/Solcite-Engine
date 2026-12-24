@@ -136,7 +136,10 @@ internal sealed class InstanceBatcher : IDisposable
         return draws;
     }
 
-    /// <summary>Draws and forgets the queued depth batches.</summary>
+    /// <summary>
+    /// Draws and forgets the queued batches in a depth-only pass. Those queued with <see cref="Add"/> do as well: the depth
+    /// prepass needs the very groups of the lit pass, in the same order.
+    /// </summary>
     /// <param name="shader">The depth program, in use.</param>
     /// <param name="culling">Sets face culling per batch; false leaves the pass's own setting alone.</param>
     public void DrawDepth(Shader shader, bool culling)
@@ -145,14 +148,7 @@ internal sealed class InstanceBatcher : IDisposable
         foreach (var batch in _order)
         {
             if (culling) SetCulling(batch.Key.CullFace);
-            var surface = batch.Key.Surface;
-            shader.SetBool("uCutout", surface.Diffuse != null);
-            if (surface.Diffuse != null)
-            {
-                shader.SetFloat("uAlphaCutoff", surface.AlphaCutoff);
-                shader.SetVector2("uUvScale", surface.UvScale);
-                surface.Diffuse.Bind(TextureUnit.Texture0);
-            }
+            batch.Key.Surface.ApplyDepth(shader);
 
             if (batch.Instances.Count == 1)
             {
