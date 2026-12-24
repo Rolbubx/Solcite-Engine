@@ -83,6 +83,7 @@ internal sealed class LightingCache : IDisposable
         {
             CreateTextures(grids.Counts);
             _bricks.Reset(grids.Counts);
+            _next = 0;   // a smaller grid has fewer bricks: the old position may be past the last one
             _spacing = grids.Spacing(0);
         }
         if (keepUnsunned != (_unsunned != 0))
