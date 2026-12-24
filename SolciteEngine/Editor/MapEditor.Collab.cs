@@ -716,7 +716,7 @@ public sealed partial class MapEditor
 
         string text = CollabLive ? $"● Live  ·  {_collabPeers.Count + 1} editing" : "Sync paused";
         var chip = new UiRect(vp.X + 12f, vp.Y + 12f, g.MeasureText(text, 12f, FontWeight.Medium) + 24f, 26f);
-        g.PanelRect(chip, CollabLive ? new SKColor(40, 150, 90, 230) : new SKColor(150, 110, 30, 230), 13f, SKColors.Transparent);
+        g.PanelRect(chip, CollabLive ? new SKColor(40, 150, 90, 230) : new SKColor(150, 110, 30, 230), g.Theme.Rounding, SKColors.Transparent);
         g.LabelRect(chip, text, SKColors.White, 12f, FontWeight.Medium, TextAlign.Center);
 
         if (CollabLive && !Playing)
@@ -735,7 +735,7 @@ public sealed partial class MapEditor
                 string tag = peer.Name + (peer.Selection.Length > 0 ? $"  ›  {peer.Selection}" : "");
                 var rect = new UiRect(x - 4f, y - 13f, g.MeasureText(tag, 12f, FontWeight.Medium) + 16f, 22f);
                 var color = new SKColor((byte)(peer.Color.R * 255f), (byte)(peer.Color.G * 255f), (byte)(peer.Color.B * 255f), 235);
-                g.PanelRect(rect, color, 11f, SKColors.Transparent);
+                g.PanelRect(rect, color, g.Theme.Rounding, SKColors.Transparent);
                 g.LabelRect(rect, tag, SKColors.Black, 12f, FontWeight.Medium, TextAlign.Center);
             }
         }

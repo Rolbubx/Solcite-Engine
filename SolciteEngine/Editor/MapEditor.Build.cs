@@ -264,12 +264,12 @@ public sealed partial class MapEditor
         var image = preview.Image;
         if (image == null)
         {
-            g.ImageRect(box, null, SKColors.White, 6f);
+            g.ImageRect(box, null, SKColors.White, g.Theme.Rounding);
             return;
         }
         float scale = MathF.Min(box.Width / image.Width, box.Height / image.Height);
         float w = image.Width * scale, h = image.Height * scale;
-        g.ImageRect(new UiRect(box.CenterX - w * 0.5f, box.CenterY - h * 0.5f, w, h), image, SKColors.White, 4f);
+        g.ImageRect(new UiRect(box.CenterX - w * 0.5f, box.CenterY - h * 0.5f, w, h), image, SKColors.White, g.Theme.Rounding);
     }
 
     private static bool Inside(UiRect r, Vector2 p) => p.X >= r.X && p.X <= r.Right && p.Y >= r.Y && p.Y <= r.Bottom;

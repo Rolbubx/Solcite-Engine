@@ -68,7 +68,7 @@ public sealed class DebugUI : IDisposable
             {
                 float width = g.MeasureText(line, 13f, FontWeight.Medium) + 24f;
                 var chip = new UiRect(view.X + (view.Width - width) * 0.5f, y, width, 26f);
-                g.PanelRect(chip, new SkiaSharp.SKColor(10, 12, 16, 200), 13f, SkiaSharp.SKColors.Transparent);
+                g.PanelRect(chip, new SkiaSharp.SKColor(20, 20, 20, 200), g.Theme.Rounding, SkiaSharp.SKColors.Transparent);
                 g.LabelRect(chip, line, SkiaSharp.SKColors.White, 13f, FontWeight.Medium, TextAlign.Center);
                 y += 30f;
             }

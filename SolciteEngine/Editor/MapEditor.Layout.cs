@@ -11,7 +11,7 @@ namespace SolciteEngine.Editor;
 // in the middle.
 public sealed partial class MapEditor
 {
-    private const float ToolbarHeight = 52f;
+    private const float ToolbarHeight = 50f;
     private UiRect _projectsAnchor;   // the Projects button: the Join project popup opens from there too
     private const float SplitterThickness = 6f;
 
@@ -369,7 +369,7 @@ public sealed partial class MapEditor
             string hint = Playing ? $"PLAYING  {Scene.Name}" : UiMode ? "UI designer: click to select, drag to move, corner to resize"
                 : Tool == EditorTool.Terrain ? "Terrain brush: left-drag to sculpt" : "RMB + WASD fly   F focus   Del delete   Ctrl+D duplicate";
             var chip = new UiRect(vp.X + 12f, vp.Bottom - 38f, g.MeasureText(hint, 12f, FontWeight.Medium) + 24f, 26f);
-            g.PanelRect(chip, Playing ? new SKColor(220, 70, 70, 230) : new SKColor(10, 12, 16, 170), 13f, SKColors.Transparent);
+            g.PanelRect(chip, Playing ? new SKColor(220, 70, 70, 230) : new SKColor(20, 20, 20, 180), g.Theme.Rounding, SKColors.Transparent);
             g.LabelRect(chip, hint, SKColors.White, 12f, FontWeight.Medium, TextAlign.Center);
         }
         g.End();
@@ -510,7 +510,7 @@ public sealed partial class MapEditor
 
         if (!g.IsLastItemHovered) return;
         if (g.DragPayload is HierarchyDrag or PaletteItem { Kind: "script" })
-            g.PanelRect(g.LastItemRect, SKColors.Transparent, 4f, g.Theme.Accent, 1.5f);
+            g.PanelRect(g.LastItemRect, SKColors.Transparent, g.Theme.Rounding, g.Theme.Accent, 1.5f);
         if (!g.TryGetDrop(out var payload, out _)) return;
         if (payload is PaletteItem { Kind: "script" } script) AttachScript(obj, script);
         else if (payload is HierarchyDrag drag) Attach(drag.Item, obj);
@@ -524,7 +524,7 @@ public sealed partial class MapEditor
         g.Spacing(4f);
         var rect = g.Reserve(0f, 30f);
         bool over = g.IsLastItemHovered;
-        g.PanelRect(rect, over ? new SKColor(80, 140, 255, 50) : SKColors.Transparent, 5f, g.Theme.Accent, 1.5f);
+        g.PanelRect(rect, over ? g.Theme.Selection : SKColors.Transparent, g.Theme.Rounding, g.Theme.Accent, 1.5f);
         g.LabelRect(rect, "Drop here: back to the scene", g.Theme.TextDim, g.Theme.FontSize, FontWeight.Regular, TextAlign.Center);
         if (over && g.TryGetDrop(out var payload, out _) && payload is HierarchyDrag dropped) Detach(dropped.Item);
     }

@@ -54,7 +54,7 @@ public sealed partial class Gui
     /// <summary>A text box that fills the available width without a label (search boxes, names).</summary>
     public bool InputTextBare(string id, ref string value, string? hint = null, float width = 0f)
     {
-        var rect = AllocItem(width, Theme.FrameHeight - 4f);
+        var rect = AllocItem(width, Theme.ButtonHeight);
         bool changed = TextEditCore(GetId(id), rect, value, false, hint, out string text);
         if (changed) value = text;
         return changed;
@@ -116,8 +116,8 @@ public sealed partial class Gui
 
         string text = focused ? _edit : shown;
         float hv = Fade(id, hovered || focused);
-        FillRect(Canvas, rect, 5f, focused ? Theme.FrameActive : Lerp(Theme.Frame, Theme.FrameHover, hv));
-        StrokeRect(Canvas, rect.Deflate(0.5f), 5f, focused ? Theme.Accent : Lerp(Theme.Border, Theme.BorderHover, hv));
+        FillRect(Canvas, rect, Theme.Rounding, focused ? Theme.FrameActive : Lerp(Theme.Frame, Theme.FrameHover, hv));
+        StrokeRect(Canvas, rect.Deflate(0.5f), Theme.Rounding, focused ? Theme.Accent : Lerp(Theme.Border, Theme.BorderHover, hv));
 
         var inner = rect.Deflate(8f, 2f);
         Canvas.Save();

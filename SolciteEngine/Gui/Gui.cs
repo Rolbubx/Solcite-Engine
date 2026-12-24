@@ -343,7 +343,7 @@ public sealed partial class Gui : IDisposable
         var canvas = w.Canvas;
 
         bool floating = !flags.HasFlag(WindowFlags.Panel) && !flags.HasFlag(WindowFlags.NoBackground);
-        float rounding = flags.HasFlag(WindowFlags.Panel) || flags.HasFlag(WindowFlags.NoBackground) ? 0f : Theme.Rounding + 2f;
+        float rounding = flags.HasFlag(WindowFlags.Panel) || flags.HasFlag(WindowFlags.NoBackground) ? 0f : Theme.Rounding;
 
         if (!flags.HasFlag(WindowFlags.NoBackground))
         {
