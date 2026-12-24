@@ -1,6 +1,7 @@
 using OpenTK.Mathematics;
-using OpenTK.Windowing.GraphicsLibraryFramework;
+using SDL;
 using SolciteEngine.Utils;
+using static SDL.SDL3;
 
 namespace SolciteEngine.Core;
 
@@ -53,6 +54,72 @@ public enum GamepadKind
 }
 
 /// <summary>
+/// What a DualSense's adaptive trigger does under the finger. Positions go from 0 (trigger at rest) to 1 (fully pulled),
+/// forces from 0 to 1. The controller knows ten positions and eight forces, so values are rounded to those.
+/// </summary>
+public readonly record struct TriggerEffect
+{
+    private enum Mode : byte { Off = 0x05, Resistance = 0x21, Weapon = 0x25, Vibration = 0x26 }
+
+    private readonly Mode _mode;
+    private readonly ushort _zones;
+    private readonly uint _strengths;
+    private readonly byte _frequency;
+
+    private TriggerEffect(Mode mode, int zones, uint strengths, int frequency = 0) =>
+        (_mode, _zones, _strengths, _frequency) = (mode, (ushort)zones, strengths, (byte)frequency);
+
+    /// <summary>A free trigger (the default).</summary>
+    public static TriggerEffect Off => default;
+
+    /// <summary>The trigger pushes back from <paramref name="start"/> to the end of its travel (a brake, a bow).</summary>
+    public static TriggerEffect Resistance(float start, float force) =>
+        Zoned(Mode.Resistance, start, force, 0);
+
+    /// <summary>Resists between <paramref name="start"/> and <paramref name="end"/>, then gives way with a click (a gun).</summary>
+    public static TriggerEffect Weapon(float start, float end, float force)
+    {
+        int strength = Strength(force);
+        if (strength == 0) return Off;
+        int from = Math.Clamp(Zone(start), 2, 7); // the range the controller can do this in
+        int to = Math.Clamp(Zone(end), from + 1, 8);
+        return new TriggerEffect(Mode.Weapon, (1 << from) | (1 << to), (uint)(strength - 1));
+    }
+
+    /// <summary>The trigger shakes once pulled past <paramref name="start"/>, <paramref name="frequency"/> times a second (an automatic gun, an engine).</summary>
+    public static TriggerEffect Vibration(float start, float force, int frequency) =>
+        frequency <= 0 ? Off : Zoned(Mode.Vibration, start, force, Math.Min(frequency, 255));
+
+    private static int Zone(float position) => (int)MathF.Round(Math.Clamp(position, 0f, 1f) * 9f);
+    private static int Strength(float force) => (int)MathF.Round(Math.Clamp(force, 0f, 1f) * 8f);
+
+    private static TriggerEffect Zoned(Mode mode, float start, float force, int frequency)
+    {
+        int strength = Strength(force);
+        if (strength == 0) return Off;
+        int zones = 0;
+        uint strengths = 0;
+        for (int i = Zone(start); i < 10; i++)
+        {
+            zones |= 1 << i;
+            strengths |= (uint)(strength - 1) << (3 * i);
+        }
+        return new TriggerEffect(mode, zones, strengths, frequency);
+    }
+
+    /// <summary>The 11 bytes the DualSense expects for one trigger.</summary>
+    internal void Write(Span<byte> to)
+    {
+        to.Clear();
+        to[0] = (byte)(_mode == 0 ? Mode.Off : _mode);
+        to[1] = (byte)_zones;
+        to[2] = (byte)(_zones >> 8);
+        for (int i = 0; i < 4; i++) to[3 + i] = (byte)(_strengths >> (8 * i));
+        to[9] = _frequency;
+    }
+}
+
+/// <summary>
 /// One player's controller. It always exists: with nothing plugged in, <see cref="Connected"/> is false, the sticks rest and
 /// no button is down, so scripts need no checks. Sticks have X to the right and Y up.
 /// </summary>
@@ -86,6 +153,31 @@ public sealed class Gamepad
     /// <summary>0 at rest, 1 fully pulled.</summary>
     public float RightTrigger { get; private set; }
 
+    // ---- DualSense -------------------------------------------------------------------------------
+
+    /// <summary>True for a DualSense plugged in by USB: the only controller the trigger effects and <see cref="Rumble"/> reach.</summary>
+    public bool HasAdaptiveTriggers { get; internal set; }
+
+    internal TriggerEffect LeftEffect { get; private set; }
+    internal TriggerEffect RightEffect { get; private set; }
+    internal (float Strong, float Weak, float Seconds)? PendingRumble { get; set; }
+
+    /// <summary>Changes how L2 feels, until it is changed again (<c>TriggerEffect.Off</c> frees it). Other controllers ignore it.</summary>
+    public void SetLeftTriggerEffect(TriggerEffect effect) => LeftEffect = effect;
+
+    /// <summary>Changes how R2 feels, until it is changed again: <c>pad.SetRightTriggerEffect(TriggerEffect.Weapon(0.3f, 0.6f, 1f))</c>.</summary>
+    public void SetRightTriggerEffect(TriggerEffect effect) => RightEffect = effect;
+
+    /// <summary>Shakes a DualSense: the heavy motor and the light one (0 to 1), for <paramref name="seconds"/>.</summary>
+    public void Rumble(float strong, float weak, float seconds) => PendingRumble = (strong, weak, seconds);
+
+    /// <summary>Frees both triggers and stops the rumble.</summary>
+    public void StopEffects()
+    {
+        LeftEffect = RightEffect = TriggerEffect.Off;
+        PendingRumble = (0f, 0f, 0f);
+    }
+
     public bool IsDown(GamepadButton button) => (_down & Bit(button)) != 0;
 
     /// <summary>True only on the frame the button went down.</summary>
@@ -104,7 +196,7 @@ public sealed class Gamepad
     internal void Consume(GamepadButton button) => _before |= _down & Bit(button);
 
     /// <summary>
-    /// Takes this frame's state, in GLFW's layout: 15 buttons in <see cref="GamepadButton"/> order, then the axes left X/Y,
+    /// Takes this frame's state: 15 buttons in <see cref="GamepadButton"/> order, then the axes left X/Y,
     /// right X/Y (Y down) and the two triggers (-1 at rest).
     /// </summary>
     internal void Read(string name, ReadOnlySpan<byte> buttons, ReadOnlySpan<float> axes)
@@ -141,6 +233,8 @@ public sealed class Gamepad
     internal void Disconnect()
     {
         Rest();
+        PendingRumble = null;
+        HasAdaptiveTriggers = false;
         Connected = false;
         Name = "";
         Kind = GamepadKind.Generic;
@@ -172,18 +266,38 @@ public sealed class Gamepad
 }
 
 /// <summary>
-/// Reads the controllers once a frame through GLFW, which knows Xbox, PlayStation, Switch and many other pads. For one it
+/// Reads the controllers once a frame through SDL3, which knows Xbox, PlayStation, Switch and many other pads. For one it
 /// does not know, put a <c>gamecontrollerdb.txt</c> (the SDL mapping list) in the game's Assets folder.
 /// </summary>
-internal sealed class Gamepads
+internal sealed unsafe class Gamepads : IDisposable
 {
     public const int MaxPlayers = 4;
-    private const int Joysticks = 16; // what GLFW can tell apart
+
+    // SDL's buttons in the order of GamepadButton's first 15
+    private static readonly SDL_GamepadButton[] Buttons =
+    {
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_EAST,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_WEST, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_NORTH,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_BACK, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_START,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_GUIDE, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_STICK,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_STICK, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_UP,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_DOWN,
+        SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_LEFT,
+    };
+
+    /// <summary>One player's opened device and what it was last told.</summary>
+    private sealed class Device
+    {
+        public SDL_JoystickID Id;
+        public SDL_Gamepad* Handle;
+        public TriggerEffect Left, Right;
+    }
 
     private readonly Gamepad[] _players = Enumerable.Range(0, MaxPlayers).Select(i => new Gamepad(i)).ToArray();
-    private readonly int[] _joystick = Enumerable.Repeat(-1, MaxPlayers).ToArray(); // the GLFW joystick of each player
-    private readonly HashSet<int> _unknown = new();
-    private bool _mappingsLoaded;
+    private readonly Device?[] _devices = new Device?[MaxPlayers];
+    private readonly HashSet<SDL_JoystickID> _unknown = new();
+    private bool _started, _failed;
     private int _current;
 
     public Gamepad this[int player] => _players[Math.Clamp(player, 0, MaxPlayers - 1)];
@@ -191,62 +305,151 @@ internal sealed class Gamepads
     /// <summary>The controller used last (the first player's until one is touched).</summary>
     public Gamepad Current => _players[_current].Connected ? _players[_current] : _players.FirstOrDefault(p => p.Connected) ?? _players[0];
 
-    public unsafe void Poll(bool focused)
+    public void Poll(bool focused)
     {
-        if (!_mappingsLoaded) LoadMappings();
+        if (!Start()) return;
+        SDL_UpdateGamepads();
 
-        for (int joystick = 0; joystick < Joysticks; joystick++)
+        for (int player = 0; player < MaxPlayers; player++)
+            if (_devices[player] is { } gone && !SDL_GamepadConnected(gone.Handle)) Unplug(player);
+        OpenNewDevices();
+
+        for (int player = 0; player < MaxPlayers; player++)
         {
-            int player = Array.IndexOf(_joystick, joystick);
-            if (!GLFW.JoystickPresent(joystick))
-            {
-                _unknown.Remove(joystick);
-                if (player >= 0) Unplug(player);
-                continue;
-            }
-            if (!GLFW.JoystickIsGamepad(joystick))
-            {
-                if (player >= 0) Unplug(player);
-                else if (_unknown.Add(joystick))
-                    Log.Info($"Joystick \"{GLFW.GetJoystickName(joystick)}\" ({GLFW.GetJoystickGUID(joystick)}) has no " +
-                             "button mapping: add it to Assets/gamecontrollerdb.txt to use it.");
-                continue;
-            }
-            if (player < 0)
-            {
-                player = Array.IndexOf(_joystick, -1);
-                if (player < 0) continue; // more controllers than players
-                _joystick[player] = joystick;
-                Log.Info($"Controller {player + 1} connected: {GLFW.GetGamepadName(joystick)}");
-            }
-
+            if (_devices[player] is not { } device) continue;
             var pad = _players[player];
-            if (!GLFW.GetGamepadState(joystick, out GamepadState state)) continue;
-            pad.Read(GLFW.GetGamepadName(joystick), new ReadOnlySpan<byte>(state.Buttons, 15), new ReadOnlySpan<float>(state.Axes, 6));
+            Read(pad, device.Handle);
             if (!focused) pad.Rest(); // another window has the player's attention
             else if (pad.Active) _current = player;
+            Send(pad, device, focused);
         }
     }
+
+    /// <summary>Frees every trigger and stops every rumble at once (the game stops, changes scene or closes).</summary>
+    public void Silence()
+    {
+        for (int player = 0; player < MaxPlayers; player++)
+        {
+            _players[player].StopEffects();
+            if (_devices[player] is { } device) Send(_players[player], device, focused: true);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (!_started) return;
+        Silence();
+        for (int player = 0; player < MaxPlayers; player++)
+            if (_devices[player] != null) Unplug(player);
+        SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD);
+        _started = false;
+    }
+
+    private bool Start()
+    {
+        if (_started || _failed) return _started;
+        try
+        {
+            // the window belongs to GLFW, so SDL must not wait for one of its own to have the focus
+            SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"u8);
+            if (!SDL_Init(SDL_InitFlags.SDL_INIT_GAMEPAD)) return Fail(SDL_GetError());
+            SDL_SetGamepadEventsEnabled(false); // read directly each frame: nothing empties an event queue
+            SDL_SetJoystickEventsEnabled(false);
+            string file = ModelCache.ResolvePath("Assets/gamecontrollerdb.txt");
+            if (File.Exists(file) && SDL_AddGamepadMappingsFromFile(file) < 0)
+                Log.Info($"Could not read the controller mappings in {file}: {SDL_GetError()}");
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return Fail(e.Message);
+        }
+        return _started = true;
+    }
+
+    private bool Fail(string? why)
+    {
+        _failed = true;
+        Log.Info($"Controllers are not available: {why}");
+        return false;
+    }
+
+    private void OpenNewDevices()
+    {
+        int count;
+        var joysticks = SDL_GetJoysticks(&count);
+        if (joysticks == null) return;
+        for (int i = 0; i < count; i++)
+        {
+            var id = joysticks[i];
+            if (_devices.Any(d => d?.Id == id)) continue;
+            if (!SDL_IsGamepad(id))
+            {
+                if (_unknown.Add(id))
+                    Log.Info($"Joystick \"{SDL_GetJoystickNameForID(id)}\" has no button mapping: add it to Assets/gamecontrollerdb.txt to use it.");
+                continue;
+            }
+            int player = Array.IndexOf(_devices, null);
+            if (player < 0) break; // more controllers than players
+            var handle = SDL_OpenGamepad(id);
+            if (handle == null) continue;
+            _devices[player] = new Device { Id = id, Handle = handle };
+            Log.Info($"Controller {player + 1} connected: {SDL_GetGamepadName(handle)}");
+        }
+        SDL_free(joysticks);
+    }
+
+    private static void Read(Gamepad pad, SDL_Gamepad* handle)
+    {
+        Span<byte> buttons = stackalloc byte[Buttons.Length];
+        for (int i = 0; i < Buttons.Length; i++) buttons[i] = (byte)(SDL_GetGamepadButton(handle, Buttons[i]) ? 1 : 0);
+
+        float Axis(SDL_GamepadAxis axis) => Math.Max(SDL_GetGamepadAxis(handle, axis) / 32767f, -1f);
+        Span<float> axes = stackalloc float[]
+        {
+            Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTX), Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTY),
+            Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTX), Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTY),
+            // SDL's triggers rest at 0; Read takes -1 at rest
+            Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER) * 2f - 1f, Axis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) * 2f - 1f,
+        };
+
+        pad.Read(SDL_GetGamepadName(handle) ?? "Controller", buttons, axes);
+        pad.HasAdaptiveTriggers = SDL_GetGamepadType(handle) == SDL_GamepadType.SDL_GAMEPAD_TYPE_PS5 &&
+                                  SDL_GetGamepadConnectionState(handle) != SDL_JoystickConnectionState.SDL_JOYSTICK_CONNECTION_WIRELESS;
+    }
+
+    /// <summary>Passes on what changed. With the window in the background the triggers are freed until it comes back.</summary>
+    private static void Send(Gamepad pad, Device device, bool focused)
+    {
+        var rumble = pad.PendingRumble;
+        pad.PendingRumble = null;
+        if (!pad.HasAdaptiveTriggers) return;
+
+        if (!focused) rumble = (0f, 0f, 0f);
+        if (rumble is { } r)
+            SDL_RumbleGamepad(device.Handle, Motor(r.Strong), Motor(r.Weak), (uint)(Math.Clamp(r.Seconds, 0f, 60f) * 1000f));
+
+        var left = focused ? pad.LeftEffect : TriggerEffect.Off;
+        var right = focused ? pad.RightEffect : TriggerEffect.Off;
+        if (left == device.Left && right == device.Right) return;
+
+        // The DualSense's output report: the first byte says which parts to apply, here only the two triggers.
+        Span<byte> report = stackalloc byte[47];
+        report.Clear();
+        report[0] = 0x04 | 0x08;
+        right.Write(report.Slice(10, 11));
+        left.Write(report.Slice(21, 11));
+        fixed (byte* data = report)
+            if (SDL_SendGamepadEffect(device.Handle, (IntPtr)data, report.Length))
+                (device.Left, device.Right) = (left, right);
+    }
+
+    private static ushort Motor(float strength) => (ushort)(Math.Clamp(strength, 0f, 1f) * ushort.MaxValue);
 
     private void Unplug(int player)
     {
         Log.Info($"Controller {player + 1} disconnected.");
-        _joystick[player] = -1;
+        SDL_CloseGamepad(_devices[player]!.Handle);
+        _devices[player] = null;
         _players[player].Disconnect();
-    }
-
-    private void LoadMappings()
-    {
-        _mappingsLoaded = true;
-        string file = ModelCache.ResolvePath("Assets/gamecontrollerdb.txt");
-        if (!File.Exists(file)) return;
-        try
-        {
-            if (!GLFW.UpdateGamepadMappings(File.ReadAllText(file))) Log.Info($"Could not read the controller mappings in {file}.");
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Info($"Could not read {file}: {e.Message}");
-        }
     }
 }

@@ -448,7 +448,9 @@ Hooks: `OnStart`, `OnUpdate(dt)`, `OnLateUpdate(dt)` (after every object updated
   `LeftTrigger`/`RightTrigger` (0 to 1), `IsDown`, `WasPressed`, `WasReleased`; `Game.IsButtonDown`,
   `Game.WasButtonPressed` and `Game.WasButtonReleased` are shortcuts. Buttons are named as on Xbox
   (`GamepadButton.A` is PlayStation's Cross). `PlayerController`, `GameCamera`, the free camera and the game's menus
-  (D-pad, A, B) work with them already. For an unknown pad, put an SDL `gamecontrollerdb.txt` in `Assets`.
+  (D-pad, A, B) work with them already. On a DualSense plugged in by USB (`HasAdaptiveTriggers`),
+  `SetLeftTriggerEffect`/`SetRightTriggerEffect` take `TriggerEffect.Resistance(start, force)`,
+  `.Weapon(start, end, force)`, `.Vibration(start, force, frequency)` or `.Off`, and `Rumble(strong, weak, seconds)` shakes it. For an unknown pad, put an SDL `gamecontrollerdb.txt` in `Assets`.
 - **Input**: `IsKeyDown`, `WasKeyPressed`, `WasKeyReleased`, `IsMouseDown`, `WasMousePressed`, `WasMouseReleased`,
   `MousePosition`, `MouseDelta`, `MouseScroll`, `IsMouseOverUi`, `MouseWorldPosition`, `MouseHit`, `CursorLocked`,
   `FreeCamera` (false = WASD no longer flies the camera).

@@ -85,6 +85,8 @@
         <PackageReference Include="NLayer" Version="3.0.0" />
         <PackageReference Include="NVorbis" Version="0.10.5" />
         <PackageReference Include="OpenTK" Version="4.9.4" />
+        <!-- Controllers, and the DualSense's adaptive triggers -->
+        <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
         <PackageReference Include="Silk.NET.Assimp" Version="2.22.0" />
         <PackageReference Include="StbImageSharp" Version="2.30.15" />
         <!-- Compiles the scripts in Scripts/*.cs while the editor runs (not used by the game itself) -->

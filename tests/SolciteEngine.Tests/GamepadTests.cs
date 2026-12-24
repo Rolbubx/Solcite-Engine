@@ -1,7 +1,11 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using OpenTK.Mathematics;
+using SDL;
 using SolciteEngine.Core;
 using SolciteEngine.Gui;
 using SolciteEngine.UI;
+using static SDL.SDL3;
 
 namespace SolciteEngine.Tests;
 
@@ -60,6 +64,82 @@ public class GamepadTests
     [InlineData("Nintendo Switch Pro Controller", GamepadKind.Nintendo)]
     [InlineData("8BitDo Pro 2", GamepadKind.Generic)]
     public void TheFamilyComesFromTheName(string name, GamepadKind kind) => Assert.Equal(kind, Gamepad.KindOf(name));
+
+    [Fact]
+    public void TriggerEffectsAreWrittenAsTheDualSenseReadsThem()
+    {
+        var bytes = new byte[11];
+        TriggerEffect.Off.Write(bytes);
+        Assert.Equal(new byte[] { 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, bytes);
+        Assert.Equal(TriggerEffect.Off, TriggerEffect.Resistance(0.5f, 0f));
+
+        TriggerEffect.Resistance(1f, 1f).Write(bytes); // the last of the ten positions, the strongest force
+        Assert.Equal(new byte[] { 0x21, 0x00, 0x02, 0, 0, 0, 0x38, 0, 0, 0, 0 }, bytes);
+
+        TriggerEffect.Weapon(0f, 1f, 0.5f).Write(bytes); // kept within positions 2 to 8
+        Assert.Equal(new byte[] { 0x25, 0x04, 0x01, 3, 0, 0, 0, 0, 0, 0, 0 }, bytes);
+
+        TriggerEffect.Vibration(0f, 1f, 30).Write(bytes);
+        Assert.Equal(new byte[] { 0x26, 0xFF, 0x03, 0xFF, 0xFF, 0xFF, 0x3F, 0, 0, 30, 0 }, bytes);
+    }
+
+    private static readonly List<byte[]> Sent = new();
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static unsafe SDLBool Capture(IntPtr userdata, IntPtr data, int size)
+    {
+        Sent.Add(new ReadOnlySpan<byte>((void*)data, size).ToArray());
+        return true;
+    }
+
+    /// <summary>The whole way through SDL, to a DualSense that only exists in software.</summary>
+    [Fact]
+    public unsafe void AVirtualDualSenseIsReadAndGetsItsTriggerEffects()
+    {
+        using var pads = new Gamepads();
+        pads.Poll(focused: true); // starts SDL
+        var desc = new SDL_VirtualJoystickDesc
+        {
+            version = (uint)sizeof(SDL_VirtualJoystickDesc),
+            type = (ushort)SDL_JoystickType.SDL_JOYSTICK_TYPE_GAMEPAD,
+            vendor_id = 0x054C,
+            product_id = 0x0CE6,
+            naxes = 6,
+            nbuttons = 15,
+            SendEffect = &Capture,
+        };
+        var id = SDL_AttachVirtualJoystick(&desc);
+        Assert.NotEqual(default, id);
+        try
+        {
+            pads.Poll(focused: true);
+            var pad = pads[0];
+            Assert.True(pad.Connected);
+            Assert.True(pad.HasAdaptiveTriggers);
+            Assert.Equal(0f, pad.RightTrigger);
+
+            pad.SetRightTriggerEffect(TriggerEffect.Resistance(1f, 1f));
+            pads.Poll(focused: true);
+            pads.Poll(focused: true); // nothing changed: nothing sent again
+            var report = Assert.Single(Sent);
+            Assert.Equal(47, report.Length);
+            Assert.Equal(0x0C, report[0]);
+            Assert.Equal(0x21, report[10]); // R2
+            Assert.Equal(0x05, report[21]); // L2 stays free
+
+            pads.Poll(focused: false); // alt-tab frees the trigger, coming back restores it
+            Assert.Equal(0x05, Sent[^1][10]);
+            pads.Poll(focused: true);
+            Assert.Equal(0x21, Sent[^1][10]);
+
+            pads.Silence();
+            Assert.Equal(0x05, Sent[^1][10]);
+        }
+        finally
+        {
+            SDL_DetachVirtualJoystick(id);
+        }
+    }
 
     [Fact]
     public void TheDPadAndAWorkAMenu()

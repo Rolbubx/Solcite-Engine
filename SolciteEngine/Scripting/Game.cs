@@ -452,5 +452,6 @@ public sealed class Game
         if (_freeCameraBefore is { } free) _window.FreeCamera = free;
         _freeCameraBefore = null;
         CursorLocked = false;
+        _window.Gamepads.Silence();
     }
 }

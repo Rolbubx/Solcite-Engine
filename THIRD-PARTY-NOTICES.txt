@@ -39,6 +39,8 @@ Contents
   32. Tmds.DBus.Protocol (MIT) - Solcite Hub only
   33. HarfBuzzSharp (MIT) - Solcite Hub only
   34. ANGLE (BSD 3-Clause) - Solcite Hub on Windows only
+  35. SDL3-CS (MIT)
+  36. SDL, native library (zlib)
 
 Solcite Hub also uses SkiaSharp, Skia, the Inter font and the .NET runtime, listed above.
 
@@ -10795,3 +10797,25 @@ Packages: Avalonia.Angle.Windows.Natives 2.1.25547
 // LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
 // ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
+
+====================================================================================================
+35. SDL3-CS (MIT)
+https://github.com/ppy/SDL3-CS
+Packages: ppy.SDL3-CS 2026.1217.0
+====================================================================================================
+
+MIT License
+
+Copyright (c) ppy Pty Ltd <contact@ppy.sh>
+
+
+
+====================================================================================================
+36. SDL, native library (zlib)
+https://www.libsdl.org/
+Packages: ppy.SDL3-CS 2026.1217.0
+====================================================================================================
+
+Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
+
+

@@ -331,6 +331,7 @@ public sealed class Window : GameWindow
         ModelCache.Pack?.Dispose();
         ModelCache.Pack = null;
         AudioEngine.Shutdown();
+        Gamepads.Dispose();
         Editor?.Dispose();
         DebugUI.Dispose();
         Ui.Dispose();
@@ -358,6 +359,7 @@ public sealed class Window : GameWindow
         base.OnUpdateFrame(args);
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         if (Offline != null) return;   // an offline render steps the world itself, one film frame at a time
+        Gamepads.Poll(IsFocused);   // before the pause below, so that an unfocused game lets go of the triggers
         if (PauseWhenUnfocused && !IsFocused) return;
 
         float dt = (float)args.Time;
@@ -372,7 +374,6 @@ public sealed class Window : GameWindow
         Game.Time += gameDt;
         Game.Frame++;
 
-        Gamepads.Poll(IsFocused);
         // The D-pad and A work the game's menus (before the scripts, so a press the menus use stays theirs).
         if (Editor == null || (Editor.Playing && !Editor.CodeMode))
             GameUi.Navigate(Gamepads.Current, Viewport, Game.Paused);
