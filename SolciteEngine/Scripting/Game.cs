@@ -101,6 +101,22 @@ public sealed class Game
 
     // ---- input -----------------------------------------------------------------------------------
 
+    /// <summary>
+    /// The controller in use (the last one touched). It is never null: with nothing plugged in it just rests.
+    /// </summary>
+    public Gamepad Gamepad => _window.Gamepads.Current;
+
+    /// <summary>The controller of one player, 0 to 3, for games played together on one screen.</summary>
+    public Gamepad GetGamepad(int player) => _window.Gamepads[player];
+
+    public bool IsButtonDown(GamepadButton button) => Gamepad.IsDown(button);
+
+    /// <summary>True only on the frame the controller button went down.</summary>
+    public bool WasButtonPressed(GamepadButton button) => Gamepad.WasPressed(button);
+
+    /// <summary>True only on the frame the controller button was released.</summary>
+    public bool WasButtonReleased(GamepadButton button) => Gamepad.WasReleased(button);
+
     public bool IsKeyDown(Keys key) => _window.KeyboardState.IsKeyDown(key);
 
     /// <summary>True only on the frame the key went down.</summary>

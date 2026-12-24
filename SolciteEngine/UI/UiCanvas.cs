@@ -23,6 +23,14 @@ public sealed class UiCanvas : IDisposable
 
     public IReadOnlyList<UiElement> Roots => _roots;
 
+    /// <summary>Lets a controller work the menus: the D-pad picks a button, slider or checkbox, A (Cross) uses it, B (Circle) lets go.</summary>
+    public bool GamepadNavigation { get; set; } = true;
+
+    /// <summary>The element a controller has picked (outlined on screen), or null. Set it to start a menu on its first button.</summary>
+    public UiElement? Focused { get; set; }
+
+    private bool _stickHeld;
+
     /// <summary>A button with a custom action (anything but quit/show/hide/toggle/cursor) was clicked.</summary>
     public event Action<UiElement>? ActionTriggered;
 
@@ -49,7 +57,11 @@ public sealed class UiCanvas : IDisposable
         else _roots.Remove(element);
     }
 
-    public void Clear() => _roots.Clear();
+    public void Clear()
+    {
+        _roots.Clear();
+        Focused = null;
+    }
 
     public IEnumerable<UiElement> Traverse()
     {
@@ -157,6 +169,97 @@ public sealed class UiCanvas : IDisposable
             if (hit != null) return hit;
         }
         return rect.Contains(point) ? e : null;
+    }
+
+    // ---- controller ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// One frame of a controller in the menus. The left stick picks too while a menu has the screen
+    /// (<see cref="ShowCursor"/>, or <paramref name="paused"/>); otherwise it is the player's.
+    /// </summary>
+    internal void Navigate(Gamepad pad, UiRect screen, bool paused)
+    {
+        var stick = ShowCursor || paused ? pad.LeftStick : Vector2.Zero;
+        bool pushed = stick.Length > 0.6f;
+        bool flick = pushed && !_stickHeld;
+        _stickHeld = pushed;
+        if (!GamepadNavigation || !pad.Connected)
+        {
+            Focused = null;
+            return;
+        }
+
+        var targets = new List<(UiElement Element, UiRect Rect)>();
+        foreach (var root in _roots) Targets(root, screen, targets);
+        int at = targets.FindIndex(t => t.Element == Focused);
+        if (at < 0) Focused = null;
+
+        var direction = Vector2.Zero; // on screen: Y down
+        if (pad.WasPressed(GamepadButton.DPadUp)) direction = -Vector2.UnitY;
+        else if (pad.WasPressed(GamepadButton.DPadDown)) direction = Vector2.UnitY;
+        else if (pad.WasPressed(GamepadButton.DPadLeft)) direction = -Vector2.UnitX;
+        else if (pad.WasPressed(GamepadButton.DPadRight)) direction = Vector2.UnitX;
+        else if (flick)
+            direction = MathF.Abs(stick.X) > MathF.Abs(stick.Y) ? new Vector2(MathF.Sign(stick.X), 0f) : new Vector2(0f, -MathF.Sign(stick.Y));
+
+        if (direction != Vector2.Zero && targets.Count > 0)
+        {
+            if (Focused == null) Focused = targets.MinBy(t => (t.Rect.CenterY, t.Rect.CenterX)).Element;
+            else if (Focused.Kind == UiKind.Slider && direction.X != 0f) Slide(Focused, direction.X);
+            else Focused = Neighbour(targets, at, direction) ?? Focused;
+        }
+
+        if (Focused == null) return;
+        if (pad.WasPressed(GamepadButton.A))
+        {
+            pad.Consume(GamepadButton.A);
+            if (Focused.Kind == UiKind.Checkbox)
+            {
+                Focused.Checked = !Focused.Checked;
+                Focused.RaiseChanged();
+            }
+            else if (Focused.Kind is UiKind.Button or UiKind.ImageButton) Click(Focused);
+        }
+        else if (pad.WasPressed(GamepadButton.B))
+        {
+            pad.Consume(GamepadButton.B);
+            Focused = null;
+        }
+    }
+
+    /// <summary>The shown, enabled elements a controller can use (not text boxes: there is nothing to type with).</summary>
+    private void Targets(UiElement e, UiRect parent, List<(UiElement, UiRect)> into)
+    {
+        if (!e.Visible) return;
+        var rect = Resolve(e, parent);
+        if (e.Enabled && e.Kind is UiKind.Button or UiKind.ImageButton or UiKind.Checkbox or UiKind.Slider) into.Add((e, rect));
+        foreach (var child in e.Children) Targets(child, rect, into);
+    }
+
+    /// <summary>The closest element that way, preferring one that is in line; null at the edge of the menu.</summary>
+    private static UiElement? Neighbour(List<(UiElement Element, UiRect Rect)> targets, int from, Vector2 direction)
+    {
+        var origin = new Vector2(targets[from].Rect.CenterX, targets[from].Rect.CenterY);
+        UiElement? best = null;
+        float bestScore = float.MaxValue;
+        foreach (var (element, rect) in targets)
+        {
+            var d = new Vector2(rect.CenterX, rect.CenterY) - origin;
+            float along = Vector2.Dot(d, direction);
+            float score = along + 2f * MathF.Abs(d.X * direction.Y - d.Y * direction.X);
+            if (along <= 0.5f || score >= bestScore) continue;
+            best = element;
+            bestScore = score;
+        }
+        return best;
+    }
+
+    private static void Slide(UiElement slider, float way)
+    {
+        float value = Math.Clamp(slider.Value + way * (slider.Max - slider.Min) / 20f, MathF.Min(slider.Min, slider.Max), MathF.Max(slider.Min, slider.Max));
+        if (value == slider.Value) return;
+        slider.Value = value;
+        slider.RaiseChanged();
     }
 
     // ---- drawing ---------------------------------------------------------------------------------
@@ -292,6 +395,9 @@ public sealed class UiCanvas : IDisposable
                 DrawShape(g, e, rect, s);
                 break;
         }
+
+        if (interactive && e == Focused)
+            g.BoxRect(rect, UiFill.Solid(Theme.Game.Accent), radius, false, 3f * s);
 
         foreach (var child in e.Children.ToArray()) DrawElement(g, child, rect, interactive);
         g.PopId();

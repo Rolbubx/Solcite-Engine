@@ -37,6 +37,8 @@ public sealed class Window : GameWindow
     public bool UncappedFps { get; set; }
     private int _frameCount;
     private bool _skipNextMouseDelta;
+
+    internal Gamepads Gamepads { get; } = new();
     private bool _lookHeld;
     private Vector2i _renderSize;
     private float _lastDelta = 1f / 60f;
@@ -362,6 +364,11 @@ public sealed class Window : GameWindow
         Game.Time += gameDt;
         Game.Frame++;
 
+        Gamepads.Poll(IsFocused);
+        // The D-pad and A work the game's menus (before the scripts, so a press the menus use stays theirs).
+        if (Editor == null || (Editor.Playing && !Editor.CodeMode))
+            GameUi.Navigate(Gamepads.Current, Viewport, Game.Paused);
+
         // A menu in the game UI asked for the mouse: let go of the captured cursor.
         if (GameUi.ShowCursor && CursorState == CursorState.Grabbed) CursorState = CursorState.Normal;
 
@@ -376,6 +383,9 @@ public sealed class Window : GameWindow
             if (_skipNextMouseDelta) _skipNextMouseDelta = false;
             else Camera.Look(MouseState.Delta.X, MouseState.Delta.Y);
         }
+
+        // The controller flies the same free camera: sticks move and look, triggers go down and up.
+        if ((FreeCamera || Game.ViewDetached) && Editor is not { CodeMode: true }) Camera.Fly(Gamepads.Current, dt);
 
         AudioEngine.SetListener(Camera.Position, Camera.Right);
         OnFrameUpdate?.Invoke(dt);

@@ -443,6 +443,12 @@ Hooks: `OnStart`, `OnUpdate(dt)`, `OnLateUpdate(dt)` (after every object updated
 `Game` is the small API (the editor's Code > API tab lists all of it, with descriptions):
 
 - **Time**: `Time`, `DeltaTime`, `UnscaledDeltaTime`, `TimeScale` (0.5 = slow motion), `Paused`.
+- **Controllers** (Xbox, PlayStation, Switch and other pads; plug them in at any time): `Game.Gamepad` is the one in use,
+  `Game.GetGamepad(0..3)` one per player. It has `Connected`, `Name`, `Kind`, `LeftStick`/`RightStick` (Y up),
+  `LeftTrigger`/`RightTrigger` (0 to 1), `IsDown`, `WasPressed`, `WasReleased`; `Game.IsButtonDown`,
+  `Game.WasButtonPressed` and `Game.WasButtonReleased` are shortcuts. Buttons are named as on Xbox
+  (`GamepadButton.A` is PlayStation's Cross). `PlayerController`, `GameCamera`, the free camera and the game's menus
+  (D-pad, A, B) work with them already. For an unknown pad, put an SDL `gamecontrollerdb.txt` in `Assets`.
 - **Input**: `IsKeyDown`, `WasKeyPressed`, `WasKeyReleased`, `IsMouseDown`, `WasMousePressed`, `WasMouseReleased`,
   `MousePosition`, `MouseDelta`, `MouseScroll`, `IsMouseOverUi`, `MouseWorldPosition`, `MouseHit`, `CursorLocked`,
   `FreeCamera` (false = WASD no longer flies the camera).

@@ -17,7 +17,7 @@ public enum CameraMode
 /// <summary>
 /// The game camera: what the player sees when the game runs. Follows the object tagged "Player" or stays where it was
 /// placed (Fixed). Hold the right mouse button to look around (or turn on LockCursor so the mouse always does), scroll
-/// to move closer. The camera object itself is hidden while the game runs.
+/// to move closer. On a controller the right stick looks around and the bumpers zoom. The camera object itself is hidden while the game runs.
 /// </summary>
 public class GameCamera : Script
 {
@@ -31,6 +31,12 @@ public class GameCamera : Script
 
     public float FieldOfView = 60f;
     public float MouseSensitivity = 0.15f;
+
+    /// <summary>How fast the right stick of a controller turns the camera, in degrees per second.</summary>
+    public float StickSensitivity = 150f;
+
+    /// <summary>Right stick up looks down, as in a plane.</summary>
+    public bool InvertStickY;
 
     /// <summary>Captures the mouse so moving it always turns the camera (no right button needed).</summary>
     public bool LockCursor;
@@ -88,7 +94,14 @@ public class GameCamera : Script
             _yaw += d.X * MouseSensitivity;
             _pitch = Math.Clamp(_pitch - d.Y * MouseSensitivity, -85f, 85f);
         }
-        if (Mode != CameraMode.FirstPerson) Distance = Math.Clamp(Distance - Game.MouseScroll * 0.8f, 1.5f, 60f);
+        var pad = Game.Gamepad;
+        _yaw += pad.RightStick.X * StickSensitivity * dt;
+        _pitch = Math.Clamp(_pitch + pad.RightStick.Y * (InvertStickY ? -1f : 1f) * StickSensitivity * dt, -85f, 85f);
+
+        float zoom = Game.MouseScroll * 0.8f;
+        if (pad.IsDown(GamepadButton.RightBumper)) zoom += 8f * dt;
+        if (pad.IsDown(GamepadButton.LeftBumper)) zoom -= 8f * dt;
+        if (Mode != CameraMode.FirstPerson) Distance = Math.Clamp(Distance - zoom, 1.5f, 60f);
 
         var pivot = _target.WorldPosition + Vector3.UnitY * Height;
         Vector3 desired;

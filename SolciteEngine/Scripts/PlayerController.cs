@@ -1,5 +1,6 @@
 /// <summary>
-/// Arrow keys (and WASD when a game camera is in charge) walk relative to the camera, Shift runs, Space jumps. Uses
+/// Arrow keys (and WASD when a game camera is in charge) walk relative to the camera, Shift runs, Space jumps. On a
+/// controller: left stick walks, pushing it in or LT runs, A (Cross) jumps. Uses
 /// gravity and collides with everything solid (imported FBX/glTF models, terrain, primitives) through
 /// <c>MoveAndSlide</c>. Assets &gt; World &gt; Player adds a capsule with this script and a camera that follows it.
 /// </summary>
@@ -36,12 +37,20 @@ public class PlayerController : Script
         if (Game.IsKeyDown(Keys.Right) || (wasd && Game.IsKeyDown(Keys.D))) move += right;
         if (Game.IsKeyDown(Keys.Left) || (wasd && Game.IsKeyDown(Keys.A))) move -= right;
 
-        bool running = Game.IsKeyDown(Keys.LeftShift) || Game.IsKeyDown(Keys.RightShift);
+        // Like WASD, the left stick belongs to the free camera while that one is on.
+        var pad = Game.Gamepad;
+        var stick = wasd ? pad.LeftStick : Vector2.Zero;
+
+        bool running = Game.IsKeyDown(Keys.LeftShift) || Game.IsKeyDown(Keys.RightShift) ||
+                       pad.IsDown(GamepadButton.LeftStick) || pad.IsDown(GamepadButton.LeftTrigger);
+        // keys push all the way, a stick pushed half way walks at half speed
+        float push = move.LengthSquared > 0f ? 1f : stick.Length;
+        if (move.LengthSquared == 0f) move = forward * stick.Y + right * stick.X;
         if (move.LengthSquared > 0f)
         {
             move = Vector3.Normalize(move);
             TurnTowards(move, deltaTime);
-            move *= running ? RunSpeed : Speed;
+            move *= (running ? RunSpeed : Speed) * push;
         }
 
         _velocity.X = move.X;
@@ -50,7 +59,7 @@ public class PlayerController : Script
 
         var result = Self.MoveAndSlide(_velocity * deltaTime, Radius, new Vector3(0f, SphereOffset, 0f));
         if (result.Grounded && _velocity.Y < 0f) _velocity.Y = 0f;
-        if (result.Grounded && Game.WasKeyPressed(Keys.Space)) _velocity.Y = JumpSpeed;
+        if (result.Grounded && (Game.WasKeyPressed(Keys.Space) || pad.WasPressed(GamepadButton.A))) _velocity.Y = JumpSpeed;
     }
 
     /// <summary>Turns the object (its forward is -Z) smoothly towards <paramref name="direction"/>.</summary>

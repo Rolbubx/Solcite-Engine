@@ -108,6 +108,17 @@ public sealed class Camera
         if (!float.IsFinite(Position.LengthSquared)) Position = start;
     }
 
+    /// <summary>Flies with a controller: the left stick moves, the right stick looks, the triggers go down (left) and up (right).</summary>
+    public void Fly(Gamepad pad, float deltaTime)
+    {
+        const float degreesPerSecond = 120f;
+        _yaw += pad.RightStick.X * degreesPerSecond * deltaTime;
+        Pitch = _pitch + pad.RightStick.Y * degreesPerSecond * deltaTime;
+
+        float speed = MoveSpeed * (pad.IsDown(GamepadButton.LeftStick) ? SprintMultiplier : 1f) * deltaTime;
+        Position += (Front * pad.LeftStick.Y + Right * pad.LeftStick.X + Vector3.UnitY * (pad.RightTrigger - pad.LeftTrigger)) * speed;
+    }
+
     public void Look(float deltaX, float deltaY)
     {
         _yaw += deltaX * MouseSensitivity;
