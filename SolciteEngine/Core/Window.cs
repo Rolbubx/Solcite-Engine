@@ -291,6 +291,7 @@ public sealed class Window : GameWindow
                 ModelCache.ProjectAssets = Project.Assets;
                 ModelCache.ProjectGameAssets = Path.Combine(Project.GeneratedGame, "Assets");
                 RecentProjects.Add(Project);
+                Project.StampEngineVersion(Utils.Updater.CurrentVersion.ToString());
                 Title = $"SolciteEngine Editor - {Project.Name}";
                 SolciteEngine.Player.Data.SaveData.GameName = Project.Name;   // the editor and the compiled game share their saves
             }
@@ -313,6 +314,13 @@ public sealed class Window : GameWindow
     {
         // unsaved files in the code editor: the first close only warns
         if (Editor != null && !Editor.ConfirmExit()) e.Cancel = true;
+#if !GAME
+        else if (Editor != null && Offline == null)
+        {
+            Renderer.Render(Scene, Camera);   // a fresh view without the UI, for the thumbnail
+            SaveThumbnail();
+        }
+#endif
         base.OnClosing(e);
     }
 
@@ -586,6 +594,9 @@ public sealed class Window : GameWindow
         SceneMs = Smoothed(SceneMs, built, rendered);
         Renderer.ReportFrameTime(dt);
         if (_captures.Count > 0) TakeCaptures(ui: false);   // the 3D view alone, before the UI is drawn over it
+#if !GAME
+        if (ThumbnailRequested) SaveThumbnail();
+#endif
 
         long interfaceAt = System.Diagnostics.Stopwatch.GetTimestamp();
         Ui.End();
@@ -679,6 +690,28 @@ public sealed class Window : GameWindow
             scaled?.Dispose();
         }
     }
+
+#if !GAME
+    /// <summary>Set to write the project's thumbnail from the next frame's 3D view.</summary>
+    internal bool ThumbnailRequested { get; set; }
+
+    /// <summary>Writes the 3D view just rendered to the project's thumbnail (nothing for the engine sandbox).</summary>
+    private void SaveThumbnail()
+    {
+        ThumbnailRequested = false;
+        if (Project is not { IsEngineSandbox: false } project || _renderSize.X < 2 || _renderSize.Y < 2) return;
+        try
+        {
+            var png = ReadPng(Renderer.OutputOffset.X, Renderer.OutputOffset.Y, _renderSize.X, _renderSize.Y, maxWidth: 480, out _, out _);
+            Directory.CreateDirectory(Path.GetDirectoryName(project.ThumbnailFile)!);
+            File.WriteAllBytes(project.ThumbnailFile, png);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Could not write the project thumbnail: {e.Message}");
+        }
+    }
+#endif
 
     // ---- captures for the MCP screenshot tool --------------------------------------------------------
 

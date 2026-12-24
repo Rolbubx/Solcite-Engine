@@ -9,6 +9,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{C5B41BBA
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SolciteEngine.Tests", "tests\SolciteEngine.Tests\SolciteEngine.Tests.csproj", "{C7DFAC92-CA65-424A-996E-DF567760E3AB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SolciteHub", "SolciteHub\SolciteHub.csproj", "{91FB7268-2E0F-4B06-B76A-E025FECBB9B5}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SolciteHub.Tests", "tests\SolciteHub.Tests\SolciteHub.Tests.csproj", "{858395E7-B9CA-4AA8-ACBB-C2AE03B226EA}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -40,8 +44,25 @@ Global
 		{C7DFAC92-CA65-424A-996E-DF567760E3AB}.Editor|Any CPU.ActiveCfg = Debug|Any CPU
 		{C7DFAC92-CA65-424A-996E-DF567760E3AB}.Editor|Any CPU.Build.0 = Debug|Any CPU
 		{C7DFAC92-CA65-424A-996E-DF567760E3AB}.Game|Any CPU.ActiveCfg = Debug|Any CPU
+		{91FB7268-2E0F-4B06-B76A-E025FECBB9B5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{91FB7268-2E0F-4B06-B76A-E025FECBB9B5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{91FB7268-2E0F-4B06-B76A-E025FECBB9B5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{91FB7268-2E0F-4B06-B76A-E025FECBB9B5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{91FB7268-2E0F-4B06-B76A-E025FECBB9B5}.Editor|Any CPU.ActiveCfg = Debug|Any CPU
+		{91FB7268-2E0F-4B06-B76A-E025FECBB9B5}.Editor|Any CPU.Build.0 = Debug|Any CPU
+		{91FB7268-2E0F-4B06-B76A-E025FECBB9B5}.Game|Any CPU.ActiveCfg = Debug|Any CPU
+		{91FB7268-2E0F-4B06-B76A-E025FECBB9B5}.Game|Any CPU.Build.0 = Debug|Any CPU
+		{858395E7-B9CA-4AA8-ACBB-C2AE03B226EA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{858395E7-B9CA-4AA8-ACBB-C2AE03B226EA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{858395E7-B9CA-4AA8-ACBB-C2AE03B226EA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{858395E7-B9CA-4AA8-ACBB-C2AE03B226EA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{858395E7-B9CA-4AA8-ACBB-C2AE03B226EA}.Editor|Any CPU.ActiveCfg = Debug|Any CPU
+		{858395E7-B9CA-4AA8-ACBB-C2AE03B226EA}.Editor|Any CPU.Build.0 = Debug|Any CPU
+		{858395E7-B9CA-4AA8-ACBB-C2AE03B226EA}.Game|Any CPU.ActiveCfg = Debug|Any CPU
+		{858395E7-B9CA-4AA8-ACBB-C2AE03B226EA}.Game|Any CPU.Build.0 = Debug|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{C7DFAC92-CA65-424A-996E-DF567760E3AB} = {C5B41BBA-DBEF-4DA0-9B8B-DDC30247DE90}
+		{858395E7-B9CA-4AA8-ACBB-C2AE03B226EA} = {C5B41BBA-DBEF-4DA0-9B8B-DDC30247DE90}
 	EndGlobalSection
 EndGlobal

@@ -1,0 +1,131 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SolciteHub.MainWindow"
+        Title="Solcite Hub" Width="1080" Height="680" MinWidth="820" MinHeight="480"
+        Background="#1b1b1e" DragDrop.AllowDrop="True">
+    <Grid ColumnDefinitions="200,*">
+        <Border Background="#151517" Padding="12">
+            <StackPanel Spacing="4">
+                <TextBlock Text="Solcite Hub" FontSize="18" FontWeight="Bold" Margin="14,8,0,20" />
+                <RadioButton Name="ProjectsTab" Classes="nav" GroupName="nav" Content="Projects" IsChecked="True" HorizontalAlignment="Stretch" />
+                <RadioButton Name="InstallsTab" Classes="nav" GroupName="nav" Content="Installs" HorizontalAlignment="Stretch" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="24,20,24,12">
+            <!-- Projects -->
+            <Grid Name="ProjectsPage" RowDefinitions="Auto,Auto,*" IsVisible="{Binding #ProjectsTab.IsChecked}">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                    <TextBlock Classes="title" Text="Projects" VerticalAlignment="Center" />
+                    <TextBox Name="Search" Grid.Column="1" Width="220" Watermark="Search" />
+                    <Button Name="AddButton" Grid.Column="2" Content="Add..." Margin="8,0" />
+                    <Button Name="NewButton" Grid.Column="3" Content="New project" Classes="accent" />
+                </Grid>
+
+                <Border Name="NewPanel" Grid.Row="1" Classes="row" Margin="0,12,0,0" IsVisible="False">
+                    <Grid ColumnDefinitions="90,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+                        <TextBlock Text="Name" VerticalAlignment="Center" />
+                        <TextBox Name="NewName" Grid.Column="1" Grid.ColumnSpan="2" Watermark="MyGame" />
+                        <TextBlock Grid.Row="1" Text="Location" VerticalAlignment="Center" />
+                        <TextBox Name="NewLocation" Grid.Row="1" Grid.Column="1" />
+                        <Button Name="BrowseButton" Grid.Row="1" Grid.Column="2" Content="Browse..." Margin="8,0,0,0" />
+                        <TextBlock Grid.Row="2" Text="Type" VerticalAlignment="Center" />
+                        <ComboBox Name="NewType" Grid.Row="2" Grid.Column="1" SelectedIndex="0" MinWidth="160">
+                            <ComboBoxItem Content="Game" />
+                            <ComboBoxItem Content="Animation" />
+                        </ComboBox>
+                        <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                            <Button Name="CancelNewButton" Content="Cancel" />
+                            <Button Name="CreateButton" Content="Create" Classes="accent" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Row="2" Margin="0,16,0,0">
+                    <TextBlock Name="NoProjects" Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Text="No project here yet. Create one, add an existing folder, or drop it on this window." />
+                    <ScrollViewer Padding="0,0,14,0">
+                        <ItemsControl Name="ProjectList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Classes="row" DoubleTapped="OnProjectDoubleTapped">
+                                        <Grid ColumnDefinitions="160,*,Auto,Auto,Auto">
+                                            <Border Width="160" Height="90" CornerRadius="6" ClipToBounds="True" Background="#101012">
+                                                <Panel>
+                                                    <TextBlock Classes="dim" Text="{Binding Type}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                                </Panel>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center" Spacing="4">
+                                                <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Classes="dim" Text="{Binding Path}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                                                <TextBlock Classes="dim" Text="{Binding Details}" FontSize="12" />
+                                            </StackPanel>
+                                            <Border Grid.Column="2" Classes="chip" Margin="0,0,14,0">
+                                                <TextBlock Text="{Binding Type}" FontSize="12" />
+                                            </Border>
+                                            <Button Grid.Column="3" Content="Open" IsEnabled="{Binding CanOpen}" Click="OnOpenProject" VerticalAlignment="Center" />
+                                            <Button Grid.Column="4" Content="..." Click="OnProjectMenu" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+
+            <!-- Installs -->
+            <Grid Name="InstallsPage" RowDefinitions="Auto,*" IsVisible="{Binding #InstallsTab.IsChecked}">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBlock Classes="title" Text="Installs" VerticalAlignment="Center" />
+                    <Button Name="LocateButton" Grid.Column="1" Content="Locate a folder..." />
+                    <Button Name="RefreshButton" Grid.Column="2" Content="Refresh" Margin="8,0,0,0" />
+                </Grid>
+                <ScrollViewer Grid.Row="1" Margin="0,16,0,0" Padding="0,0,14,0">
+                    <StackPanel>
+                        <TextBlock Text="On this computer" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <TextBlock Name="NoInstalls" Classes="dim" Text="No editor found. Install a version below." Margin="0,0,0,12" />
+                        <ItemsControl Name="InstallList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Classes="row">
+                                        <Grid ColumnDefinitions="*,Auto,Auto">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" />
+                                                <TextBlock Classes="dim" Text="{Binding Folder}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder}" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Content="Set as default" IsVisible="{Binding !IsDefault}" Click="OnSetDefault" VerticalAlignment="Center" />
+                                            <Button Grid.Column="2" Content="..." Click="OnInstallMenu" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="Available" FontWeight="SemiBold" Margin="0,16,0,8" />
+                        <TextBlock Name="ReleaseStatus" Classes="dim" Margin="0,0,0,8" TextWrapping="Wrap" />
+                        <ItemsControl Name="ReleaseList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Classes="row">
+                                        <Grid ColumnDefinitions="*,180,Auto">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="{Binding Title}" FontSize="16" />
+                                                <TextBlock Classes="dim" Text="{Binding Details}" FontSize="12" />
+                                            </StackPanel>
+                                            <ProgressBar Grid.Column="1" Maximum="1" Value="{Binding Progress}" IsVisible="{Binding Busy}" VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="0" />
+                                            <Button Grid.Column="2" Content="{Binding Action}" IsEnabled="{Binding CanInstall}" Click="OnInstall" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+
+            <TextBlock Name="Status" Grid.Row="1" Margin="0,8,0,0" TextWrapping="Wrap" />
+        </Grid>
+    </Grid>
+</Window>

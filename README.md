@@ -21,6 +21,7 @@ Sculpt a world, script it, press Play and ship it.
 
 **[Windows installer](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteEngine-Editor-win-x64.msi)** ·
 **[Linux](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteEngine-Editor-linux-x64.zip)** ·
+**[Solcite Hub](#install-the-editor)** ·
 **[Documentation](docs/REFERENCE.md)**
 
 </div>
@@ -282,6 +283,11 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 
 Download it from the [latest release](https://github.com/Rolbubx/Solcite-Engine/releases/latest). It requires the
 .NET 8 runtime or newer.
+
+Or get **Solcite Hub** ([Windows](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteHub-win-x64.zip),
+[Linux](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteHub-linux-x64.zip)): unzip it and run
+`SolciteHub`. It lists your projects with a picture of each, and installs editor versions side by side. The Hub runs on its own;
+the editors it installs need the .NET 8 runtime.
 
 ### Build from source
 

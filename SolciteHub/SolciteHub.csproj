@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Solcite Hub: the projects and the installed editor versions, in one window. It does not reference the engine: it
+         reads project folders and starts the editor. -->
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AssemblyName>SolciteHub</AssemblyName>
+        <Version>0.1.0</Version>
+        <RollForward>Major</RollForward>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Avalonia" Version="11.3.24" />
+        <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+    </ItemGroup>
+
+    <!-- The licences go with the app -->
+    <ItemGroup>
+        <None Include="..\LICENSE;..\PROPRIETARY.md;..\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest"
+              CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" Link="%(Filename)%(Extension)" />
+    </ItemGroup>
+
+</Project>
