@@ -449,6 +449,11 @@ public sealed class Scene : IDisposable
                 foreach (var fluid in _fluids) if (fluid.Enabled) fluid.Update(deltaTime, pour: Simulate);
         }
 
+        // Also while editing, so an emitter shows what it does
+        CollectEnabled(_emitterBuffer);
+        foreach (var obj in _emitterBuffer)
+            if (obj.GetScript<Scripting.ParticleSystem>() is { Enabled: true } particles) particles.Simulate(deltaTime, Terrains);
+
         // Also while editing: the wind blows like the water moves
         foreach (var obj in Traverse()) obj.UpdateFoliage(Wind, WeatherTime, ViewPosition);
 
@@ -457,7 +462,7 @@ public sealed class Scene : IDisposable
         {
             _moverBuffer.Clear();
             foreach (var obj in Traverse())
-                if (obj.Enabled && !obj.EditorOnly && (obj.Scripts.Count > 0 || obj.OnUpdate != null) && obj.Model.Parts.Count > 0)
+                if (obj.Enabled && !obj.EditorOnly && !obj.IsPuddle && (obj.Scripts.Count > 0 || obj.OnUpdate != null) && obj.Model.Parts.Count > 0)
                     _moverBuffer.Add(obj);
             foreach (var water in _waters) if (water.Enabled) water.TrackMovers(_moverBuffer, deltaTime);
             foreach (var fluid in _fluids) if (fluid.Enabled) fluid.TrackMovers(_moverBuffer, deltaTime);
@@ -465,6 +470,7 @@ public sealed class Scene : IDisposable
     }
 
     private readonly List<GameObject> _moverBuffer = new();
+    private readonly List<GameObject> _emitterBuffer = new();
 
     /// <summary>The water whose surface covers (x, z) of <paramref name="position"/> (the highest one if several do), or null.</summary>
     public Water? WaterAt(Vector3 position)

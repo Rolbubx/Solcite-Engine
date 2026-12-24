@@ -389,6 +389,7 @@ public sealed partial class Renderer : IDisposable
             if (_cacheView != null) yield return _cacheView;
             if (_software?.LitIfUsed is { } software) yield return software;
             if (_layDepth != null) yield return _layDepth;
+            if (_particles != null) yield return _particles;
             foreach (var shader in _occlusion.Shaders) yield return shader;
             foreach (var shader in Post.EffectShaders) yield return shader;
         }
@@ -651,6 +652,7 @@ public sealed partial class Renderer : IDisposable
             GL.Disable(EnableCap.Blend);
         }
 
+        if (!debug) DrawParticles(scene, camera);
         }
 
         if (ClusterCuller.Current is { } culler)
@@ -2094,6 +2096,7 @@ public sealed partial class Renderer : IDisposable
         _irradianceCapture?.Dispose();
         DisposeSaail();
         _rainMap?.Dispose();
+        DisposeParticles();
         if (_emptyVertexArray != 0) GL.DeleteVertexArray(_emptyVertexArray);
         _sceneBuffer.Dispose();
         _resolveBuffer?.Dispose();

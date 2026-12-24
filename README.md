@@ -273,7 +273,7 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 
 | Area | Included |
 |---|---|
-| **Rendering** | PBR materials, image-based lighting, reflection probes, real-time indirect light (SAAIL, ASAIL, irradiance volumes), cascaded, spot and contact shadows, water with buoyancy, wakes and an underwater view, puddles, rain, grass, volumetric fog and clouds, decals |
+| **Rendering** | PBR materials, image-based lighting, reflection probes, real-time indirect light (SAAIL, ASAIL, irradiance volumes), cascaded, spot and contact shadows, water with buoyancy, wakes and an underwater view, puddles, rain, particles, grass, volumetric fog and clouds, decals |
 | **Performance** | Mesh LODs, cluster LOD (SAOS), texture compression (SATS), instancing, frustum and Hi-Z occlusion culling, shader cache |
 | **Post-processing** | TAA, SSAO, SSGI, SSR, bloom, depth of field, motion blur, sun shafts, lens flare, ACES / AgX / Reinhard tone mapping, colour grading and LUTs, custom screen shaders |
 | **Input** | Keyboard, mouse, gamepads (Xbox, PlayStation, Switch and others), rumble, DualSense adaptive triggers |

@@ -119,7 +119,7 @@ public sealed class ScriptWorkspace : IDisposable
     /// Scripts that ship with the engine (player, camera, buoyancy, physics...): offered by "Add script" next to the project's own, and kept
     /// as they are when the project's scripts are recompiled.
     /// </summary>
-    public static IReadOnlyList<Type> BuiltInTypes { get; } = new[] { typeof(Scripting.Rigidbody), typeof(Scripting.HingeJoint), typeof(Scripting.BallJoint), typeof(Scripting.FixedJoint), typeof(Scripting.SpringJoint), typeof(Scripting.NavMeshSurface), typeof(Scripting.NavMeshAgent), typeof(Scripting.Animator), typeof(Scripting.TwoBoneIK), typeof(Scripting.LookAtIK), typeof(Scripting.Puddle), typeof(Scripting.Decal), typeof(PlayerController), typeof(GameCamera), typeof(Buoyancy) };
+    public static IReadOnlyList<Type> BuiltInTypes { get; } = new[] { typeof(Scripting.Rigidbody), typeof(Scripting.HingeJoint), typeof(Scripting.BallJoint), typeof(Scripting.FixedJoint), typeof(Scripting.SpringJoint), typeof(Scripting.NavMeshSurface), typeof(Scripting.NavMeshAgent), typeof(Scripting.Animator), typeof(Scripting.TwoBoneIK), typeof(Scripting.LookAtIK), typeof(Scripting.Puddle), typeof(Scripting.Decal), typeof(Scripting.ParticleSystem), typeof(PlayerController), typeof(GameCamera), typeof(Buoyancy) };
 
     /// <summary>The project's scripts and the engine's. A project script replaces the built-in one of the same name.</summary>
     public IEnumerable<Type> AllTypes => Merge(Types);

@@ -669,6 +669,9 @@ public sealed partial class MapEditor
                 ? camera.Position + camera.Front * hit : front;
             Spawn(Primitives.First(i => i.Kind == "decal"), spot);
         }
+        foreach (var preset in Primitives.Where(i => i.Kind == "particles"))
+            if (g.MenuItem($"Particles: {preset.Name}", icon: IconKind.Light))
+                Spawn(preset, preset.Name == "Snow" ? front + new Vector3(0f, 8f, 0f) : front);
         if (g.MenuItem("Terrain", "T", icon: IconKind.Terrain))
         {
             // One terrain per scene: create it if there is none, otherwise pick it up for sculpting.

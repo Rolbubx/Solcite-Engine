@@ -892,6 +892,7 @@ public sealed partial class MapEditor : IDisposable
         };
         if (item.Kind == "puddle") MakePuddle(obj);
         else if (item.Kind == "decal") MakeDecal(obj);
+        else if (item.Kind == "particles") Scripting.ParticleSystem.Setup(obj, Enum.Parse<Scripting.ParticlePreset>(item.Name));
         else if (_editingColliders) MakeCollisionShape(obj);
         Scene.Add(obj);
         Selected = obj;

@@ -655,7 +655,8 @@ public sealed class GameObject
     }
 
     /// <summary>True for a puddle or decal marker: the surfaces it touches show it, the object itself is not drawn.</summary>
-    internal bool IsPuddle => GetScript<Scripting.Puddle>() != null || GetScript<Scripting.Decal>() != null;
+    internal bool IsPuddle => GetScript<Scripting.Puddle>() != null || GetScript<Scripting.Decal>() != null ||
+                              GetScript<Scripting.ParticleSystem>() is { HideObject: true };
 
     /// <summary>Draws with the lit shader; frame uniforms (camera, lights) must already be set.</summary>
     public void Draw(Camera camera, Shader shader, bool forceWireframe = false) => Draw(camera, shader, forceWireframe, false);

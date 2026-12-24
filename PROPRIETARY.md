@@ -111,11 +111,11 @@ Single statements elsewhere that only call these components, hold their settings
 |---|---|---|---|
 | `SolciteEngine/Core/Renderer.cs` | 58 to 60 | SAOS | fields `_clusterCuller`, `_software` and `_streamer` |
 | `SolciteEngine/Core/Renderer.cs` | 171 to 236 | SAOS | from `GpuClusters` to `Cones`, with their comments |
-| `SolciteEngine/Core/Renderer.cs` | 427 to 438 | SAOS | in `Render`: starting the cluster culler and geometry streaming |
-| `SolciteEngine/Core/Renderer.cs` | 529 to 535 | SAOS | in `Render`: starting cluster occlusion and the software rasterizer |
-| `SolciteEngine/Core/Renderer.cs` | 603 to 609 | SAOS | in `Render`: the end of the cluster frame |
-| `SolciteEngine/Core/Renderer.cs` | 725 to 785 | SAOS | from `_streaming` to the end of `DrawRejectedClusters` |
-| `SolciteEngine/Core/Renderer.cs` | 1570 to 1574 | SAOS | `ClusterError` |
+| `SolciteEngine/Core/Renderer.cs` | 428 to 439 | SAOS | in `Render`: starting the cluster culler and geometry streaming |
+| `SolciteEngine/Core/Renderer.cs` | 530 to 536 | SAOS | in `Render`: starting cluster occlusion and the software rasterizer |
+| `SolciteEngine/Core/Renderer.cs` | 604 to 610 | SAOS | in `Render`: the end of the cluster frame |
+| `SolciteEngine/Core/Renderer.cs` | 727 to 787 | SAOS | from `_streaming` to the end of `DrawRejectedClusters` |
+| `SolciteEngine/Core/Renderer.cs` | 1572 to 1576 | SAOS | `ClusterError` |
 | `SolciteEngine/Core/Mesh.cs` | 39 to 61 | SAOS | from `Clusters` to `_clusterStart` |
 | `SolciteEngine/Core/Mesh.cs` | 77 to 122 | SAOS | from `LoadOrBuildLevels` to the end of `SetLevels` |
 | `SolciteEngine/Core/Mesh.cs` | 135 to 195 | SAOS | from `StartStreaming` to the end of `DropFull` |
@@ -123,9 +123,9 @@ Single statements elsewhere that only call these components, hold their settings
 | `SolciteEngine/Core/Mesh.cs` | 450 to 504 | SAOS | from `UpdateCut` to the end of the two `DrawIndirect` |
 | `SolciteEngine/Core/GameObject.cs` | 232 to 300 | SAOS | from `_cuts` to the end of `SelectClusters` |
 | `SolciteEngine/Core/GameObject.cs` | 304 to 307 | SAOS | in `DrawPart`: everything but the last line of code |
-| `SolciteEngine/Core/GameObject.cs` | 693 to 707 | SAAIL | `DrawSurfaces` |
-| `SolciteEngine/Core/GameObject.cs` | 731 to 747 | SAOS | `DrawClusterColors` |
-| `SolciteEngine/Core/GameObject.cs` | 875 to 882 | SAAIL | from `PlaceBefore` to `RememberPlace` |
+| `SolciteEngine/Core/GameObject.cs` | 694 to 708 | SAAIL | `DrawSurfaces` |
+| `SolciteEngine/Core/GameObject.cs` | 732 to 748 | SAOS | `DrawClusterColors` |
+| `SolciteEngine/Core/GameObject.cs` | 876 to 883 | SAAIL | from `PlaceBefore` to `RememberPlace` |
 | `SolciteEngine/Core/MeshLod.cs` | 40 to 41 | SAOS | `MinClusteredTriangles` |
 | `SolciteEngine/Core/MeshLod.cs` | 109 to 184 | SAOS | `Split`, `Reduce`, `Partition` and `Cone` |
 | `SolciteEngine/Core/InstanceBatcher.cs` | 187 to 193 | SAOS | in `DrawInstances`: the first `if` block |

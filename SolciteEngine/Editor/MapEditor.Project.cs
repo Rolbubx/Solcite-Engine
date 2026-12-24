@@ -41,6 +41,11 @@ public sealed partial class MapEditor
         new("Torus", "primitive", () => Utils.Primitives.Torus(0.6f, 0.2f, 40, 20), null),
         new("Puddle", "puddle", () => Utils.Primitives.Cylinder(1f, 0.1f, 32), null),
         new("Decal", "decal", () => Utils.Primitives.Cube(1f), null),
+        new("Fire", "particles", () => Utils.Primitives.Cube(0.25f), null),
+        new("Smoke", "particles", () => Utils.Primitives.Cube(0.25f), null),
+        new("Sparks", "particles", () => Utils.Primitives.Cube(0.25f), null),
+        new("Fountain", "particles", () => Utils.Primitives.Cube(0.25f), null),
+        new("Snow", "particles", () => Utils.Primitives.Cube(0.25f), null),
     };
 
     private int _bottomTab;

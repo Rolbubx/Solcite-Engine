@@ -100,7 +100,7 @@ internal sealed class FluidWorld
         for (var o = obj; o != null; o = o.Parent)
             foreach (var script in o.Scripts)
             {
-                if (script is Rigidbody { IsKinematic: false } or Rigidbody { IsTrigger: true } or NavMeshAgent or Puddle) return false;
+                if (script is Rigidbody { IsKinematic: false } or Rigidbody { IsTrigger: true } or NavMeshAgent or Puddle or ParticleSystem) return false;
                 if (Waders.Contains(script.GetType().Name)) return false;
             }
         return true;
