@@ -22,7 +22,7 @@ Sculpt a world, script it, press Play and ship it.
 **[Windows installer](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteEngine-Editor-win-x64.msi)** ·
 **[Linux](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteEngine-Editor-linux-x64.zip)** ·
 **[Solcite Hub](#solcite-hub)** ·
-**[Documentation](docs/REFERENCE.md)**
+**[Documentation](docs/wiki/Home.md)**
 
 </div>
 
@@ -104,7 +104,7 @@ OpenGL 4.3; on 4.1 the probes take small pictures of the scene instead, and foll
 
 </details>
 
-<sub>See the [full reference](docs/REFERENCE.md#saail-real-time-indirect-light-everywhere).</sub>
+<sub>See the [wiki](docs/wiki/Lighting.md).</sub>
 
 <div align="center">
 
@@ -156,7 +156,7 @@ Start with SAAIL. To switch, set **Mode** to **Advanced**, or:
 Game.Saail.Mode = SaailMode.Advanced;
 ```
 
-<sub>Water, grass and transparent objects keep SAAIL's light. [How it works and its limits](docs/REFERENCE.md#asail-rays-through-triangles).</sub>
+<sub>Water, grass and transparent objects keep SAAIL's light. [How it works and its limits](docs/wiki/Lighting.md#how-asail-works).</sub>
 
 <div align="center">
 
@@ -184,7 +184,7 @@ your nose, coarse at the far end of the same mesh, without cracks.
 - **Wait once, not every time.** For a test mesh of a million triangles, the levels took about 9 s to build and 0.1 s to
   load again. They are kept on disk and shipped with your game.
 
-<sub>See the [full reference](docs/REFERENCE.md#performance).</sub>
+<sub>See the [wiki](docs/wiki/Performance.md).</sub>
 
 <div align="center">
 
@@ -203,7 +203,7 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 - **Sharp where it matters.** Mipmaps are filtered in linear light, and surfaces seen at an angle stay crisp.
 - **Encoded once.** The result is kept on disk, and Save finishes the textures of the scenes' materials and ships them with the game.
 
-<sub>Needs OpenGL 4.3. See the [full reference](docs/REFERENCE.md#performance).</sub>
+<sub>Needs OpenGL 4.3. See the [wiki](docs/wiki/Performance.md).</sub>
 
 ## What's new
 
@@ -212,21 +212,21 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 | [Controllers](#controllers) | Xbox, PlayStation, Switch and other gamepads, up to 4 players, menus included. |
 | [Rumble](#controllers) | Xbox and other controllers with motors now shake from your scripts, not only the DualSense. |
 | [Adaptive triggers](#dualsense-adaptive-triggers) | A DualSense's triggers resist, click or shake as your scripts say. |
-| [SAAIL](docs/REFERENCE.md#saail-real-time-indirect-light-everywhere) | Real-time bounced light everywhere around the camera, down to where things touch: one checkbox, nothing to bake or place. [More above](#saail). |
-| [ASAIL](docs/REFERENCE.md#asail-rays-through-triangles) | SAAIL's advanced mode: rays through the real triangles of the scene, without ray tracing hardware. [More above](#asail). |
-| [SATS](docs/REFERENCE.md#performance) | Textures compressed to BC7 and BC5 in the background, kept on disk and shipped with exported games. [More above](#sats). |
-| [Light tree](docs/REFERENCE.md#how-to) | Scenes with a thousand small lamps: each pixel only pays for the lights that reach it, not for all those in the scene. |
-| [SMLS](docs/REFERENCE.md#how-to) | Shadows for many spot and point lights: kept while nothing moves, sharper for the lights close to you. |
-| [SAOS](docs/REFERENCE.md#performance) | A software rasterizer for tiny triangles, geometry streaming, GPU cluster selection, cluster occlusion and levels of detail kept on disk for heavy meshes. [More above](#saos). |
-| [Irradiance volumes](docs/REFERENCE.md#irradiance-volumes-real-time-global-illumination) | Real-time bounced light from a grid of probes, with less light leaking through walls and little work while nothing changes. |
-| [Cascaded sun shadows](docs/REFERENCE.md#the-sun) | Four shadow maps follow the camera: sharp nearby, still there far away. |
-| [GPU instancing](docs/REFERENCE.md#performance) | Opaque objects sharing geometry and material are drawn in one call, shadows included. |
-| [Automatic mesh LODs](docs/REFERENCE.md#performance) | Imported models get simpler versions generated at load time, including a dedicated method for leaves. |
-| [Dynamic foliage](docs/REFERENCE.md#dynamic-foliage-bones-that-sway) | Rigged trees and plants sway in the scene's wind. |
-| [Cluster level of detail](docs/REFERENCE.md#performance) | Static meshes of 50,000 triangles or more pick their detail per cluster, without cracks. |
-| [LUT colour grading](docs/REFERENCE.md#luts-colour-grading-tables) | Apply `.cube` or strip-image lookup tables, with three samples included. |
+| [SAAIL](docs/wiki/Lighting.md) | Real-time bounced light everywhere around the camera, down to where things touch: one checkbox, nothing to bake or place. [More above](#saail). |
+| [ASAIL](docs/wiki/Lighting.md#how-asail-works) | SAAIL's advanced mode: rays through the real triangles of the scene, without ray tracing hardware. [More above](#asail). |
+| [SATS](docs/wiki/Performance.md) | Textures compressed to BC7 and BC5 in the background, kept on disk and shipped with exported games. [More above](#sats). |
+| [Light tree](docs/wiki/Lights-and-Shadows.md#many-lights) | Scenes with a thousand small lamps: each pixel only pays for the lights that reach it, not for all those in the scene. |
+| [SMLS](docs/wiki/Lights-and-Shadows.md#lamp-shadows-smls) | Shadows for many spot and point lights: kept while nothing moves, sharper for the lights close to you. |
+| [SAOS](docs/wiki/Performance.md) | A software rasterizer for tiny triangles, geometry streaming, GPU cluster selection, cluster occlusion and levels of detail kept on disk for heavy meshes. [More above](#saos). |
+| [Irradiance volumes](docs/wiki/Lights-and-Shadows.md#irradiance-volumes) | Real-time bounced light from a grid of probes, with less light leaking through walls and little work while nothing changes. |
+| [Cascaded sun shadows](docs/wiki/Lights-and-Shadows.md#the-sun) | Four shadow maps follow the camera: sharp nearby, still there far away. |
+| [GPU instancing](docs/wiki/Performance.md) | Opaque objects sharing geometry and material are drawn in one call, shadows included. |
+| [Automatic mesh LODs](docs/wiki/Performance.md) | Imported models get simpler versions generated at load time, including a dedicated method for leaves. |
+| [Dynamic foliage](docs/wiki/Landscape.md#swaying-trees) | Rigged trees and plants sway in the scene's wind. |
+| [Cluster level of detail](docs/wiki/Performance.md) | Static meshes of 50,000 triangles or more pick their detail per cluster, without cracks. |
+| [LUT colour grading](docs/wiki/Effects-and-Shaders.md#colour-grading-with-luts) | Apply `.cube` or strip-image lookup tables, with three samples included. |
 | AgX tone mapping | A new tone mapping operator next to ACES and Reinhard. |
-| [Undo and redo](docs/REFERENCE.md#undo-and-redo) | Available throughout the map editor. |
+| [Undo and redo](docs/wiki/Editor-Tour.md#undo-what-counts) | Available throughout the map editor. |
 
 Features merged recently may reach the downloadable release slightly after the source.
 
@@ -372,7 +372,7 @@ pad.SetRightTriggerEffect(TriggerEffect.Off);                      // free again
 
 There is also `TriggerEffect.Vibration(start, force, frequency)`. The triggers are freed by themselves when the game stops or
 loses focus. Other controllers ignore the trigger effects, but `Rumble` also works on Xbox and other controllers with
-motors. See the [reference](docs/REFERENCE.md#scripts).
+motors. See the [wiki](docs/wiki/Gamepads.md#dualsense-triggers).
 
 ## Current limitations
 
@@ -394,13 +394,13 @@ button, or `--mcp`).
 To connect Claude Code, open the editor's **MCP** menu, start the server, click **Copy command** and run that command in a
 terminal. It contains your token, so don't share it. If you added the server before the token existed, run
 `claude mcp remove solcite` first. Details are in the
-[reference](docs/REFERENCE.md#mcp-server-drive-the-editor-from-an-ai-client).
+[wiki](docs/wiki/Tools.md#ai-clients-mcp-server).
 
 ## Documentation
 
-The [reference](docs/REFERENCE.md) covers [projects](docs/REFERENCE.md#projects), [scripting](docs/REFERENCE.md#scripts),
-[building and shipping](docs/REFERENCE.md#the-build-window),
-[collaboration](docs/REFERENCE.md#live-collaboration), [command line](docs/REFERENCE.md#command-line) and more. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+The [wiki](docs/wiki/Home.md) covers [projects](docs/wiki/Getting-Started.md#create-a-project), [scripting](docs/wiki/Scripting.md),
+[building and shipping](docs/wiki/Exporting.md#the-build-window),
+[collaboration](docs/wiki/Tools.md#working-together), [command line](docs/wiki/Tools.md#command-line) and more. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <sub>Built on [OpenTK](https://opentk.net/), [Silk.NET.Assimp](https://github.com/dotnet/Silk.NET), [BepuPhysics](https://github.com/bepu/bepuphysics2), [SkiaSharp](https://github.com/mono/SkiaSharp), [SDL3](https://www.libsdl.org/) ([SDL3-CS](https://github.com/ppy/SDL3-CS)), [StbImageSharp](https://github.com/StbSharp/StbImageSharp), [NLayer](https://github.com/naudio/NLayer), [NVorbis](https://github.com/NVorbis/NVorbis), [meshoptimizer](https://github.com/zeux/meshoptimizer), [BCnEncoder.NET](https://github.com/Nominom/BCnEncoder.NET) and Roslyn. Fonts Inter and JetBrains Mono keep their own [licenses](SolciteEngine/Assets/Fonts/).</sub>
 

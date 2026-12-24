@@ -1,0 +1,81 @@
+# Tools
+
+## Version control (git)
+
+The **up-arrow** button in the toolbar starts a repository, commits everything, sets the GitHub URL, pulls and
+pushes. `cache/` and build folders are ignored. You need `git` on your PATH, signed in. **Save** first: only saved
+work is committed.
+
+## Working together
+
+One person presses the **cloud** button to host and gets a project ID and a 4-digit passkey. Up to 8 guests join
+from the launcher's **Join project** tab. On a local network the ID and passkey are enough; otherwise give the
+host's address.
+
+Objects, lights, water and the environment are shared live. Terrains, sounds and UI are not; share project files
+with git. Ports: 8777 (TCP) and 8778 (UDP).
+
+**The connection is not encrypted.** Use a LAN, a VPN or an SSH tunnel.
+
+## AI clients (MCP server)
+
+> ⚠️ Experimental. A client with the token can run **any C# code** on your computer. Keep it secret and stop the
+> server when you are done.
+
+Start it from the editor's **MCP** button or with `--mcp [port]` (default 8765). It listens on your machine only.
+
+To connect Claude Code, press **Copy command** and run it in a terminal:
+
+```bash
+claude mcp add --transport http solcite http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
+```
+
+If you added it before tokens existed, run `claude mcp remove solcite` first. The token is in
+`SolciteEngine/mcp-token` in your local app data; delete it to get a new one.
+
+## MCP tools
+
+| Tool | What it does |
+|---|---|
+| `execute_script` | runs a C# snippet (`scene` and `print` available) |
+| `create_object` | adds a shape, decal or light |
+| `set_properties` | changes an object, a script, a material or the Volume |
+| `delete_object` | deletes by name or path |
+| `get_tree` | the scene as JSON |
+| `attach_component` | adds a script or light to an object |
+| `create_script` | writes and compiles a script |
+| `compile_game` | same as Save |
+| `set_camera`, `focus_object` | move the editor camera |
+| `screenshot` | a picture of the view |
+| `get_logs` | recent log lines |
+
+Refused requests: `401` bad token, `403` comes from a web page or wrong host, `413` over 4 MB, `415` not JSON.
+
+## Command line
+
+| Option | Effect |
+|---|---|
+| `--editor` / `--game` | force the mode |
+| `--project <folder>` | open a project |
+| `--new-project <folder> <name> [--animation]` | create a project |
+| `--launcher` | show the launcher even with `--frames` |
+| `--sandbox` | open the engine's own folder |
+| `--setup` | run the first-launch setup |
+| `--build-game` | build and exit |
+| `--render` | render a film; with `--render-size 1280x720`, `--render-fps`, `--render-seconds`, `--render-samples`, `--render-supersampling` |
+| `--mcp [port]` | start the MCP server |
+| `--menu <projects\|vcs\|collab\|join\|settings\|mcp\|build\|view>` | open a menu at start |
+| `--nosplash` | no start-up screen |
+| `--novsync` | no frame rate cap |
+| `--frames N`, `--screenshot <file.png>` | quit after N frames, save the last one |
+| `--camera x,y,z,tx,ty,tz` | fix the view |
+| `--view <name>` | start in a debug view |
+| `--saail [low\|medium\|high]`, `--asail [...]`, `--saail-fill` | indirect light |
+| `--renderscale 0.7`, `--prepass`, `--off <name>`, `--gl41`, `--debug` | drawing options |
+| `--testroom`, `--sea`, `--lights N`, `--meshes N`, `--dense N` | test scenes |
+
+The built game accepts `--frames`, `--scene`, `--screenshot` and `--novsync`.
+
+```bash
+dotnet run --project SolciteEngine -c Editor -- --project Project-MyGame --menu vcs --frames 10 --screenshot vcs.png
+```

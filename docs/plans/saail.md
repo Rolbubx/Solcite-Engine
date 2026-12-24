@@ -2,7 +2,7 @@
 
 # Plan: SAAIL (Solcite Adaptive Approximate Indirect Lighting)
 
-Status: all five phases are implemented (see `docs/REFERENCE.md`, "SAAIL").
+Status: all five phases are implemented (see `docs/wiki/Lighting.md`).
 
 ## Goal
 

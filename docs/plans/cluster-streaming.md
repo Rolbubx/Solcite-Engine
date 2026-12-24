@@ -2,7 +2,7 @@
 
 # Plan: cluster streaming (SAOS phase 5)
 
-Status: **implemented**, together with a software rasterizer. The [reference](../REFERENCE.md#performance) describes what
+Status: **implemented**, together with a software rasterizer. The [wiki](../wiki/Performance.md) describes what
 was built. The rest of this page is the original plan; what differs from it:
 
 - The pool holds groups of clusters of any size (`RangeAllocator`), not pages of 256 KB.
