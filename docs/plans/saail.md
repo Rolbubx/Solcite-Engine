@@ -58,7 +58,7 @@ Notes:
 - `Shaders/cache_surfaces.vert/.geom/.frag` draws the objects into the cells, `Shaders/cache_resolve.comp` makes averages of it,
   `Shaders/cache_light.comp` lights them
 - `Shaders/cache.glsl`: `cacheLight(level, p, n)`, the lookup for rays; `Shaders/cache_view.frag`: the debug view
-- Shared with `lit.frag`: `sky_light.glsl`, `lights.glsl`, `spot_shadow.glsl`, `cloud_shadow.glsl`
+- Shared with `lit.frag`: `sky_light.glsl`, `lights.glsl`, `smls_shadow.glsl`, `cloud_shadow.glsl`
 - `Renderer.UpdateLightingCache` runs it after the probes; `tests/SolciteEngine.Tests/LightingCacheTests.cs`
 
 Notes:

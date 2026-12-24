@@ -29,6 +29,9 @@ public sealed class SkeletonPose
 
     public Skeleton Skeleton { get; }
 
+    /// <summary>Counts the times the pose changed.</summary>
+    internal int Revision { get; private set; }
+
     /// <summary>Puts every node back in the pose the model was made in.</summary>
     public void Reset()
     {
@@ -105,6 +108,7 @@ public sealed class SkeletonPose
     {
         if (!_dirty) return;
         _dirty = false;
+        Revision++;
         var parents = Skeleton.Parents;
         for (int i = 0; i < _local.Length; i++)
             _global[i] = parents[i] < 0 ? Posed(i) : Posed(i) * _global[parents[i]];

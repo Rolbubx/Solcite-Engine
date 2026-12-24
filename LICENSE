@@ -16,8 +16,8 @@ third-party material (part 4).
 
 "Proprietary Components" means:
   a) SAAIL (Solcite Adaptive Approximate Indirect Lighting), ASAIL (Advanced
-     Solcite Approximate Indirect Lighting) and SAOS (Solcite Advanced
-     Optimization System);
+     Solcite Approximate Indirect Lighting), SAOS (Solcite Advanced
+     Optimization System) and SMLS (Solcite Multiple Light System);
   b) every file, feature or part of the Software marked "Proprietary", in its
      header, in its documentation or in PROPRIETARY.md;
 in source or compiled form, with their shaders, tests and design documents,
@@ -68,7 +68,7 @@ not:
   c) publish, distribute, sublicense, rent or sell them, alone or in an engine,
      a fork, an editor or a tool, except as 2.1 c) and d) allow;
   d) remove or change their "Proprietary" marks or copyright notices;
-  e) use the names SAAIL, ASAIL or SAOS for another product, or to suggest that
+  e) use the names SAAIL, ASAIL, SAOS or SMLS for another product, or to suggest that
      the Owner endorses one. You may say that your Game uses them.
 
 2.3 Nothing here limits rights that the law gives you and that a license cannot

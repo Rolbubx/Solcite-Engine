@@ -175,6 +175,7 @@ public sealed class DebugUI : IDisposable
         g.LabelValue("Hidden behind others", $"{renderer.ObjectsOccluded}");
         g.LabelValue("Occlusion tested", $"{renderer.Occlusion.ObjectsTested}  (margin {renderer.Occlusion.PaddingPixels:0} px)");
         g.LabelValue("Shadow casters skipped", $"{renderer.ShadowCastersCulled}");
+        g.LabelValue("Lights with shadows", $"{renderer.ShadowedLights}  ({renderer.ShadowMapsDrawn} maps redrawn)");
         g.Spacing(2f);
         g.TextDim("F1 mouse capture | F2 this window | F5 shaders | RMB look");
     }
@@ -355,6 +356,7 @@ public sealed class DebugUI : IDisposable
                 g.Drag3("Position", light.Position, 0.05f, v => light.Position = v);
                 LightColorIntensity(light);
                 g.Slider("Range", light.Range, 1f, 60f, v => light.Range = v, "0.0");
+                g.Check("Cast shadow", light.CastShadow, v => light.CastShadow = v);
                 if (g.IconTextButton(IconKind.Trash, "Remove light", 140f, ButtonStyle.Danger))
                 {
                     scene.PointLights.RemoveAt(i);

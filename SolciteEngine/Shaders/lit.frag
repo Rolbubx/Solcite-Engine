@@ -41,7 +41,7 @@ uniform bool uShadowsEnabled;
 uniform float uShadowBias;
 #include "sun_shadow.glsl"
 
-#include "spot_shadow.glsl"
+#include "smls_shadow.glsl"
 uniform vec4 uHighlight; // a > 0: flat colour override (selection outline)
 uniform int uDebugView;  // 0 = final picture, else one of the DebugView values
 uniform float uReflection;   // screen-space reflection strength of this surface; below 0 = from metallic and roughness
@@ -567,13 +567,13 @@ void main()
         }
 
         int light = i;
-        i += b.w < 0.5 ? 2 : b.w < 1.5 ? 4 : 8;
+        i += b.w < 0.5 ? 2 : b.w < 1.5 ? 4 : b.w < 2.75 ? 8 : 5;   // 3 + side: a point light with shadows
         vec3 toLight = a.xyz - fs.worldPos;
         float dist = length(toLight);
         if (dist >= a.w) continue;
         vec3 l = toLight / max(dist, 1e-5);
         float att = rangeAttenuation(dist, a.w);
-        if (b.w > 0.5)
+        if (b.w > 0.5 && b.w < 2.75)
         {
             vec4 axis = lightTexel(light + 2);    // direction, cos outer
             vec4 cone = lightTexel(light + 3);    // cos inner, shadow tile, tan of half the shadow's field of view
@@ -582,9 +582,11 @@ void main()
             if (b.w > 1.5 && uReceiveShadow)
             {
                 mat4 lightSpace = mat4(lightTexel(light + 4), lightTexel(light + 5), lightTexel(light + 6), lightTexel(light + 7));
-                att *= 1.0 - spotShadow(lightSpace, cone.yz, cone.w, a.w, fs.worldPos, n, l);
+                att *= 1.0 - spotShadow(lightSpace, cone.yz, b.w - 2.0, cone.w, a.w, fs.worldPos, n, l);
             }
         }
+        else if (b.w > 2.75 && uReceiveShadow)
+            att *= 1.0 - pointShadow(light + 2, b.w - 3.0, a.xyz, a.w, fs.worldPos, n, l);
         result += att * pbrLight(n, v, l, b.rgb, diffuseColor, f0, rough, 1.0);
     }
 
