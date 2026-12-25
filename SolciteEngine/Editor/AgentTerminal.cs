@@ -18,6 +18,7 @@ public sealed class AgentTerminal : ITerminalDelegate, IDisposable
     private readonly BlockingCollection<byte[]> _output = new(256);   // shell -> screen
     private readonly BlockingCollection<byte[]> _input = new();       // keyboard -> shell
     private readonly IPtyConnection _pty;
+    private readonly PrivateSequenceFilter _filter = new();
     private volatile bool _ended, _disposed;
 
     private AgentTerminal(IPtyConnection pty, int columns, int rows)
@@ -61,7 +62,8 @@ public sealed class AgentTerminal : ITerminalDelegate, IDisposable
         int taken = 0;
         while (taken < MaxBytesPerFrame && _output.TryTake(out var bytes))
         {
-            Screen.Feed(bytes, bytes.Length);
+            var shown = _filter.Filter(bytes);
+            if (shown.Length > 0) Screen.Feed(shown, shown.Length);
             taken += bytes.Length;
         }
     }
@@ -176,5 +178,39 @@ public sealed class AgentTerminal : ITerminalDelegate, IDisposable
         if (ctrl && c is >= 'A' and <= 'Z') return ((char)(c - 'A' + 1)).ToString();
         if (alt && c is >= 'A' and <= 'Z' && !OperatingSystem.IsMacOS()) return "\u001b" + (shift ? c : char.ToLowerInvariant(c));
         return null;
+    }
+}
+
+/// <summary>
+/// Drops the private keyboard settings programs send (CSI &gt; 4;2 m, CSI &gt; 1 u, CSI &lt; u, CSI ? u...), which this
+/// terminal does not offer. The emulator would take them for ordinary commands: everything underlined and dim, or the
+/// cursor sent back to a saved place.
+/// </summary>
+internal sealed class PrivateSequenceFilter
+{
+    private const int LongestHeld = 32;
+    private readonly List<byte> _held = new();   // the start of a sequence that may be one to drop
+
+    public byte[] Filter(ReadOnlySpan<byte> bytes)
+    {
+        var shown = new List<byte>(bytes.Length + _held.Count);
+        foreach (byte b in bytes)
+        {
+            bool goesOn = _held.Count switch
+            {
+                0 => b == 0x1b,
+                1 => b == '[',
+                2 => b is (byte)'<' or (byte)'=' or (byte)'>' or (byte)'?',
+                _ => b is >= (byte)'0' and <= (byte)';' && _held.Count < LongestHeld,
+            };
+            if (goesOn) { _held.Add(b); continue; }
+
+            if (_held.Count > 2 && b is (byte)'m' or (byte)'u') { _held.Clear(); continue; }
+            shown.AddRange(_held);
+            _held.Clear();
+            if (b == 0x1b) _held.Add(b);
+            else shown.Add(b);
+        }
+        return shown.ToArray();
     }
 }

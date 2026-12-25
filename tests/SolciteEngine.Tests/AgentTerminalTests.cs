@@ -19,6 +19,22 @@ public sealed class AgentTerminalTests
     public void KeysAreSentAsATerminalSendsThem(Keys key, string letter, bool ctrl, bool shift, bool alt, string? sent) =>
         Assert.Equal(sent, AgentTerminal.Encode(key, letter, ctrl, shift, alt, applicationCursor: false));
 
+    [Theory]
+    [InlineData("\u001b[>4;2mA", "A")]
+    [InlineData("\u001b[?4mA\u001b[>1uB\u001b[<uC\u001b[?uD", "ABCD")]
+    [InlineData("\u001b[4mA\u001b[?25l\u001b[>c\u001b[38;5;174mB\u001b7", "\u001b[4mA\u001b[?25l\u001b[>c\u001b[38;5;174mB\u001b7")]
+    public void PrivateKeyboardSettingsNeverReachTheEmulator(string sent, string shown)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(sent);
+        // whole, and cut anywhere the reads may cut it
+        for (int cut = 0; cut <= bytes.Length; cut++)
+        {
+            var filter = new PrivateSequenceFilter();
+            var got = filter.Filter(bytes.AsSpan(0, cut)).Concat(filter.Filter(bytes.AsSpan(cut))).ToArray();
+            Assert.Equal(shown, System.Text.Encoding.UTF8.GetString(got));
+        }
+    }
+
     [Fact]
     public void AShellRunsAndItsOutputReachesTheScreen()
     {
