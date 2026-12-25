@@ -142,6 +142,13 @@ public class Rigidbody : Script
     // ---- forces ------------------------------------------------------------------------------------
 
     /// <summary>Pushes the body through its centre of mass. See <see cref="ForceMode"/>.</summary>
+    /// <example>
+    /// <code>
+    /// var rb = Self.GetScript&lt;Rigidbody&gt;();
+    /// rb.AddForce(Vector3.UnitZ * 20f);                          // a steady push, every frame it is called
+    /// rb.AddForce(Vector3.UnitY * 8f, ForceMode.VelocityChange); // an instant jump, whatever the mass
+    /// </code>
+    /// </example>
     public void AddForce(Vector3 force, ForceMode mode = ForceMode.Force)
     {
         if (_body == null || IsKinematic || IsTrigger) return;

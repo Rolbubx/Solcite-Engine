@@ -43,6 +43,11 @@ public sealed class Game
     /// Switches to another scene at the end of the frame, like Unity's SceneManager.LoadScene: the current scene (its
     /// objects, scripts, sounds) is thrown away and a fresh copy of the new one starts, with its own post-processing.
     /// </summary>
+    /// <example>
+    /// <code>
+    /// Game.LoadScene("Level2");   // at the end of this frame
+    /// </code>
+    /// </example>
     public void LoadScene(string name) => _window.Scenes.LoadScene(name);
 
     /// <summary>
@@ -385,6 +390,12 @@ public sealed class Game
         Scene.PhysicsOverlapSphere(center, radius, ignore);
 
     /// <summary>Creates a primitive ("cube", "sphere", "cylinder", "cone", "capsule", "torus") and adds it to the scene.</summary>
+    /// <example>
+    /// <code>
+    /// var ball = Game.Spawn("sphere", new Vector3(0f, 5f, 0f), new Color4(1f, 0.3f, 0.2f, 1f));
+    /// ball.Position += Vector3.UnitX;   // then move it like any other object
+    /// </code>
+    /// </example>
     public GameObject Spawn(string primitive, Vector3 position, Color4? color = null)
     {
         Mesh mesh = primitive.ToLowerInvariant() switch
