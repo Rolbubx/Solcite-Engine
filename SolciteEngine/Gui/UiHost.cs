@@ -64,13 +64,8 @@ public sealed class UiHost : IDisposable
         var fb = _window.FramebufferSize;
         if (fb.X > 0 && fb.Y > 0)
         {
-            _surface.Begin(fb.X, fb.Y);
-            var canvas = _surface.Canvas;
-            canvas.Save();
-            canvas.Scale(fb.X / MathF.Max(1f, Size.X), fb.Y / MathF.Max(1f, Size.Y));
-            Gui.Render(canvas);
-            canvas.Restore();
-            _surface.Present();
+            bool kept = _surface.Begin(fb.X, fb.Y);
+            _surface.Present(Gui.Render(_surface.Canvas, fb.X, fb.Y, kept));
         }
         _input.EndFrame();
 

@@ -5,7 +5,6 @@ namespace SolciteEngine.Gui;
 
 public sealed partial class Gui
 {
-    private SKPicture? _overlayPicture;
     private UiRect _lastItemRect;
     private int _tipKey;
     private float _tipStart;
@@ -19,13 +18,11 @@ public sealed partial class Gui
     private bool _dropOverUi;
     private bool _dropReady;
 
-    private SKCanvas Overlay => _overlayCanvas!;
+    private UiRecorder Overlay => _overlay;
 
     private void BeginOverlay()
     {
-        _overlayRecorder?.Dispose();
-        _overlayRecorder = new SKPictureRecorder();
-        _overlayCanvas = _overlayRecorder.BeginRecording(new SKRect(0, 0, DisplaySize.X, DisplaySize.Y));
+        _overlay.Begin(new SKRect(0, 0, DisplaySize.X, DisplaySize.Y));
 
         // A drag that finished since the last frame is delivered once.
         if (_dragPayload != null && Input.MouseReleased[0])
@@ -41,8 +38,7 @@ public sealed partial class Gui
     private void FinishOverlay()
     {
         if (_dragPayload != null) DrawDragGhost();
-        _overlayPicture = _overlayRecorder!.EndRecording();
-        _overlayCanvas = null;
+        _overlay.End();
     }
 
     private void ClearDropState()

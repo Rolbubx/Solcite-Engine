@@ -8,7 +8,7 @@ public sealed partial class Gui
     private const float LineHeight = 18f;
 
     /// <summary>Draws one line of text centred vertically in <paramref name="rect"/>, shortened with "…" if it does not fit.</summary>
-    private void DrawText(SKCanvas canvas, string text, UiRect rect, SKColor color, TextAlign align, float size,
+    private void DrawText(UiRecorder canvas, string text, UiRect rect, SKColor color, TextAlign align, float size,
         FontWeight weight = FontWeight.Regular, bool elide = true)
     {
         if (text.Length == 0 || rect.Width < 4f) return;
@@ -27,7 +27,7 @@ public sealed partial class Gui
 
         _paint.Style = SKPaintStyle.Fill;
         _paint.Color = color;
-        canvas.DrawText(text, x, baseline, SKTextAlign.Left, font, _paint);
+        canvas.DrawText(text, x, baseline, width, font, _paint);
     }
 
     private static string Elide(SKFont font, string text, float maxWidth, out float width)

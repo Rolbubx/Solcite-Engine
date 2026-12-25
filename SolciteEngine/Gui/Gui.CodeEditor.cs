@@ -389,7 +389,7 @@ public sealed partial class Gui
         return item == typed || item == typed + "<>";   // a generic type is listed as List<>
     }
 
-    private void DrawCompletion(SKCanvas canvas, UiRect editor, CompletionPopup popup, CodeView view, float x, float lineY, float charWidth)
+    private void DrawCompletion(UiRecorder canvas, UiRect editor, CompletionPopup popup, CodeView view, float x, float lineY, float charWidth)
     {
         const int Rows = 8;
         int count = popup.Items.Count, rows = Math.Min(Rows, count);

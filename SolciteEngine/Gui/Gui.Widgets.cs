@@ -206,7 +206,7 @@ public sealed partial class Gui
         {
             var fill = new UiRect(rect.X, rect.Y, MathF.Max(10f, rect.Width * fraction), rect.Height);
             Canvas.Save();
-            Canvas.ClipRoundRect(new SKRoundRect(rect.ToSk(), Theme.Rounding, Theme.Rounding), SKClipOperation.Intersect, true);
+            Canvas.ClipRoundRect(rect.ToSk(), Theme.Rounding);
             FillRect(Canvas, fill, Theme.Rounding, WithAlpha(Lerp(Theme.Accent, Theme.AccentHover, hv), 110));
             Canvas.Restore();
         }
@@ -339,7 +339,7 @@ public sealed partial class Gui
         if (f > 0f)
         {
             Canvas.Save();
-            Canvas.ClipRoundRect(new SKRoundRect(rect.ToSk(), Theme.Rounding, Theme.Rounding), SKClipOperation.Intersect, true);
+            Canvas.ClipRoundRect(rect.ToSk(), Theme.Rounding);
             FillRect(Canvas, new UiRect(rect.X, rect.Y, MathF.Max(height, rect.Width * f), height), Theme.Rounding, Theme.Accent);
             Canvas.Restore();
         }

@@ -14,7 +14,7 @@ public enum IconKind
 public static class Icons
 {
     /// <summary>Draws <paramref name="kind"/> inside <paramref name="rect"/> (uses the smaller side, centred).</summary>
-    public static void Draw(SKCanvas canvas, IconKind kind, UiRect rect, SKColor color, float strokeWidth = 1.6f)
+    public static void Draw(UiRecorder canvas, IconKind kind, UiRect rect, SKColor color, float strokeWidth = 1.6f)
     {
         if (kind == IconKind.None) return;
 
