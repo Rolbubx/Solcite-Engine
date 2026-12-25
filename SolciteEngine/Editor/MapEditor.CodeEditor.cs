@@ -32,8 +32,8 @@ public sealed partial class MapEditor
     private float _diskCheck;
     private bool _exitWarned;
 
-    /// <summary>True while a file is in front of the 3D view. The game UI is hidden then, so it can't draw over the code.</summary>
-    public bool CodeMode => _activeDocument != null;
+    /// <summary>True while a file or the Agents tab is in front of the 3D view. The game UI is hidden then, so it can't draw over the code.</summary>
+    public bool CodeMode => _activeDocument != null || _agentsFront;
 
     private static bool IsCodeFile(string path) =>
         path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(ShaderLibrary.Extension, StringComparison.OrdinalIgnoreCase);
@@ -58,6 +58,7 @@ public sealed partial class MapEditor
     {
         if (document != _activeDocument) StopCompletion();
         _activeDocument = document;
+        _agentsFront = false;
         if (document != null) G.FocusCodeEditor("code:" + document.Path);
     }
 
@@ -153,22 +154,26 @@ public sealed partial class MapEditor
 
     // ---- drawing ---------------------------------------------------------------------------------
 
-    /// <summary>The tab strip above the view: the 3D scene, then the open files.</summary>
+    /// <summary>The tab strip above the view: the 3D scene, the agents terminal, then the open files.</summary>
     private void DrawCodeTabs(UiRect area)
     {
         var g = G;
         if (g.Begin("CodeTabs", area, WindowFlags.Fixed | WindowFlags.Panel | WindowFlags.NoScroll))
         {
-            var labels = new List<string> { "Scene##view" };
-            var icons = new List<IconKind> { IconKind.Scene };
+            var labels = new List<string> { "Scene##view", "Agents##view" };
+            var icons = new List<IconKind> { IconKind.Scene, IconKind.Code };
             foreach (var document in _documents)
             {
                 labels.Add($"{document.Name}{(document.Buffer.IsModified ? " *" : "")}##{document.Path}");
                 icons.Add(document.IsShader ? IconKind.Image : IconKind.Script);
             }
-            int selected = _activeDocument == null ? 0 : _documents.IndexOf(_activeDocument) + 1;
+            int selected = _agentsFront ? 1 : _activeDocument == null ? 0 : _documents.IndexOf(_activeDocument) + 2;
             int chosen = g.TabBar("codetabs", labels, selected, icons, flush: true);
-            if (chosen != selected) Show(chosen == 0 ? null : _documents[chosen - 1]);
+            if (chosen != selected)
+            {
+                if (chosen == 1) ShowAgents();
+                else Show(chosen == 0 ? null : _documents[chosen - 2]);
+            }
         }
         g.End();
     }

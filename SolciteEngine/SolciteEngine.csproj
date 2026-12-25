@@ -95,6 +95,9 @@
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" Publish="true" Condition="'$(Configuration)' != 'Game'" />
         <!-- Autocomplete in the code editor: Roslyn's own completion service (editor only, like the compiler above) -->
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" Version="4.14.0" PrivateAssets="all" Publish="true" Condition="'$(Configuration)' != 'Game'" />
+        <!-- The Agents tab: a pseudo-terminal (ConPTY / forkpty) and a terminal emulator (editor only) -->
+        <PackageReference Include="Porta.Pty" Version="1.0.7" PrivateAssets="all" Publish="true" Condition="'$(Configuration)' != 'Game'" />
+        <PackageReference Include="XtermSharp.Net" Version="0.2.31" PrivateAssets="all" Publish="true" Condition="'$(Configuration)' != 'Game'" />
         <!-- 2D vector graphics and real font rendering for the UI (the Linux native part is a separate package) -->
         <PackageReference Include="SkiaSharp" Version="3.119.4" />
         <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />

@@ -11,6 +11,9 @@
 
     <ItemGroup>
         <!-- The code editor's highlighter reads scripts with Roslyn, which the engine keeps to itself (PrivateAssets) -->
+        <!-- The Agents tab's libraries: the editor references them privately, and the tests run a shell -->
+        <PackageReference Include="Porta.Pty" Version="1.0.7" />
+        <PackageReference Include="XtermSharp.Net" Version="0.2.31" />
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" Version="4.14.0" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
         <PackageReference Include="xunit" Version="2.9.2" />

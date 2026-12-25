@@ -372,12 +372,19 @@ public sealed partial class MapEditor
         int width = Math.Clamp(OptInt(args, "width") ?? 1024, 64, 1920);
         var names = Strings(args, "objects");
         long since = Log.LastId;
+        // The window's picture should show the game, not the terminal in front of it: it comes back after the picture
+        bool restoreAgents = screenshot && ui && _agentsFront;
+        if (restoreAgents) Show(null);
 
         var done = new TaskCompletionSource<Task<McpReply>>(TaskCreationOptions.RunContinuationsAsynchronously);
         _window.Game.Simulated.After(seconds, () =>
         {
             // On the editor's thread: the scene is read and the picture asked for here
-            try { done.TrySetResult(Observe(names, since, screenshot, ui, width)); }
+            try
+            {
+                done.TrySetResult(Observe(names, since, screenshot, ui, width));
+                if (restoreAgents) _window.Game.Simulated.After(0.1f, () => { if (!CodeMode) ShowAgents(); });
+            }
             catch (Exception e) { done.TrySetException(e); }
         });
         return done.Task.Unwrap();

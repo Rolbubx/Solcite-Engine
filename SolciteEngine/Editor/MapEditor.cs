@@ -342,7 +342,7 @@ public sealed partial class MapEditor : IDisposable
         if (CodeMode)
         {
             // the scene is behind the file: only Ctrl+S, which saves the file in front
-            if (ctrl && letter == "S") SaveDocument(_activeDocument!);
+            if (ctrl && letter == "S" && _activeDocument != null) SaveDocument(_activeDocument);
             return;
         }
         if (ctrl && letter == "Z")
@@ -659,7 +659,7 @@ public sealed partial class MapEditor : IDisposable
         bool edited = _documents.Any(d => d.Buffer.IsModified && !d.IsShader);
         if (!SaveDocuments()) return;
         if (edited && Settings.AutoCompile && !CompileScripts(announceSuccess: true)) return;
-        Show(null);
+        if (_activeDocument != null) Show(null);   // the Agents tab stays: the agent is often the one who plays
         LeaveColliderEditing();
         CommitHistory();
         _snapshot.Clear();
@@ -1127,6 +1127,7 @@ public sealed partial class MapEditor : IDisposable
         Settings.Save(Paths);
         EndCollab("Collaboration stopped: the editor is closing.");
         _mcp?.Dispose();
+        _agent?.Dispose();
         Scripts.Dispose();
         _completion.Dispose();
         // The open scene is disposed by the window, the others here. Gizmo, markers and ring are objects of the open scene.

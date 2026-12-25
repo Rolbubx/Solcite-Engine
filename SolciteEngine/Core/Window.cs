@@ -384,7 +384,7 @@ public sealed class Window : GameWindow
         Game.Simulated.Step(dt);
 
         // The D-pad and A work the game's menus (before the scripts, so a press the menus use stays theirs).
-        if (Editor == null || (Editor.Playing && !Editor.CodeMode))
+        if (Editor == null || (Editor.Playing && (!Editor.CodeMode || Game.Simulated.Gamepad != null)))
             GameUi.Navigate(Game.Gamepad, Viewport, Game.Paused);
 
         // A menu in the game UI asked for the mouse: let go of the captured cursor.

@@ -17,6 +17,21 @@ with git. Ports: 8777 (TCP) and 8778 (UDP).
 
 **The connection is not encrypted.** Use a LAN, a VPN or an SSH tunnel.
 
+## Agents tab
+
+Above the view, **Agents** opens a terminal in your project's folder and starts [Claude Code](https://claude.com/claude-code)
+in it, already connected to the editor's MCP server (which is started if needed). Claude Code must be installed and
+signed in. When it ends you are left in your shell; **Restart** starts over.
+
+> ⚠️ Experimental. The agent can run **any C# code** on your computer through the editor.
+
+| Keys | Effect |
+|---|---|
+| Shift+Enter | new line in Claude Code |
+| Ctrl+C | copy the selection, or interrupt when nothing is selected |
+| Ctrl+V | paste text |
+| Mouse wheel | scroll back |
+
 ## AI clients (MCP server)
 
 > ⚠️ Experimental. A client with the token can run **any C# code** on your computer. Keep it secret and stop the

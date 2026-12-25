@@ -65,7 +65,7 @@ public sealed partial class MapEditor
         var bottom = new UiRect(0f, size.Y - _bottomHeight, right.X, _bottomHeight);
         var left = new UiRect(0f, bodyTop, _leftWidth, bottom.Y - bodyTop);
         var centre = new UiRect(left.Right, bodyTop, right.X - left.Right, left.Height);
-        float tabs = _documents.Count > 0 ? CodeTabsHeight : 0f;   // the tabs show once a file is open
+        float tabs = CodeTabsHeight;
         _window.Viewport = new UiRect(centre.X, centre.Y + tabs, centre.Width, centre.Height - tabs);
 
         const WindowFlags dock = WindowFlags.Fixed | WindowFlags.Panel;
@@ -91,8 +91,11 @@ public sealed partial class MapEditor
         g.End();
 
         DrawBottomPanel(bottom, dock);
-        if (_documents.Count > 0) DrawCodeTabs(centre.WithHeight(CodeTabsHeight));
+        if (WantsMenu("agents")) ShowAgents();
+        DrawCodeTabs(centre.WithHeight(CodeTabsHeight));
         DrawCodeEditor(_window.Viewport);   // over the 3D view while a file is in front
+        _agent?.Pump();   // read even while the tab is behind, so that the program never waits
+        DrawAgents(_window.Viewport);
 
         g.Splitter("left", new UiRect(left.Right - SplitterThickness * 0.5f, bodyTop, SplitterThickness, left.Height), true, ref _leftWidth, 220f, size.X * 0.4f, 1f);
         g.Splitter("right", new UiRect(right.X - SplitterThickness * 0.5f, bodyTop, SplitterThickness, bodyHeight), true, ref _rightWidth, 260f, size.X * 0.45f, -1f);
