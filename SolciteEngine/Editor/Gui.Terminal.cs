@@ -132,7 +132,7 @@ public sealed partial class Gui
             {
                 if (run.Length == 0) return;
                 text.Color = runColour;
-                canvas.DrawText(run.ToString(), x0 + runStart * cell, y + baseline, SKTextAlign.Left, font, text);
+                canvas.DrawText(run.ToString(), x0 + runStart * cell, y + baseline, run.Length * cell, font, text);
                 run.Clear();
             }
 
@@ -164,7 +164,7 @@ public sealed partial class Gui
                     Flush();
                     if (at.Width == 0 || glyph.Length == 0) continue;   // the second half of a wide character
                     text.Color = fore;
-                    canvas.DrawText(glyph, x0 + column * cell, y + baseline, SKTextAlign.Left, FontFor(font, char.ConvertToUtf32(glyph, 0)), text);
+                    canvas.DrawText(glyph, x0 + column * cell, y + baseline, width * cell, FontFor(font, char.ConvertToUtf32(glyph, 0)), text);
                 }
             }
             Flush();
