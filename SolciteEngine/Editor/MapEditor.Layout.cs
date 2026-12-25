@@ -335,6 +335,7 @@ public sealed partial class MapEditor
     private string SelectionName() =>
         SelectedLight != null ? $"Light: {SelectedLight.Name}"
         : SelectedWater != null ? $"Water: {SelectedWater.Name}"
+        : SelectedFluid != null ? $"Water: {SelectedFluid.Name}"
         : SelectedSound != null ? $"Sound: {SelectedSound.Name}"
         : Selected != null ? Selected.Name
         : SelectedUi != null ? $"UI: {SelectedUi.Name}"
@@ -397,6 +398,7 @@ public sealed partial class MapEditor
         if (g.Begin("##vpoverlay", vp, flags))
         {
             string hint = Playing ? $"PLAYING  {Scene.Name}" : UiMode ? "UI designer: click to select, drag to move, corner to resize"
+                : Tool == EditorTool.Terrain && _brush == BrushKind.Water ? WaterBrushHint
                 : Tool == EditorTool.Terrain ? "Terrain brush: left-drag to sculpt" : "RMB + WASD fly   F focus   Del delete   Ctrl+D duplicate";
             var chip = new UiRect(vp.X + 12f, vp.Bottom - 38f, g.MeasureText(hint, 12f, FontWeight.Medium) + 24f, 26f);
             g.PanelRect(chip, Playing ? new SKColor(220, 70, 70, 230) : new SKColor(20, 20, 20, 180), g.Theme.Rounding, SKColors.Transparent);
@@ -447,6 +449,12 @@ public sealed partial class MapEditor
             if (!Matches(water.Name)) continue;
             if (g.Selectable(water.Name + "##w" + water.GetHashCode(), water == SelectedWater, IconKind.Water)) SelectWater(water);
             if (g.LastItemDoubleClicked && water == SelectedWater) FocusSelection();
+        }
+        foreach (var fluid in Scene.Fluids.ToArray())
+        {
+            if (!Matches(fluid.Name)) continue;
+            if (g.Selectable(fluid.Name + "##f" + fluid.GetHashCode(), fluid == SelectedFluid, IconKind.Water)) SelectFluid(fluid);
+            if (g.LastItemDoubleClicked && fluid == SelectedFluid) FocusSelection();
         }
         foreach (var sound in Scene.Sounds.ToArray()) if (!IsAttachedHere(sound.Follow)) DrawSoundRow(sound);
 
@@ -654,6 +662,7 @@ public sealed partial class MapEditor
         if (g.MenuItem("Reflection probe", icon: IconKind.Sphere)) AddReflectionProbe();
         if (g.MenuItem("Irradiance volume", icon: IconKind.Cube)) AddIrradianceVolume();
         if (g.MenuItem("Water (lake)", icon: IconKind.Water)) AddWater();
+        if (g.MenuItem("Water (flowing)", icon: IconKind.Water)) AddFluid();
         if (g.MenuItem("Puddle##world", icon: IconKind.Water)) Spawn(Primitives.First(i => i.Kind == "puddle"), front);
         if (g.MenuItem("Decal##world", icon: IconKind.Image))
         {
@@ -663,6 +672,9 @@ public sealed partial class MapEditor
                 ? camera.Position + camera.Front * hit : front;
             Spawn(Primitives.First(i => i.Kind == "decal"), spot);
         }
+        foreach (var preset in Primitives.Where(i => i.Kind == "particles"))
+            if (g.MenuItem($"Particles: {preset.Name}", icon: IconKind.Light))
+                Spawn(preset, preset.Name == "Snow" ? front + new Vector3(0f, 8f, 0f) : front);
         if (g.MenuItem("Terrain", "T", icon: IconKind.Terrain))
         {
             // One terrain per scene: create it if there is none, otherwise pick it up for sculpting.
@@ -712,7 +724,8 @@ public sealed partial class MapEditor
         }
         if (Tool == EditorTool.Terrain && !Playing)
         {
-            DrawTerrainPanel();
+            if (_brush == BrushKind.Water && SelectedFluid != null) DrawFluidInspector(SelectedFluid);
+            else DrawTerrainPanel();
             return;
         }
         // A selected terrain shows its tools first, like Unity, then its object settings.
@@ -742,6 +755,7 @@ public sealed partial class MapEditor
         }
         else if (SelectedLight != null) DrawLightInspector(SelectedLight);
         else if (SelectedWater != null) DrawWaterInspector(SelectedWater);
+        else if (SelectedFluid != null) DrawFluidInspector(SelectedFluid);
         else if (SelectedSound is { } sound)
         {
             if (!Scene.Sounds.Contains(sound))

@@ -36,6 +36,8 @@ public sealed class RainEffect : SinglePassEffect
         shader.SetVector2("uTexel", new Vector2(1f / context.Width, 1f / context.Height));
         shader.SetVector3("uSunDir", context.Scene.Sun is { IsEmitting: true } s ? s.DirectionToSun : Vector3.UnitY);
 
+        RainMap.SetUniforms(shader, context.Scene.RainMap, unit: 2, context.Scene.WeatherTime);
+
         // Rain catches the sky's light: use the sun colour when there is one, a cool grey otherwise.
         var tint = context.Scene.Sun is { IsEmitting: true } sun ? sun.LightColor : new Vector3(0.6f, 0.65f, 0.75f);
         shader.SetVector3("uTint", Vector3.Lerp(new Vector3(0.7f, 0.75f, 0.85f), tint, 0.4f) * MathF.Max(context.Scene.LightDim, 0.35f));

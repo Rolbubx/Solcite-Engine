@@ -48,7 +48,7 @@ Effects before tone mapping (HDR):
 | `LensFlareEffect` | `Intensity Ghosts Dispersal Chroma Halo HaloRadius Streak Glow` |
 | `BloomEffect` | threshold, soft knee, intensity, radius, iterations |
 | `SunRaysEffect` | sun shafts and glare |
-| `RainEffect` | the rain you see |
+| `RainEffect` | the rain you see; it thins out under roofs, where floors also stay dry, gradually when a roof moves (nothing to set up; on macOS floors still get wet) |
 | `ChromaticAberrationEffect` (off in the editor) | `Strength` |
 
 Effects after tone mapping (LDR):
@@ -178,3 +178,19 @@ Place a **Puddle** (**+ > World**). Flat ground it touches turns wet and mirrors
 
 Effect classes live in the engine: derive from `SinglePassEffect` or `PostEffect`, put the shader in
 `Shaders/fx_<name>.frag` and add it in `Program.cs`. In a project, use a screen shader instead.
+
+## Particles
+
+Fire, smoke, sparks, fountains and snow: **+ > Particles** adds an emitter that already runs, in the editor too. Every
+setting of its `ParticleSystem` component is in the Inspector: how many and for how long, the shape they leave from,
+speed, gravity, wind, turbulence, bouncing on the ground, colour and size over their life, a texture or sprite sheet,
+additive or alpha blending, lit or glowing. Particles leave along the object's +Y axis, so rotate it to aim them.
+
+```csharp
+var sparks = ParticleSystem.Spawn(Scene, ParticlePreset.Sparks, new Vector3(0f, 1f, 0f));
+sparks.Loop = false;          // one burst
+```
+
+Add the component to any object to make it emit; tick `HideObject` if the object only marks the place. Particles are
+simulated on the CPU (up to 20,000 per emitter). They do not show in mirrors or probes, cast no shadows, are lit only
+by the sky and sun, and bounce only on terrain and a floor height.

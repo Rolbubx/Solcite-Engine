@@ -65,6 +65,9 @@ public sealed class GizmoTarget
         SetScale = scale => volume.Size = Vector3.ComponentMax(scale, new Vector3(0.5f)),
     };
 
+    /// <summary>What pours into flowing water, or drains it, moves.</summary>
+    public static GizmoTarget For(Core.Fluid.FluidSource source) => new(() => source.Position, p => source.Position = p);
+
     /// <summary>Water moves (the Y arrow changes its level) and scales: X and Z resize it, the height does nothing.</summary>
     public static GizmoTarget For(Water water) => new(() => water.Position, p => water.Position = p)
     {

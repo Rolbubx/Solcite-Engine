@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using System.Xml.Linq;
 using SolciteEngine.Core;
+using SolciteEngine.Core.Fluid;
 using SolciteEngine.Scripting;
 using SolciteEngine.UI;
 
@@ -25,6 +26,7 @@ public sealed class ApiReference
     {
         typeof(Script), typeof(Game), typeof(GameObject), typeof(Scene), typeof(GameTimer), typeof(RaycastHit),
         typeof(Sound), typeof(Rain), typeof(Sun), typeof(PointLight), typeof(CloudLayer), typeof(Camera), typeof(Water),
+        typeof(FluidVolume), typeof(FluidSource),
         typeof(Material), typeof(UiCanvas), typeof(UiElement), typeof(SolciteEngine.Player.Data.SaveData),
     };
 

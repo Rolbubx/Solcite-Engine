@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using OpenTK.Mathematics;
 using SolciteEngine.Core;
+using SolciteEngine.Core.Fluid;
 
 namespace SolciteEngine.Editor.Collab;
 
@@ -12,7 +13,7 @@ namespace SolciteEngine.Editor.Collab;
 /// operation that came from another machine. Applying a remote change also records it as already sent, so nothing
 /// echoes back. Conflicts: the last change the host relays wins. Runs on the editor's thread only.
 /// What is shared: objects (hierarchy, name, tag, transform, flags, material, texture, shader, scripts and their
-/// settings), point and spot lights, waters, and the environment (ambient, sun, sky, clouds, rain, grass, SAAIL). Terrains, sounds and the UI are not.
+/// settings), point and spot lights, waters (of the kind that flows: the water as it was last edited, each machine lets it settle), and the environment (ambient, sun, sky, clouds, rain, grass, SAAIL). Terrains, sounds and the UI are not.
 /// </summary>
 internal sealed class CollabSync
 {
@@ -26,6 +27,8 @@ internal sealed class CollabSync
 
     private static readonly HashSet<string> SlowObjectKeys = new()
         { "castShadow", "receiveShadow", "receiveDecals", "castReflection", "wireframe", "cullFace", "foliage", "collision", "prefab", "mat", "tex", "shader", "scripts" };
+
+    private static readonly string[] FluidBoxKeys = { "Position", "Width", "Depth", "CellSize" };   // sent together, as "box"
 
 
     public const string EnvId = "env";
@@ -97,6 +100,7 @@ internal sealed class CollabSync
         foreach (var light in scene.PointLights) Track(light, "point", seen, slow, ops);
         foreach (var light in scene.SpotLights) Track(light, "spot", seen, slow, ops);
         foreach (var water in scene.Waters) Track(water, "water", seen, slow, ops);
+        foreach (var fluid in scene.Fluids) Track(fluid, "fluid", seen, slow, ops);
 
         foreach (var e in _byNid.Values.Where(e => !seen.Contains(e)).ToList())
         {
@@ -155,7 +159,7 @@ internal sealed class CollabSync
         var adds = new JsonArray();
         foreach (var o in scene.Traverse())
             if (Syncable(scene, o) && _byTarget.TryGetValue(o, out var e)) adds.Add(AddOp(e));
-        foreach (var light in scene.PointLights.Cast<object>().Concat(scene.SpotLights).Concat(scene.Waters))
+        foreach (var light in scene.PointLights.Cast<object>().Concat(scene.SpotLights).Concat(scene.Waters).Concat(scene.Fluids))
             if (_byTarget.TryGetValue(light, out var e)) adds.Add(AddOp(e));
 
         var env = new JsonObject();
@@ -182,6 +186,11 @@ internal sealed class CollabSync
             scene.Remove(water);
             water.Dispose();
         }
+        foreach (var fluid in scene.Fluids.ToList())
+        {
+            _removing(fluid);
+            scene.Remove(fluid);
+        }
         Reset();
         _grassData = "";
         _grassCount = _grassSeen = -1;
@@ -202,7 +211,7 @@ internal sealed class CollabSync
                 case "del": ApplyDel(op); break;
             }
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or FormatException or InvalidCastException or IOException or KeyNotFoundException)
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or FormatException or InvalidCastException or IOException or InvalidDataException or KeyNotFoundException)
         {
             _say($"Collaboration: could not apply a change ({e.Message}).", true);
         }
@@ -255,6 +264,15 @@ internal sealed class CollabSync
                 Rebase(e, null);
                 break;
             }
+            case "fluid":
+            {
+                var fluid = new FluidVolume(0f, 0f, 0f, 1f, 1f);
+                var e = Register(fluid, nid, kind);
+                ApplyFields(e, fields);
+                scene.Add(fluid);
+                Rebase(e, null);
+                break;
+            }
         }
     }
 
@@ -298,6 +316,11 @@ internal sealed class CollabSync
                 _removing(w);
                 scene.Remove(w);
                 w.Dispose();
+                break;
+            case FluidVolume f:
+                Unregister(e);
+                _removing(f);
+                scene.Remove(f);
                 break;
         }
     }
@@ -470,6 +493,17 @@ internal sealed class CollabSync
                     if (p.Name != "FollowOffset" && p.Name != "FollowDirection" && ToNode(p.Value) is { } node) d[p.Name] = node;
                 break;
 
+            case FluidVolume fluid:
+                d["name"] = fluid.Name;
+                d["box"] = new JsonArray(fluid.Position.X, fluid.Position.Y, fluid.Position.Z, fluid.Width, fluid.Depth, fluid.CellSize);
+                foreach (var p in ParameterAccess.Describe(fluid))
+                    if (!FluidBoxKeys.Contains(p.Name) && ToNode(p.Value) is { } node) d[p.Name] = node;
+                var sources = new JsonArray();
+                foreach (var source in fluid.Sources) sources.Add(Params(source));
+                d["sources"] = sources;
+                if (slow) d["water"] = fluid.CaptureWater().Text;   // last: it is for this box
+                break;
+
             case Water water:
                 d["name"] = water.Name;
                 foreach (var p in ParameterAccess.Describe(water))
@@ -501,13 +535,14 @@ internal sealed class CollabSync
                 {
                     case GameObject o: ApplyObjectField(o, key, node); break;
                     case Light l: ApplyLightField(l, key, node); break;
+                    case FluidVolume f: ApplyFluidField(f, key, node); break;
                     case Water w:
                         if (key == "name") w.Name = Str(node);
                         else ParameterAccess.TrySet(w, key, FromNode(node));
                         break;
                 }
             }
-            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException or InvalidCastException or IOException)
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException or InvalidCastException or IOException or InvalidDataException)
             {
                 _say($"Collaboration: could not apply '{key}' ({ex.Message}).", true);
             }
@@ -566,6 +601,29 @@ internal sealed class CollabSync
     {
         if (key == "name") l.Name = Str(node);
         else ParameterAccess.TrySet(l, key, FromNode(node));
+    }
+
+    private static void ApplyFluidField(FluidVolume f, string key, JsonNode node)
+    {
+        switch (key)
+        {
+            case "name": f.Name = Str(node); break;
+            case "box":
+                var box = node.AsArray().Select(F).ToArray();
+                f.SetBox(new Vector3(box[0], box[1], box[2]), box[3], box[4], box[5]);
+                break;
+            case "sources":
+                f.Sources.Clear();
+                foreach (var values in node.AsArray().OfType<JsonObject>())
+                {
+                    var source = new FluidSource();
+                    foreach (var (name, value) in values) ParameterAccess.TrySet(source, name, FromNode(value));
+                    f.Sources.Add(source);
+                }
+                break;
+            case "water": f.LoadWater(Str(node)); break;
+            default: ParameterAccess.TrySet(f, key, FromNode(node)); break;
+        }
     }
 
     private void ApplyTexture(GameObject o, string reference)
@@ -713,7 +771,8 @@ internal sealed class CollabSync
     /// <summary>After applying remote values: remember what the entity looks like now as already sent (all of it when <paramref name="applied"/> is null).</summary>
     private void Rebase(Entity e, JsonObject? applied)
     {
-        bool slow = applied == null || e.Target is GameObject && applied.Any(kv => SlowObjectKeys.Contains(kv.Key));
+        bool slow = applied == null ||
+                    e.Target is GameObject && applied.Any(kv => SlowObjectKeys.Contains(kv.Key)) || e.Target is FluidVolume && applied.ContainsKey("water");
         var now = Fields(e, slow);
         foreach (var (key, node) in now)
             if (applied == null || applied.ContainsKey(key)) e.Sent[key] = node.ToJsonString();

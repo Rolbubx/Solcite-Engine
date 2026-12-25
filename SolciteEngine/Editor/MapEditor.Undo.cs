@@ -109,6 +109,9 @@ public sealed partial class MapEditor
         if (SelectedLight is ReflectionProbe probe && !Scene.ReflectionProbes.Contains(probe)) SelectLight(null);
         if (SelectedLight is IrradianceVolume volume && !Scene.IrradianceVolumes.Contains(volume)) SelectLight(null);
         if (SelectedWater != null && !Scene.Waters.Contains(SelectedWater)) SelectWater(null);
+        if (SelectedFluid != null && !Scene.Fluids.Contains(SelectedFluid)) SelectFluid(null);
+        if (SelectedSource != null && SelectedFluid?.Sources.Contains(SelectedSource) != true) SelectedSource = null;
+        _fluidBox = null;
         if (SelectedSound != null && !Scene.Sounds.Contains(SelectedSound)) SelectedSound = null;
         if (GrassSelected && Scene.Grass == null) GrassSelected = false;
         if (SelectedUi != null && !_window.GameUi.Traverse().Contains(SelectedUi)) SelectUi(null);

@@ -183,6 +183,7 @@ public sealed partial class MapEditor
             _snapshot[obj] = (obj.Position, obj.Rotation, obj.Scale, obj.Enabled, obj.Visible);
             _existedAtPlay.Add(obj);
         }
+        _playedWater[scene] = scene.Fluids.Select(f => (f, f.CaptureWater())).ToArray();
     }
 
     /// <summary>Game.LoadScene while playing in the editor: switch to the edited scene (restored on Stop) instead of building a copy.</summary>

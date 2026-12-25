@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stop hook: when Claude finishes a turn, commit the changes to tracked files and push them to a branch.
-# Rules (CLAUDE.md): never push to main/master, never force, never add a new file (that needs the owner's OK).
+# Rules (CLAUDE.md): never push to main/master, never force, this hook commits tracked files only (new ones are added by hand).
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 

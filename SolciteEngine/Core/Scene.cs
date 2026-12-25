@@ -42,6 +42,12 @@ public sealed class Scene : IDisposable
     /// <summary>Volumes of water that flows (see <see cref="FluidVolume"/>).</summary>
     public IReadOnlyList<FluidVolume> Fluids => _fluids;
 
+    /// <summary>The editor: flowing water meets the ground and settles while nothing else is simulated (the sources stay closed).</summary>
+    internal bool EditWater { get; set; }
+
+    /// <summary>With <see cref="EditWater"/>: it only meets the ground, and stands still.</summary>
+    internal bool HoldWater { get; set; }
+
     public Sun? Sun { get; set; }
     public List<PointLight> PointLights { get; } = new();
 
@@ -135,6 +141,9 @@ public sealed class Scene : IDisposable
 
     /// <summary>How hard it rains right now, 0..1 (from <see cref="Rain"/>).</summary>
     public float RainAmount => Rain?.Amount ?? 0f;
+
+    /// <summary>What shelters from the rain this frame, set by the renderer; null while dry.</summary>
+    internal RainMap? RainMap { get; set; }
 
     /// <summary>How wet the surfaces are, 0..1. Rises while it rains and slowly dries afterwards.</summary>
     public float Wetness { get; private set; }
@@ -433,27 +442,35 @@ public sealed class Scene : IDisposable
         foreach (var obj in _updateBuffer) obj.Update(deltaTime);
         foreach (var obj in _updateBuffer) obj.LateUpdate(deltaTime); // cameras follow where things ended up
 
-        if (_fluids.Count > 0 && Simulate)
+        if (_fluids.Count > 0 && (Simulate || EditWater))
         {
             (_fluidWorld ??= new FluidWorld(this)).Sync();   // after everything moved, so the water meets things where they are
-            foreach (var fluid in _fluids) fluid.Update(deltaTime);
+            if (Simulate || !HoldWater)
+                foreach (var fluid in _fluids) if (fluid.Enabled) fluid.Update(deltaTime, pour: Simulate);
         }
+
+        // Also while editing, so an emitter shows what it does
+        CollectEnabled(_emitterBuffer);
+        foreach (var obj in _emitterBuffer)
+            if (obj.GetScript<Scripting.ParticleSystem>() is { Enabled: true } particles) particles.Simulate(deltaTime, Terrains);
 
         // Also while editing: the wind blows like the water moves
         foreach (var obj in Traverse()) obj.UpdateFoliage(Wind, WeatherTime, ViewPosition);
 
         // Things that move (driven by a script or OnUpdate) splash into water and leave wakes behind them.
-        if (_waters.Count > 0 && Simulate)
+        if (_waters.Count + _fluids.Count > 0 && Simulate)
         {
             _moverBuffer.Clear();
             foreach (var obj in Traverse())
-                if (obj.Enabled && !obj.EditorOnly && (obj.Scripts.Count > 0 || obj.OnUpdate != null) && obj.Model.Parts.Count > 0)
+                if (obj.Enabled && !obj.EditorOnly && !obj.IsPuddle && (obj.Scripts.Count > 0 || obj.OnUpdate != null) && obj.Model.Parts.Count > 0)
                     _moverBuffer.Add(obj);
             foreach (var water in _waters) if (water.Enabled) water.TrackMovers(_moverBuffer, deltaTime);
+            foreach (var fluid in _fluids) if (fluid.Enabled) fluid.TrackMovers(_moverBuffer, deltaTime);
         }
     }
 
     private readonly List<GameObject> _moverBuffer = new();
+    private readonly List<GameObject> _emitterBuffer = new();
 
     /// <summary>The water whose surface covers (x, z) of <paramref name="position"/> (the highest one if several do), or null.</summary>
     public Water? WaterAt(Vector3 position)
@@ -463,6 +480,43 @@ public sealed class Scene : IDisposable
             if (water.Enabled && water.Contains(position.X, position.Z) && (found == null || water.Level > found.Level))
                 found = water;
         return found;
+    }
+
+    /// <summary>The volume of flowing water with water under <paramref name="position"/> (the highest if several have), or null.</summary>
+    public FluidVolume? FluidAt(Vector3 position)
+    {
+        FluidVolume? found = null;
+        float highest = float.MinValue;
+        foreach (var fluid in _fluids)
+        {
+            if (!fluid.Enabled || !fluid.TryGetSurface(position, out float surface) || surface <= highest) continue;
+            highest = surface;
+            found = fluid;
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The water at a point, of either kind: a sea or lake (<see cref="Water"/>, waves included) or water that flows
+    /// (<see cref="FluidVolume"/>). <paramref name="surface"/> is the height of its surface, over or under the point, and
+    /// <paramref name="flow"/> its current in m/s along x and z. False if there is none over or under the point.
+    /// </summary>
+    public bool TryGetWater(Vector3 position, out float surface, out Vector2 flow)
+    {
+        surface = float.MinValue;
+        flow = Vector2.Zero;
+        if (FluidAt(position) is { } fluid)
+        {
+            fluid.TryGetSurface(position, out surface);
+            flow = fluid.GetVelocity(position);
+        }
+        if (WaterAt(position) is { } water)
+        {
+            float height = water.GetHeightAt(position.X, position.Z);
+            bool below = water.UnderwaterDepth > 0f && position.Y < water.Level - water.UnderwaterDepth;   // in a cellar under it
+            if (!below && height > surface) (surface, flow) = (height, Vector2.Zero);
+        }
+        return surface > float.MinValue;
     }
 
     private static float MoveToward(float value, float target, float maxStep) =>

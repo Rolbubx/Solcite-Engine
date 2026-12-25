@@ -131,6 +131,14 @@ uniform sampler2D uPuddleReflection;
 uniform vec2 uScreenSize;
 uniform float uPuddleLevel;
 
+// Dry under a roof (not on GPUs without a texture unit left for the map)
+#ifdef RAIN_MAP_IN_LIT
+#include "rain_map.glsl"
+#else
+float rainReaches(vec3 p) { return 1.0; }
+float rainReachesSoft(vec3 p) { return 1.0; }
+#endif
+
 // Puddle objects placed in the scene
 uniform int uPlacedCount;
 uniform vec4 uPlacedCenter[16];   // xyz = middle, w = how far up and down it reaches
@@ -444,6 +452,7 @@ void main()
         vec3 ng = normalize(fs.normal);
         if (!SURFACE_FRONT) ng = -ng;
         float flatness = smoothstep(0.85, 0.97, ng.y);
+        float open = rainReachesSoft(fs.worldPos + ng * 0.15);   // off the surface: a wall under open sky stays wet
         float pn = puddleNoise(fs.worldPos.xz);
         float level = 0.62 - 0.3 * uWetness;                       // puddles spread as it keeps raining
         // The shoreline is exactly one pixel wide however close or far you are (fwidth), so it never looks soft
@@ -453,11 +462,11 @@ void main()
         float change = fwidth(pn);
 #endif
         float edge = change * 1.1 + 0.0005;
-        puddle = smoothstep(level - edge, level + edge, pn) * flatness * smoothstep(0.08, 0.5, uWetness);   // they shrink and vanish as the ground dries
+        puddle = smoothstep(level - edge, level + edge, pn) * flatness * smoothstep(0.08, 0.5, uWetness) * open;   // they shrink and vanish as the ground dries
         // How deep the water is: nothing at the shore, full in the middle of the puddle (a dip fills from the bottom)
         puddleDepth = smoothstep(level, level + 0.14, pn) * puddle;
         float rim = smoothstep(level - 0.16, level, pn) * (1.0 - puddle) * flatness;               // damp ground that fades out round each puddle
-        wetAmt = max(uWetness * (1.0 - puddle), rim * uWetness);
+        wetAmt = max(uWetness * (1.0 - puddle), rim * uWetness) * open;
 
         // Wet ground is darker; the ground under deeper water darker still (more water, more absorbed light)
         albedo *= (1.0 - 0.4 * wetAmt) * mix(1.0, mix(0.62, 0.38, puddleDepth), puddle);
@@ -497,7 +506,7 @@ void main()
     {
         float damp = placedDamp * (1.0 - max(puddle, placed));
         albedo *= (1.0 - 0.4 * damp) * mix(1.0, mix(0.62, 0.38, placedDeep), max(placed - puddle, 0.0));
-        vec2 slope = rainRipples(fs.worldPos.xz, uWeatherTime, uRainAmount);
+        vec2 slope = rainRipples(fs.worldPos.xz, uWeatherTime, uRainAmount * rainReaches(fs.worldPos + vec3(0.0, 0.15, 0.0)));
         n = normalize(mix(n, normalize(vec3(-slope.x * 1.6, 1.0, -slope.y * 1.6)), placed));
         shin = mix(shin, 400.0, clamp(damp * 0.8 + placed, 0.0, 1.0));
         specColor = mix(specColor * (1.0 + 2.0 * damp), vec3(1.5), placed);

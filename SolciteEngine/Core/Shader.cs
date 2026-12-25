@@ -27,7 +27,7 @@ public sealed class Shader : IDisposable
     {
         _vertPath = vertPath;
         _fragPath = fragPath;
-        _versionHeader = GraphicsApi.EngineGlsl + LightBuffer.Defines + SaailDetail.Defines + defines;
+        _versionHeader = GraphicsApi.EngineGlsl + LightBuffer.Defines + SaailDetail.Defines + RainMap.Defines + defines;
         Name = Path.GetFileNameWithoutExtension(fragPath);
         Handle = Build(ReadSource(vertPath), ReadSource(fragPath), Name, _versionHeader)
                  ?? throw new InvalidOperationException($"Shader '{Name}' failed to compile (see log).");
@@ -36,7 +36,7 @@ public sealed class Shader : IDisposable
     private Shader(bool custom, string name, string vertSource, string fragSource)
     {
         Name = name;
-        _versionHeader = GraphicsApi.CustomGlsl + LightBuffer.Defines + SaailDetail.Defines;
+        _versionHeader = GraphicsApi.CustomGlsl + LightBuffer.Defines + SaailDetail.Defines + RainMap.Defines;
         Handle = Build(vertSource, fragSource, name, _versionHeader)
                  ?? throw new InvalidOperationException($"Shader '{name}' failed to compile (see log).");
     }
@@ -44,7 +44,7 @@ public sealed class Shader : IDisposable
     private Shader(string name, string defines, params (ShaderType Type, string Path)[] stages)
     {
         Name = name;
-        _versionHeader = GraphicsApi.EngineGlsl + LightBuffer.Defines + SaailDetail.Defines + defines;
+        _versionHeader = GraphicsApi.EngineGlsl + LightBuffer.Defines + SaailDetail.Defines + RainMap.Defines + defines;
         Handle = Build(Name, _versionHeader, stages.Select(s => (s.Type, ReadSource(s.Path))).ToArray())
                  ?? throw new InvalidOperationException($"Shader '{Name}' failed to compile (see log).");
     }

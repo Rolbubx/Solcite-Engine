@@ -163,6 +163,7 @@ public sealed partial class MapEditor : IDisposable
         VolumeSelected = false;
         EnvironmentSelected = false;
         SelectedWater = null;
+        SelectFluid(null);
         SelectedSound = null;
         GrassSelected = false;
         SelectedUi = null;
@@ -246,6 +247,8 @@ public sealed partial class MapEditor : IDisposable
     {
         if (Playing || UiMode) return null;
         if (SelectedWater != null) return GizmoTarget.For(SelectedWater);
+        if (SelectedSource != null) return GizmoTarget.For(SelectedSource);
+        if (SelectedFluid != null) return FluidBoxTarget();
         return SelectedLight switch
         {
             PointLight p => GizmoTarget.For(p),
@@ -291,6 +294,11 @@ public sealed partial class MapEditor : IDisposable
             SelectLight(light);
             return;
         }
+        if (PickSource(ray))
+        {
+            BeginFreeDragOf(ray);
+            return;
+        }
 
         if (_editingColliders)
         {
@@ -302,12 +310,12 @@ public sealed partial class MapEditor : IDisposable
         if (PickWater(ray, out float waterDistance) is { } water && (hit == null || waterDistance < hitDistance))
         {
             SelectWater(water);
-            if (Tool is EditorTool.Select or EditorTool.Move)
-            {
-                _pressRay = ray;
-                _pressMouse = _window.MousePosition;
-                _freeDragPending = true;
-            }
+            BeginFreeDragOf(ray);
+            return;
+        }
+        if (PickFluid(ray, hit == null ? float.MaxValue : hitDistance) is { } fluid)
+        {
+            SelectFluid(fluid);   // dragging it would move the edges of the volume, not the water: use the gizmo for that
             return;
         }
 
@@ -327,7 +335,17 @@ public sealed partial class MapEditor : IDisposable
             Selected = null;
             SelectLight(null);
             SelectWater(null);
+            SelectFluid(null);
         }
+    }
+
+    /// <summary>Pressed on something that was just selected: dragging slides it around (Select and Move tools).</summary>
+    private void BeginFreeDragOf(Ray ray)
+    {
+        if (Tool is not (EditorTool.Select or EditorTool.Move)) return;
+        _pressRay = ray;
+        _pressMouse = _window.MousePosition;
+        _freeDragPending = true;
     }
 
     public void OnKeyDown(Keys key)
@@ -405,6 +423,18 @@ public sealed partial class MapEditor : IDisposable
             Say($"Deleted '{water.Name}'.");
             SelectWater(null);
         }
+        else if (SelectedSource is { } source)
+        {
+            SelectedFluid!.Sources.Remove(source);
+            Say("Deleted the source.");
+            SelectedSource = null;
+        }
+        else if (SelectedFluid is { } fluid)
+        {
+            Scene.Remove(fluid);
+            Say($"Deleted '{fluid.Name}'.");
+            SelectFluid(null);
+        }
         else if (GrassSelected && Scene.Grass is { } grass)
         {
             grass.Clear();
@@ -472,6 +502,17 @@ public sealed partial class MapEditor : IDisposable
         {
             center = SelectedWater.Position;
             radius = MathF.Max(SelectedWater.Width, SelectedWater.Depth) * 0.5f;
+        }
+        else if (SelectedSource != null)
+        {
+            center = SelectedSource.Position;
+            radius = MathF.Max(SelectedSource.Radius, 1f);
+        }
+        else if (SelectedFluid is { } fluid)
+        {
+            var middle = fluid.Position with { Y = fluid.Position.Y + 200f };
+            center = fluid.Position with { Y = fluid.TryGetSurface(middle, out float surface) ? surface : FluidGround(fluid.Position.X, fluid.Position.Z) ?? fluid.Position.Y };
+            radius = MathF.Max(fluid.Width, fluid.Depth) * 0.5f;
         }
         else if (SelectedLight != null)
         {
@@ -603,6 +644,7 @@ public sealed partial class MapEditor : IDisposable
             selectedVolume.GetBox(out var boxMin, out var boxMax);
             _colliderOutline.ShowBox(boxMin, boxMax, selectedVolume.Color);
         }
+        UpdateFluids(leftDown);
 
         // Gizmo (its handles only show for the move/rotate/scale tools, but the object can be dragged with any of them)
         var mode = ActiveGizmoMode;
@@ -675,6 +717,7 @@ public sealed partial class MapEditor : IDisposable
         _window.Game.ViewDetached = false;
         Playing = true;
         Scene.Simulate = true;
+        HideSourceMarkers();
         // Hide the light markers now: Editor.Update is not called while an offline render (Render) runs, so it would not do it.
         _markers.Update(_window.Camera, show: false, SelectedLight);
         Say("Playing: scripts run and the game UI works. Press Stop to restore the scene." +
@@ -716,6 +759,16 @@ public sealed partial class MapEditor : IDisposable
                 ScriptWorkspace.ReplaceScript(obj, script, script.GetType());
         }
         _snapshot.Clear();
+        foreach (var (scene, volumes) in _playedWater)
+        {
+            scene.Remove(scene.Fluids.Except(volumes.Select(v => v.volume)).ToArray());
+            foreach (var (volume, water) in volumes)
+            {
+                scene.Add(volume);
+                volume.RestoreWater(water);
+            }
+        }
+        _playedWater.Clear();
         RestoreUi();
         _window.GameUi.ShowCursor = false;
         _window.Game.Reset();   // timers, time scale, script lights, camera mode
@@ -839,6 +892,7 @@ public sealed partial class MapEditor : IDisposable
         };
         if (item.Kind == "puddle") MakePuddle(obj);
         else if (item.Kind == "decal") MakeDecal(obj);
+        else if (item.Kind == "particles") Scripting.ParticleSystem.Setup(obj, Enum.Parse<Scripting.ParticlePreset>(item.Name));
         else if (_editingColliders) MakeCollisionShape(obj);
         Scene.Add(obj);
         Selected = obj;

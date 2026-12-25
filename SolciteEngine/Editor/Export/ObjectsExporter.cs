@@ -102,6 +102,7 @@ public static class ObjectsExporter
             object? scriptDefaults = null;
             try { scriptDefaults = Activator.CreateInstance(type); } catch (MissingMethodException) { }
             if (script is Scripting.Decal decal) WriteDecal(context, w, obj, decal, scriptDefaults);
+            else if (script is Scripting.ParticleSystem particles) WriteParticles(context, w, obj, particles, scriptDefaults);
             else w.Initializer(script, scriptDefaults, closing: ");");
         }
 
@@ -161,6 +162,22 @@ public static class ObjectsExporter
             context.Warnings.Add($"'{obj.Name}': decal image '{path}' not found, so it was left out.");
             return "";
         }
+    }
+
+    /// <summary>An emitter's settings, with its image shipped like a decal's.</summary>
+    private static void WriteParticles(ExportContext context, CodeWriter w, GameObject obj, Scripting.ParticleSystem particles, object? defaults)
+    {
+        string texture = particles.Texture;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(texture))
+            {
+                particles.Texture = context.Assets.ShipFile(texture.Trim(), "Textures") ?? "";
+                if (particles.Texture.Length == 0) context.Warnings.Add($"'{obj.Name}': particle image '{texture}' not found, so it was left out.");
+            }
+            w.Initializer(particles, defaults, closing: ");");
+        }
+        finally { particles.Texture = texture; }
     }
 
     /// <summary>Ships a .shader file into Assets/Shaders, where the game's shader library finds it. False if it is not found.</summary>

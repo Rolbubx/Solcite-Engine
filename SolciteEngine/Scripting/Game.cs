@@ -1,4 +1,5 @@
 using SolciteEngine.Core;
+using SolciteEngine.Core.Fluid;
 using SolciteEngine.Utils;
 using OpenTK.Mathematics;
 using CursorState = OpenTK.Windowing.Common.CursorState;
@@ -263,10 +264,53 @@ public sealed class Game
     /// <summary>The water under (x, z) of <paramref name="position"/>, or null: ask it for <c>GetHeightAt</c>, or <c>Splash</c> it.</summary>
     public Water? WaterAt(Vector3 position) => Scene.WaterAt(position);
 
+    /// <summary>
+    /// The volume of flowing water with water under <paramref name="position"/>, or null: ask it for its depth or current,
+    /// <c>Push</c> it, or add a <c>FluidSource</c> to its <c>Sources</c>.
+    /// </summary>
+    public FluidVolume? FluidAt(Vector3 position) => Scene.FluidAt(position);
+
+    /// <summary>
+    /// Pours water that flows (1 = a cubic metre, 0.01 = a bucket) onto the ground under <paramref name="position"/>. The scene
+    /// needs a <see cref="FluidVolume"/> there. Returns how much was added: all of it, or 0 outside every volume.
+    /// </summary>
+    public float AddWater(Vector3 position, float cubicMetres, float radius = 0.5f)
+    {
+        foreach (var fluid in Scene.Fluids)
+            if (fluid.AddWater(position, cubicMetres, radius) is > 0f and var added) return added;
+        return 0f;
+    }
+
+    /// <summary>Takes water that flows away from around <paramref name="position"/>. Returns how much there was to take (m³).</summary>
+    public float RemoveWater(Vector3 position, float cubicMetres, float radius = 0.5f)
+    {
+        float removed = 0f;
+        foreach (var fluid in Scene.Fluids) removed += fluid.RemoveWater(position, cubicMetres - removed, radius);
+        return removed;
+    }
+
+    /// <summary>
+    /// The height of the water's surface over or under <paramref name="position"/>, of a sea (waves included) or of water that
+    /// flows. False if there is no water there.
+    /// </summary>
+    public bool TryGetWaterSurface(Vector3 position, out float height) => Scene.TryGetWater(position, out height, out _);
+
+    /// <summary>
+    /// How many metres <paramref name="position"/> is under water, 0 if it is not. At the feet of a character it is how deep
+    /// they stand in it; at the eyes, above 0 means they are under.
+    /// </summary>
+    public float WaterDepth(Vector3 position) =>
+        Scene.TryGetWater(position, out float surface, out _) ? MathF.Max(surface - position.Y, 0f) : 0f;
+
+    /// <summary>The current at <paramref name="position"/> in m/s (always level; zero in a sea, on dry land, and above or below the water).</summary>
+    public Vector3 WaterFlow(Vector3 position) =>
+        Scene.TryGetWater(position, out float surface, out var flow) && surface >= position.Y ? new Vector3(flow.X, 0f, flow.Y) : Vector3.Zero;
+
     /// <summary>Sends rings across the water at <paramref name="position"/> (nothing happens if there is no water there).</summary>
     public void Splash(Vector3 position, float strength = 1f)
     {
         if (Scene.WaterAt(position) is { } water) water.Splash(new Vector3(position.X, water.Level, position.Z), strength);
+        Scene.FluidAt(position)?.Splash(position, strength);
     }
 
     /// <summary>Base fog density per metre (0 = clear air, 0.002 = light haze, 0.01 = thick fog).</summary>

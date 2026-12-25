@@ -21,6 +21,8 @@ uniform vec3 uTint;         // colour of the light the drops catch (linear)
 uniform float uSplashes;    // brightness of the splashes where drops hit the ground
 uniform int uLayers;         // streak layers drawn (quality)
 
+#include "rain_map.glsl"
+
 const int LAYERS = 5;
 const float PERIOD = 5.0;   // vertical spacing of drops in a column, m
 
@@ -84,7 +86,8 @@ float rainLayer(vec3 dir, float R, float sceneDepth, float pixelAngle, float see
     // A glint where the drop catches the light: a short bright dot at the head of some drops
     float glint = smoothstep(0.05, 0.0, tail) * step(0.82, h2 + h * 0.3) * 1.8;
     float focus = mix(1.0, 0.45, nearness);
-    return body * line * coverage * focus * (0.3 + 0.7 * size * 0.8) * (1.0 + glint);
+    float drop = body * line * coverage * focus * (0.3 + 0.7 * size * 0.8) * (1.0 + glint);
+    return drop > 0.001 ? drop * rainReaches(uCameraPos + dir * t) : 0.0;   // fades out under a roof; looked up only where a drop shows
 }
 
 // Tiny crowns where drops hit the ground: bright blobs that bloom and fade in about 0.25 s
@@ -153,7 +156,7 @@ void main()
         vec3 wp = uCameraPos + dir * (sceneDepth / max(dot(dir, uFront), 1e-3));
         vec3 normal = normalize(cross(dFdx(wp), dFdy(wp)));
         if (normal.y < 0.0) normal = -normal;
-        color += uTint * groundSplashes(wp, normal, sceneDepth) * uSplashes * uIntensity;
+        color += uTint * groundSplashes(wp, normal, sceneDepth) * uSplashes * uIntensity * rainReaches(wp + normal * 0.1);
     }
 
     FragColor = vec4(color, 1.0);

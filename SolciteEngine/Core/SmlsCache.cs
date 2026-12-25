@@ -134,18 +134,19 @@ internal sealed class SmlsCache
     }
 
     /// <summary>The objects that can cast a shadow, each with its hash.</summary>
-    public static void Collect(IReadOnlyList<GameObject> objects, List<Caster> casters)
+    /// <param name="shelter">For the rain's map: every solid object, shadow or not, and its level of detail and pose do not count.</param>
+    public static void Collect(IReadOnlyList<GameObject> objects, List<Caster> casters, bool shelter = false)
     {
         casters.Clear();
         foreach (var obj in objects)
         {
             // What GameObject.DrawShadow draws
-            if (!obj.CastShadow || !obj.Visible || !obj.Enabled || obj.IsDestroyed || obj.IsPuddle || obj.HiddenShape) continue;
-            casters.Add(new Caster(obj, obj.Bounds, Hash(obj)));
+            if ((!obj.CastShadow && !shelter) || !obj.Visible || !obj.Enabled || obj.IsDestroyed || obj.IsPuddle || obj.HiddenShape) continue;
+            casters.Add(new Caster(obj, obj.Bounds, Hash(obj, shelter)));
         }
     }
 
-    private static ulong Hash(GameObject obj)
+    private static ulong Hash(GameObject obj, bool shelter)
     {
         ulong hash = Mix(0, RuntimeHelpers.GetHashCode(obj));
         Add(ref hash, obj.Transform.WorldMatrix);
@@ -154,7 +155,7 @@ internal sealed class SmlsCache
             var mesh = part.Mesh;
             hash = Mix(hash, RuntimeHelpers.GetHashCode(mesh));
             hash = Mix(hash, mesh.Revision);
-            hash = Mix(hash, mesh.LodFor(obj.LodError) * 2 + (obj.UsesGpuClusters(mesh) ? 1 : 0));
+            if (!shelter) hash = Mix(hash, mesh.LodFor(obj.LodError) * 2 + (obj.UsesGpuClusters(mesh) ? 1 : 0));
             var surface = obj.Surface(part.Material);
             if (surface.IsSolid) continue;
             hash = Mix(hash, RuntimeHelpers.GetHashCode(surface.Diffuse!));
@@ -162,7 +163,7 @@ internal sealed class SmlsCache
             Add(ref hash, surface.UvScale.X);
             Add(ref hash, surface.UvScale.Y);
         }
-        return obj.Pose is { } pose ? Mix(hash, pose.Revision) : hash;
+        return !shelter && obj.Pose is { } pose ? Mix(hash, pose.Revision) : hash;
     }
 
     /// <summary>
