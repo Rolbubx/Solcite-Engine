@@ -14,9 +14,12 @@ nav.features = Features
 nav.lighting = Lighting
 nav.preview = Preview
 nav.start = Get started
+nav.wiki = Wiki
 nav.github = GitHub ↗
 
 # --- Hero (top of page) ---
+hero.render = Rendered by SolciteEngine
+hero.render_alt = A sailboat passing a lighthouse at sunset, rendered by SolciteEngine
 hero.eyebrow = SolciteEngine · C# · .NET 8 · OpenGL
 hero.title1 = Build the world.
 hero.title2 = Ship the game.
@@ -75,10 +78,14 @@ stat4.label = Live scripting
 start.label = 04 / Get started
 start.title1 = One command
 start.title2 = is all it takes.
+start.need = Building from source needs the
+start.sdk = .NET 8 SDK
+start.runtime = The downloaded editor needs the .NET 8 runtime.
 start.download = Download the editor →
 start.cta = View on GitHub ↗
 
 # --- Footer ---
+start.wiki = Read the wiki ↗
 footer.credit = SolciteEngine · Rolbubx
 
 # --- Lighting section (SAAIL / ASAIL) ---
