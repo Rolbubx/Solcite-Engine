@@ -1,0 +1,104 @@
+# Solcite — all_texts.txt
+# One text per site component, as: key = value
+# To translate: only replace the part after the "=". Do not change the keys.
+# Lines starting with # are ignored. A value fits on a single line.
+# index.html reads this file on load (the site must be served over http, not opened as file://).
+
+
+# --- Page metadata ---
+meta.title = Solcite — 3D engine and map editor in C#
+meta.description = SolciteEngine: a 3D game engine and map editor in C#, on .NET 8 and OpenGL.
+
+# --- Navigation ---
+nav.features = Features
+nav.lighting = Lighting
+nav.preview = Preview
+nav.start = Get started
+nav.github = GitHub ↗
+
+# --- Hero (top of page) ---
+hero.eyebrow = SolciteEngine · C# · .NET 8 · OpenGL
+hero.title1 = Build the world.
+hero.title2 = Ship the game.
+hero.sub = A 3D engine and map editor in C#. Compose your scene, script it, then ship a game that only contains the runtime it needs.
+hero.cta_primary = Download →
+hero.cta_secondary = See the features
+hero.scroll = Scroll
+
+# --- Features section ---
+features.label = 01 / Features
+features.title1 = Everything you need,
+features.title2 = nothing more.
+features.lead = A complete editor, modern rendering and built-in physics, in a single C# project.
+
+# --- Feature cards ---
+feature1.tag = Editor
+feature1.title = Map editor
+feature1.text = Hierarchy, inspector, gizmos, terrain sculpting, prefabs, UI designer and live C# compilation.
+feature2.tag = Rendering
+feature2.title = SAAIL and ASAIL
+feature2.text = Real-time indirect light. ASAIL traces its rays through the scene's real triangles, with no ray tracing hardware.
+feature3.tag = Post-processing
+feature3.title = Image effects
+feature3.text = SSAO, screen-space global illumination, reflections, TAA, motion blur, bloom, depth of field and colour grading.
+feature4.tag = Optimization
+feature4.title = SAOS and SATS
+feature4.text = Heavy meshes are drawn at the detail you can see, and textures take about a quarter of the video memory.
+feature5.tag = Gameplay
+feature5.title = Physics and collisions
+feature5.text = BepuPhysics rigid bodies, joints, raycasts, navmesh and A* pathfinding. Xbox, PlayStation and Switch controllers.
+feature6.tag = Shipping
+feature6.title = Lean builds
+feature6.text = A shipped game contains the game and the engine runtime, never the editor. Windows, Linux and macOS.
+
+# --- Preview section ---
+preview.label = 03 / Preview
+preview.title1 = Light,
+preview.title2 = in real time.
+preview.lead = SAAIL bounces light through the whole scene, with nothing to bake. One checkbox.
+preview.image_alt = A villa with a pool at sunset, lit by SAAIL
+preview.tag1 = SAAIL
+preview.tag2 = Nothing to bake
+preview.tag3 = Made in code
+
+# --- Figures ---
+stat1.value = .NET 8
+stat1.label = Runtime
+stat2.value = GL 4.1
+stat2.label = OpenGL core
+stat3.value = 3
+stat3.label = Win · Linux · macOS
+stat4.value = C#
+stat4.label = Live scripting
+
+# --- Get started section ---
+start.label = 04 / Get started
+start.title1 = One command
+start.title2 = is all it takes.
+start.download = Download the editor →
+start.cta = View on GitHub ↗
+
+# --- Footer ---
+footer.credit = SolciteEngine · Rolbubx
+
+# --- Lighting section (SAAIL / ASAIL) ---
+light.label = 02 / Lighting
+light.title1 = Open a window,
+light.title2 = the room lights up.
+light.intro = Real-time bounced light all around the camera. Nothing to bake, no box to place: tick one checkbox and keep working.
+saail.point1 = Rooms light themselves, and colours rub off from one surface to the next.
+saail.point2 = Change anything live: knock down a wall, drag the sun to sunset.
+saail.point3 = Reaches from 20 to 1000 m around the camera. Runs on OpenGL 4.1, best on 4.3.
+saail.name = SAAIL
+saail.lead = Solcite Adaptive Approximate Indirect Lighting. For games that must run on many GPUs and large outdoor worlds.
+asail.point1 = Rays travel through your scene's real triangles, with no ray tracing hardware.
+asail.point2 = 40% less error than SAAIL on a sunlit test room, against a path traced reference.
+asail.point3 = Soft shadows with a true shape, and normal maps catch indirect light. Needs OpenGL 4.3.
+asail.name = ASAIL
+asail.lead = Advanced Solcite Approximate Indirect Lighting. For interiors, close-ups and renders.
+compare.without = Without
+compare.saail = SAAIL
+compare.asail = ASAIL
+light.room = Same room, same sun, no lamps. SSAO, SSGI and other lighting effects off.
+light.library = A library lit by one window. Models and textures from Poly Haven (CC0); the haze sky light is turned down with a small engine change.
+light.forest = Rain, fog, water and foliage. Too many triangles here for all of them to be in ASAIL's rays. Poly Haven models (CC0), adapted.
