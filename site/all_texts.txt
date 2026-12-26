@@ -1,66 +1,66 @@
 # Solcite — all_texts.txt
-# Un texte par composant du site, au format : clé = valeur
-# Pour traduire : remplace seulement la partie après le « = ». Ne change pas les clés.
-# Les lignes qui commencent par # sont ignorées. Une valeur tient sur une seule ligne.
-# Le fichier est lu par index.html au chargement (le site doit être servi en http, pas ouvert en file://).
+# One text per site component, as: key = value
+# To translate: only replace the part after the "=". Do not change the keys.
+# Lines starting with # are ignored. A value fits on a single line.
+# index.html reads this file on load (the site must be served over http, not opened as file://).
 
 
-# --- Métadonnées de la page ---
-meta.title = Solcite — moteur 3D et éditeur de cartes en C#
-meta.description = SolciteEngine : un moteur de jeu 3D et un éditeur de cartes en C# sur .NET 8 et OpenGL.
+# --- Page metadata ---
+meta.title = Solcite — 3D engine and map editor in C#
+meta.description = SolciteEngine: a 3D game engine and map editor in C#, on .NET 8 and OpenGL.
 
 # --- Navigation ---
-nav.features = Fonctions
-nav.preview = Aperçu
-nav.start = Démarrer
+nav.features = Features
+nav.preview = Preview
+nav.start = Get started
 nav.github = GitHub ↗
 
-# --- Hero (haut de page) ---
+# --- Hero (top of page) ---
 hero.eyebrow = SolciteEngine · C# · .NET 8 · OpenGL
-hero.title1 = Construis le monde.
-hero.title2 = Livre le jeu.
-hero.sub = Un moteur 3D et un éditeur de cartes en C#. Compose ta scène, script-la, puis livre un jeu qui ne contient que le runtime dont il a besoin.
-hero.cta_primary = Télécharger →
-hero.cta_secondary = Voir les fonctions
+hero.title1 = Build the world.
+hero.title2 = Ship the game.
+hero.sub = A 3D engine and map editor in C#. Compose your scene, script it, then ship a game that only contains the runtime it needs.
+hero.cta_primary = Download →
+hero.cta_secondary = See the features
 hero.scroll = Scroll
 
-# --- Section Fonctions ---
-features.label = 01 / Fonctions
-features.title1 = Tout ce qu'il faut,
-features.title2 = rien de plus.
-features.lead = Un éditeur complet, un rendu moderne et une physique intégrée, dans un seul projet C#.
+# --- Features section ---
+features.label = 01 / Features
+features.title1 = Everything you need,
+features.title2 = nothing more.
+features.lead = A complete editor, modern rendering and built-in physics, in a single C# project.
 
-# --- Cartes de fonctions ---
-feature1.tag = Éditeur
-feature1.title = Éditeur de cartes
-feature1.text = Hiérarchie, inspecteur, gizmos, sculpture de terrain, prefabs, designer d'interface et compilation C# en direct.
-feature2.tag = Rendu
-feature2.title = SAAIL et ASAIL
-feature2.text = Lumière indirecte en temps réel. ASAIL lance ses rayons à travers les vrais triangles de la scène, sans matériel de ray tracing.
-feature3.tag = Post-traitement
-feature3.title = Effets d'image
-feature3.text = SSAO, illumination globale en espace écran, réflexions, TAA, flou de mouvement, bloom, profondeur de champ et étalonnage.
-feature4.tag = Optimisation
-feature4.title = SAOS et SATS
-feature4.text = Les maillages lourds sont dessinés au détail que tu peux voir, et les textures prennent environ quatre fois moins de mémoire vidéo.
+# --- Feature cards ---
+feature1.tag = Editor
+feature1.title = Map editor
+feature1.text = Hierarchy, inspector, gizmos, terrain sculpting, prefabs, UI designer and live C# compilation.
+feature2.tag = Rendering
+feature2.title = SAAIL and ASAIL
+feature2.text = Real-time indirect light. ASAIL traces its rays through the scene's real triangles, with no ray tracing hardware.
+feature3.tag = Post-processing
+feature3.title = Image effects
+feature3.text = SSAO, screen-space global illumination, reflections, TAA, motion blur, bloom, depth of field and colour grading.
+feature4.tag = Optimization
+feature4.title = SAOS and SATS
+feature4.text = Heavy meshes are drawn at the detail you can see, and textures take about a quarter of the video memory.
 feature5.tag = Gameplay
-feature5.title = Physique et collisions
-feature5.text = Corps rigides BepuPhysics, joints, raycasts, navmesh et pathfinding A*. Manettes Xbox, PlayStation et Switch.
-feature6.tag = Livraison
-feature6.title = Build léger
-feature6.text = Un jeu livré contient le jeu et le runtime du moteur, jamais l'éditeur. Windows, Linux et macOS.
+feature5.title = Physics and collisions
+feature5.text = BepuPhysics rigid bodies, joints, raycasts, navmesh and A* pathfinding. Xbox, PlayStation and Switch controllers.
+feature6.tag = Shipping
+feature6.title = Lean builds
+feature6.text = A shipped game contains the game and the engine runtime, never the editor. Windows, Linux and macOS.
 
-# --- Section Aperçu ---
-preview.label = 02 / Aperçu
-preview.title1 = La lumière
-preview.title2 = en temps réel.
-preview.lead = SAAIL fait rebondir la lumière dans toute la scène, sans rien précalculer. Une case à cocher.
-preview.image_alt = Une villa avec piscine au coucher du soleil, éclairée par SAAIL
+# --- Preview section ---
+preview.label = 02 / Preview
+preview.title1 = Light,
+preview.title2 = in real time.
+preview.lead = SAAIL bounces light through the whole scene, with nothing to bake. One checkbox.
+preview.image_alt = A villa with a pool at sunset, lit by SAAIL
 preview.tag1 = SAAIL
-preview.tag2 = Rien à précalculer
-preview.tag3 = Généré en code
+preview.tag2 = Nothing to bake
+preview.tag3 = Made in code
 
-# --- Chiffres ---
+# --- Figures ---
 stat1.value = .NET 8
 stat1.label = Runtime
 stat2.value = GL 4.1
@@ -68,14 +68,14 @@ stat2.label = OpenGL core
 stat3.value = 3
 stat3.label = Win · Linux · macOS
 stat4.value = C#
-stat4.label = Scripts en direct
+stat4.label = Live scripting
 
-# --- Section Démarrer ---
-start.label = 03 / Démarrer
-start.title1 = Une commande
-start.title2 = suffit.
-start.download = Télécharger l'éditeur →
-start.cta = Voir sur GitHub ↗
+# --- Get started section ---
+start.label = 03 / Get started
+start.title1 = One command
+start.title2 = is all it takes.
+start.download = Download the editor →
+start.cta = View on GitHub ↗
 
-# --- Pied de page ---
+# --- Footer ---
 footer.credit = SolciteEngine · Rolbubx
