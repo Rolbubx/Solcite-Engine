@@ -59,6 +59,9 @@ public abstract class Script
 
     internal bool Started { get; set; }
 
+    /// <summary>Saved settings this class does not have (a field that was renamed or removed): kept, and saved again. See <see cref="FormerNameAttribute"/>.</summary>
+    internal System.Text.Json.Nodes.JsonObject? UnknownValues { get; set; }
+
     /// <summary>Called once, right before the first <see cref="OnUpdate"/> (when the scene starts running).</summary>
     public virtual void OnStart() { }
 

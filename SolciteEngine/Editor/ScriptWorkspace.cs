@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using SolciteEngine.Core;
 using SolciteEngine.Scripting;
 using SolciteEngine.Utils;
@@ -164,7 +166,8 @@ public sealed class ScriptWorkspace : IDisposable
 
     /// <summary>
     /// Replaces each attached script with a fresh instance of the newly compiled type of the same name, copying its
-    /// settings. Scripts whose class no longer exists are left as they are. Returns how many were replaced.
+    /// settings, and puts back the scripts that were missing. Scripts whose class no longer exists are left as they are.
+    /// Returns how many were replaced.
     /// </summary>
     public int ReattachScripts(Scene scene)
     {
@@ -173,31 +176,56 @@ public sealed class ScriptWorkspace : IDisposable
         {
             foreach (var old in obj.Scripts.ToList())
             {
-                var type = Types.FirstOrDefault(t => t.FullName == old.GetType().FullName);
-                if (type == null && BuiltInTypes.Contains(old.GetType())) continue;   // part of the engine, not of Scripts/
+                string? name = old is MissingScript missing ? missing.TypeName : old.GetType().FullName;
+                var type = Types.FirstOrDefault(t => t.FullName == name);
                 if (type == null)
                 {
-                    Log.Warn($"Script '{old.GetType().Name}' on '{obj.Name}' no longer exists in Scripts/; kept the old version.");
+                    if (old is not MissingScript && !BuiltInTypes.Contains(old.GetType()))   // those are part of the engine, not of Scripts/
+                        Log.Warn($"Script '{old.GetType().Name}' on '{obj.Name}' no longer exists in Scripts/; kept the old version.");
                     continue;
                 }
                 if (type == old.GetType()) continue;
 
-                var fresh = ReplaceScript(obj, old, type);
-                replaced += fresh != null ? 1 : 0;
+                ReplaceScript(obj, old, type);
+                replaced++;
             }
         }
         return replaced;
     }
 
-    /// <summary>Swaps <paramref name="old"/> for a new instance of <paramref name="type"/> at the same position in the list.</summary>
-    public static Script? ReplaceScript(GameObject obj, Script old, Type type)
+    /// <summary>
+    /// Swaps <paramref name="old"/> for a new instance of <paramref name="type"/> at the same position in the list. Settings
+    /// the new version does not have are kept aside (<see cref="Script.UnknownValues"/>).
+    /// </summary>
+    public static Script ReplaceScript(GameObject obj, Script old, Type type)
     {
         var fresh = (Script)Activator.CreateInstance(type)!;
-        ParameterAccess.CopyValues(old, fresh);
-        fresh.Enabled = old.Enabled;
-
-        obj.RemoveScript(old);
-        obj.AddScript(fresh);
+        if (old is MissingScript missing && fresh is not MissingScript)
+        {
+            try { SceneFile.ApplyScript(fresh, JsonNode.Parse(missing.Values) as JsonObject ?? new JsonObject()); }
+            catch (JsonException e) { Log.Warn($"'{obj.Name}': the settings kept for '{missing.TypeName}' are damaged: {e.Message}"); }
+        }
+        else
+        {
+            // What was set aside first: it fills the new fields, unless they were changed since
+            if (old.UnknownValues != null) SceneFile.ApplyScript(fresh, old.UnknownValues);
+            if (old.GetType() == type) ParameterAccess.CopyValues(old, fresh);
+            else CopyChanged(old, fresh);
+        }
+        obj.ReplaceScript(old, fresh);
         return fresh;
+    }
+
+    /// <summary>Copies the settings of <paramref name="old"/> that are not the default of its class; those the new class does not have are kept aside.</summary>
+    private static void CopyChanged(Script old, Script fresh)
+    {
+        object? defaults = null;
+        try { defaults = Activator.CreateInstance(old.GetType()); } catch (MissingMethodException) { }
+        foreach (var parameter in ParameterAccess.Describe(old))
+        {
+            if (defaults != null && Equals(parameter.Value, ParameterAccess.Get(defaults, parameter.Name))) continue;
+            var value = SceneFile.ToNode(parameter.Value);
+            if (value != null) SceneFile.ApplyScript(fresh, new JsonObject { [parameter.Name] = value });
+        }
     }
 }

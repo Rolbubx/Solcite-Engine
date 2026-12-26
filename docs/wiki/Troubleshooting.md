@@ -25,6 +25,11 @@ Delete the `shader-cache/` folder in the engine's data folder (see [Getting star
   `using SolciteEngine.Effects;` (for effect classes).
 - In an old project without it, add `using SolciteEngine.Player.Data;` for saves.
 
+## "The saved levels could not be opened"
+
+Your levels are still on disk, and Save is off so that they stay there. The message says which file or script is the
+problem. See [Scene files](Scenes-and-Saves.md#scene-files).
+
 ## WASD moves the camera instead of my player
 
 Set `Game.FreeCamera = false`, or add a game camera.

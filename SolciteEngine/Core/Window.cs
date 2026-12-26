@@ -266,6 +266,9 @@ public sealed class Window : GameWindow
     }
 
 #if !GAME
+    /// <summary>Why the project's saved levels could not be opened (null: they were, or there are none). Save is refused meanwhile.</summary>
+    internal string? LoadProblem { get; set; }
+
     /// <summary>After the setup: the project launcher, or straight to the project when one was given.</summary>
     private void OpenEditorFlow()
     {

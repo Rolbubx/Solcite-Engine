@@ -30,10 +30,18 @@ public sealed partial class MapEditor
         foreach (var name in manager.Names)
         {
             if (string.Equals(name, Scene.Name, StringComparison.OrdinalIgnoreCase)) _scenes.Add(Scene);
-            else if (manager.Build(name) is { } scene)
+            else
             {
-                scene.Simulate = false;
-                _scenes.Add(scene);
+                try
+                {
+                    if (manager.Build(name) is not { } scene) continue;
+                    scene.Simulate = false;
+                    _scenes.Add(scene);
+                }
+                catch (Exception e)   // Save is refused from now on: it would drop the scene
+                {
+                    _window.LoadProblem ??= $"the scene '{name}': {e.Message}";
+                }
             }
         }
         if (!_scenes.Contains(Scene)) _scenes.Insert(0, Scene);

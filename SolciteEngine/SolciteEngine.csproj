@@ -89,6 +89,9 @@
         <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
         <PackageReference Include="Silk.NET.Assimp" Version="2.22.0" />
         <PackageReference Include="StbImageSharp" Version="2.30.15" />
+        <!-- The version the compiler packages below bring along. They are private to the editor, so without this line a game is
+             built against 9.0 but not given it, and stops at the first JSON it reads (scenes, prefabs, .gltf) -->
+        <PackageReference Include="System.Text.Json" Version="9.0.0" />
         <!-- Compiles the scripts in Scripts/*.cs while the editor runs (not used by the game itself) -->
         <!-- Publish="true": dotnet publish leaves PrivateAssets="all" packages out, and the published editor then crashes
              as soon as it opens a project (Microsoft.CodeAnalysis not found) -->

@@ -1,14 +1,13 @@
 using OpenTK.Mathematics;
 using SolciteEngine.Core;
-using SolciteEngine.Editor.Export;
 
 namespace SolciteEngine.Tests;
 
-/// <summary>Reflection probes are saved into the generated game as code: every setting must be writable as a literal.</summary>
+/// <summary>Reflection probes are saved into the scene file: every setting must have a JSON form.</summary>
 public sealed class ReflectionProbeTests
 {
     [Fact]
-    public void EverySetting_CanBeWrittenAsCode()
+    public void EverySetting_CanBeWrittenInAScene()
     {
         var probe = new ReflectionProbe(new Vector3(1f, 2f, 3f))
         {
@@ -17,12 +16,12 @@ public sealed class ReflectionProbeTests
 
         var written = new List<string>();
         foreach (var parameter in ParameterAccess.Describe(probe))
-            if (parameter.Value != null) written.Add($"{parameter.Name} = {CodeWriter.Literal(parameter.Value)}");
+            if (parameter.Value != null) written.Add($"{parameter.Name} = {SceneFile.ToNode(parameter.Value)!.ToJsonString()}");
 
-        Assert.Contains(written, l => l.StartsWith("Radius = 20f"));
+        Assert.Contains(written, l => l.StartsWith("Radius = 20"));
         Assert.Contains(written, l => l.StartsWith("Resolution = 256"));
         Assert.Contains(written, l => l.StartsWith("Realtime = true"));
-        Assert.Contains(written, l => l.StartsWith("BoxSize = new Vector3(10f, 4f, 8f)"));
+        Assert.Contains(written, l => l.StartsWith("BoxSize = [10,4,8]"));
     }
 
     [Fact]
