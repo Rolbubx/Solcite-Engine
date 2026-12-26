@@ -67,6 +67,29 @@ public class GameBuilderTests
     }
 
     [Fact]
+    public void AnExportWithoutDotnetIsReportedLikeABuild()
+    {
+        var builder = new GameBuilder();
+        Assert.True(builder.Start((print, _) => print("copied"), "out"));
+        WaitWhileRunning(builder);
+        Assert.Equal(BuildState.Succeeded, builder.State);
+        Assert.Equal("copied", builder.LastLines(1).Single());
+
+        builder.Start((_, _) => throw new Editor.Export.ExportException("a.cs(1,1): error\nb.cs(2,2): error", "Fix it."), "out");
+        WaitWhileRunning(builder);
+        Assert.Equal(BuildState.Failed, builder.State);
+        Assert.Equal(1, builder.ExitCode);
+        Assert.Equal("Fix it.", builder.Hint);
+        Assert.Equal(2, builder.LastLines(10).Length);
+
+        builder.Start((_, cancel) => { cancel.WaitHandle.WaitOne(); cancel.ThrowIfCancellationRequested(); }, "out");
+        Assert.True(builder.IsRunning);
+        builder.Cancel();
+        WaitWhileRunning(builder);
+        Assert.Equal(BuildState.Cancelled, builder.State);
+    }
+
+    [Fact]
     public void ThePublishCommandTargetsThePlatformAndTheOutputFolder()
     {
         var command = GameBuilder.PublishCommand(Path.Combine("proj", "generated-game", "GeneratedGame.csproj"), "win-x64", "builds/Game-win-x64");

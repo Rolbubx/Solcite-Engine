@@ -4,7 +4,7 @@
 
 - A graphics card with **OpenGL 4.1** or newer. **4.3** unlocks more features (macOS stops at 4.1).
 - The **.NET 8 runtime** (or newer) to run the editor.
-- The **.NET 8 SDK** if you want to [build your game](Exporting.md) or build the engine from source.
+- The **.NET 8 SDK** only to build the engine from source. The installed editor [builds games](Exporting.md) without it.
 
 ## Install on Windows
 

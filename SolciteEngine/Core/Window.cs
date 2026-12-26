@@ -207,7 +207,9 @@ public sealed class Window : GameWindow
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string root = Path.Combine(string.IsNullOrEmpty(local) ? Path.GetTempPath() : local, "SolciteEngine", "pakcache");
 
-        string name = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "game";   // the exe's name (the pack's cache is named after it)
+        // The pack's cache is named after the exe. Not after its assembly: that is Game in every game the installed editor exports
+        string name = Path.GetFileNameWithoutExtension(Environment.ProcessPath) is { Length: > 0 } exe && exe != "dotnet" ? exe
+            : System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "game";
         var pack = AssetPack.Open(file, root, name);
         if (pack == null) return;
         ModelCache.Pack = pack;
