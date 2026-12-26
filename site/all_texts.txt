@@ -11,6 +11,7 @@ meta.description = SolciteEngine: a 3D game engine and map editor in C#, on .NET
 
 # --- Navigation ---
 nav.features = Features
+nav.lighting = Lighting
 nav.preview = Preview
 nav.start = Get started
 nav.github = GitHub ↗
@@ -51,7 +52,7 @@ feature6.title = Lean builds
 feature6.text = A shipped game contains the game and the engine runtime, never the editor. Windows, Linux and macOS.
 
 # --- Preview section ---
-preview.label = 02 / Preview
+preview.label = 03 / Preview
 preview.title1 = Light,
 preview.title2 = in real time.
 preview.lead = SAAIL bounces light through the whole scene, with nothing to bake. One checkbox.
@@ -71,7 +72,7 @@ stat4.value = C#
 stat4.label = Live scripting
 
 # --- Get started section ---
-start.label = 03 / Get started
+start.label = 04 / Get started
 start.title1 = One command
 start.title2 = is all it takes.
 start.download = Download the editor →
@@ -79,3 +80,25 @@ start.cta = View on GitHub ↗
 
 # --- Footer ---
 footer.credit = SolciteEngine · Rolbubx
+
+# --- Lighting section (SAAIL / ASAIL) ---
+light.label = 02 / Lighting
+light.title1 = Open a window,
+light.title2 = the room lights up.
+light.intro = Real-time bounced light all around the camera. Nothing to bake, no box to place: tick one checkbox and keep working.
+saail.point1 = Rooms light themselves, and colours rub off from one surface to the next.
+saail.point2 = Change anything live: knock down a wall, drag the sun to sunset.
+saail.point3 = Reaches from 20 to 1000 m around the camera. Runs on OpenGL 4.1, best on 4.3.
+saail.name = SAAIL
+saail.lead = Solcite Adaptive Approximate Indirect Lighting. For games that must run on many GPUs and large outdoor worlds.
+asail.point1 = Rays travel through your scene's real triangles, with no ray tracing hardware.
+asail.point2 = 40% less error than SAAIL on a sunlit test room, against a path traced reference.
+asail.point3 = Soft shadows with a true shape, and normal maps catch indirect light. Needs OpenGL 4.3.
+asail.name = ASAIL
+asail.lead = Advanced Solcite Approximate Indirect Lighting. For interiors, close-ups and renders.
+compare.without = Without
+compare.saail = SAAIL
+compare.asail = ASAIL
+light.room = Same room, same sun, no lamps. SSAO, SSGI and other lighting effects off.
+light.library = A library lit by one window. Models and textures from Poly Haven (CC0); the haze sky light is turned down with a small engine change.
+light.forest = Rain, fog, water and foliage. Too many triangles here for all of them to be in ASAIL's rays. Poly Haven models (CC0), adapted.
