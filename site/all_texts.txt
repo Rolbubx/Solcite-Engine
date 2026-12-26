@@ -14,6 +14,7 @@ nav.features = Features
 nav.lighting = Lighting
 nav.preview = Preview
 nav.start = Get started
+nav.wiki = Wiki
 nav.github = GitHub ↗
 
 # --- Hero (top of page) ---
@@ -79,6 +80,7 @@ start.download = Download the editor →
 start.cta = View on GitHub ↗
 
 # --- Footer ---
+start.wiki = Read the wiki ↗
 footer.credit = SolciteEngine · Rolbubx
 
 # --- Lighting section (SAAIL / ASAIL) ---
