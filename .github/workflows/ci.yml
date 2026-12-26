@@ -94,6 +94,18 @@ jobs:
           echo "::error::Some tests failed (see the Test gate summary)."
           exit 1
 
+  # Sound and controllers go through SDL's native library, which is another one on macOS.
+  test-macos:
+    name: Sound and controllers (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Tests
+        run: dotnet test tests/SolciteEngine.Tests --filter "FullyQualifiedName~AudioTests|FullyQualifiedName~GamepadTests"
+
   publish:
     name: Publish (${{ matrix.rid }})
     needs: [build, test]
