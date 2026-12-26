@@ -55,6 +55,11 @@ nav ul a{transition:color .3s}nav ul a:hover{color:var(--fg)}
 .hero-copy{position:relative;z-index:3;max-width:760px}
 h1{font-weight:300;font-size:clamp(40px,6.2vw,92px);line-height:.95;letter-spacing:-.045em;margin:20px 0 28px}
 h1 .serif{letter-spacing:-.03em}
+.peek{width:clamp(240px,50vh,460px);max-width:100%;margin-bottom:32px}
+.peek img{display:block;width:100%;aspect-ratio:2560/1070;border-radius:14px;border:1px solid var(--line)}
+.peek figcaption{margin-top:10px}
+.need{max-width:34rem;margin:0 auto 28px;color:var(--f60);font-size:14.5px}
+.need a{color:var(--acc);text-decoration:underline}
 .sub{max-width:34rem;color:var(--f60);font-size:clamp(15px,1.4vw,18px)}
 .cta{display:flex;gap:12px;margin-top:36px;flex-wrap:wrap}
 .scrollhint{position:absolute;left:50%;bottom:28px;z-index:3;transform:translateX(-50%)}
@@ -123,7 +128,8 @@ footer{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;paddin
  .stats{grid-template-columns:1fr 1fr}
  .stage{right:8vw;top:22%;width:46vw;height:46vw;margin-top:-20vw}
  .cube.s{--h:23vw}.inner{--h:9vw}
- .float,.scrollhint{display:none}
+ .float,.scrollhint,.stage{display:none}
+ .peek{width:100%}
 }
 @media(max-width:560px){
  .feats{grid-template-columns:1fr}
@@ -174,6 +180,7 @@ footer{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;paddin
  </div>
 
  <div class="hero-copy" data-speed="0.18">
+  <figure class="peek"><img src="hero.jpg" alt="A sailboat passing a lighthouse at sunset, rendered by SolciteEngine" data-t-alt="hero.render_alt"><figcaption class="mono" data-t="hero.render">Rendered by SolciteEngine</figcaption></figure>
   <span class="mono" data-t="hero.eyebrow">SolciteEngine · C# · .NET 8 · OpenGL</span>
   <h1><span data-t="hero.title1">Build the world.</span><br><span class="serif" data-t="hero.title2">Ship the game.</span></h1>
   <p class="sub" data-t="hero.sub">A 3D engine and map editor in C#. Compose your scene, script it, then ship a game that only contains the runtime it needs.</p>
@@ -273,6 +280,7 @@ footer{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;paddin
  <span class="mono rv" data-t="start.label">04 / Get started</span>
  <h2 class="rv" style="margin-top:18px"><span data-t="start.title1">One command</span> <span class="serif" data-t="start.title2">is all it takes.</span></h2>
  <div class="rv"><div class="code"><span><i>$</i> git clone https://github.com/Rolbubx/Solcite-Engine.git &amp;&amp; cd Solcite-Engine &amp;&amp; dotnet run --project SolciteEngine -c Editor</span></div></div>
+ <p class="need rv"><span data-t="start.need">Building from source needs the</span> <a href="https://dotnet.microsoft.com/download/dotnet/8.0" data-t="start.sdk">.NET 8 SDK</a>. <span data-t="start.runtime">The downloaded editor needs the .NET 8 runtime.</span></p>
  <div class="cta rv" style="justify-content:center"><a class="pill solid" href="https://github.com/Rolbubx/Solcite-Engine/releases/latest" data-t="start.download">Download the editor →</a><a class="pill" href="https://github.com/Rolbubx/Solcite-Engine" data-t="start.cta">View on GitHub ↗</a><a class="pill" href="https://github.com/Rolbubx/Solcite-Engine/blob/main/docs/wiki/Home.md" data-t="start.wiki">Read the wiki ↗</a></div>
 </section>
 
