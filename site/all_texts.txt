@@ -1,0 +1,81 @@
+# Solcite — all_texts.txt
+# Un texte par composant du site, au format : clé = valeur
+# Pour traduire : remplace seulement la partie après le « = ». Ne change pas les clés.
+# Les lignes qui commencent par # sont ignorées. Une valeur tient sur une seule ligne.
+# Le fichier est lu par index.html au chargement (le site doit être servi en http, pas ouvert en file://).
+
+
+# --- Métadonnées de la page ---
+meta.title = Solcite — moteur 3D et éditeur de cartes en C#
+meta.description = SolciteEngine : un moteur de jeu 3D et un éditeur de cartes en C# sur .NET 8 et OpenGL.
+
+# --- Navigation ---
+nav.features = Fonctions
+nav.preview = Aperçu
+nav.start = Démarrer
+nav.github = GitHub ↗
+
+# --- Hero (haut de page) ---
+hero.eyebrow = SolciteEngine · C# · .NET 8 · OpenGL
+hero.title1 = Construis le monde.
+hero.title2 = Livre le jeu.
+hero.sub = Un moteur 3D et un éditeur de cartes en C#. Compose ta scène, script-la, puis livre un jeu qui ne contient que le runtime dont il a besoin.
+hero.cta_primary = Télécharger →
+hero.cta_secondary = Voir les fonctions
+hero.scroll = Scroll
+
+# --- Section Fonctions ---
+features.label = 01 / Fonctions
+features.title1 = Tout ce qu'il faut,
+features.title2 = rien de plus.
+features.lead = Un éditeur complet, un rendu moderne et une physique intégrée, dans un seul projet C#.
+
+# --- Cartes de fonctions ---
+feature1.tag = Éditeur
+feature1.title = Éditeur de cartes
+feature1.text = Hiérarchie, inspecteur, gizmos, sculpture de terrain, prefabs, designer d'interface et compilation C# en direct.
+feature2.tag = Rendu
+feature2.title = SAAIL et ASAIL
+feature2.text = Lumière indirecte en temps réel. ASAIL lance ses rayons à travers les vrais triangles de la scène, sans matériel de ray tracing.
+feature3.tag = Post-traitement
+feature3.title = Effets d'image
+feature3.text = SSAO, illumination globale en espace écran, réflexions, TAA, flou de mouvement, bloom, profondeur de champ et étalonnage.
+feature4.tag = Optimisation
+feature4.title = SAOS et SATS
+feature4.text = Les maillages lourds sont dessinés au détail que tu peux voir, et les textures prennent environ quatre fois moins de mémoire vidéo.
+feature5.tag = Gameplay
+feature5.title = Physique et collisions
+feature5.text = Corps rigides BepuPhysics, joints, raycasts, navmesh et pathfinding A*. Manettes Xbox, PlayStation et Switch.
+feature6.tag = Livraison
+feature6.title = Build léger
+feature6.text = Un jeu livré contient le jeu et le runtime du moteur, jamais l'éditeur. Windows, Linux et macOS.
+
+# --- Section Aperçu ---
+preview.label = 02 / Aperçu
+preview.title1 = La lumière
+preview.title2 = en temps réel.
+preview.lead = SAAIL fait rebondir la lumière dans toute la scène, sans rien précalculer. Une case à cocher.
+preview.image_alt = Une villa avec piscine au coucher du soleil, éclairée par SAAIL
+preview.tag1 = SAAIL
+preview.tag2 = Rien à précalculer
+preview.tag3 = Généré en code
+
+# --- Chiffres ---
+stat1.value = .NET 8
+stat1.label = Runtime
+stat2.value = GL 4.1
+stat2.label = OpenGL core
+stat3.value = 3
+stat3.label = Win · Linux · macOS
+stat4.value = C#
+stat4.label = Scripts en direct
+
+# --- Section Démarrer ---
+start.label = 03 / Démarrer
+start.title1 = Une commande
+start.title2 = suffit.
+start.download = Télécharger l'éditeur →
+start.cta = Voir sur GitHub ↗
+
+# --- Pied de page ---
+footer.credit = SolciteEngine · Rolbubx

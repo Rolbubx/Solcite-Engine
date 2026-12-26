@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-t="meta.title">Solcite — moteur 3D et éditeur de cartes en C#</title>
+<meta name="description" data-t-content="meta.description" content="SolciteEngine : un moteur de jeu 3D et un éditeur de cartes en C# sur .NET 8 et OpenGL.">
+<meta property="og:title" content="Solcite — moteur 3D et éditeur de cartes en C#">
+<meta property="og:image" content="https://rolbubx.github.io/Solcite-Engine/hero.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23ffb35c' stroke-width='2'%3E%3Cpath d='M16 3 28 10v12L16 29 4 22V10zM4 10l12 7 12-7M16 17v12'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+html,body{background:#08080a}
+:root{--bg:#08080a;--fg:#f2f1ee;--f80:rgba(242,241,238,.8);--f60:rgba(242,241,238,.6);--f40:rgba(242,241,238,.4);--line:rgba(242,241,238,.14);--acc:#ffb35c;--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{color:var(--fg);font:300 16px/1.55 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+::selection{background:var(--acc);color:#000}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:1px solid var(--acc);outline-offset:4px;border-radius:4px}
+.mono{font:500 11px/1 "JetBrains Mono",monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--f40)}
+.serif{font-family:"Instrument Serif",serif;font-style:italic;font-weight:400;color:var(--f60)}
+
+/* nav */
+nav{position:fixed;inset:0 0 auto 0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:22px clamp(20px,4vw,56px);background:linear-gradient(var(--bg) 60%,rgba(8,8,10,0))}
+.brand{display:flex;align-items:center;gap:12px;font-weight:500;letter-spacing:-.01em}
+.brand svg{width:26px;height:26px}
+nav ul{display:flex;gap:32px;list-style:none;font-size:13px;color:var(--f60)}
+nav ul a{transition:color .3s}nav ul a:hover{color:var(--fg)}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:11px 20px;border:1px solid var(--line);border-radius:999px;font-size:13px;background:rgba(8,8,10,.5);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:border-color .3s,background .3s}
+.pill:hover{border-color:var(--f60)}
+.pill.solid{background:var(--fg);color:#000;border-color:var(--fg)}
+.pill.solid:hover{background:#fff}
+
+/* hero */
+.hero{position:relative;height:100vh;min-height:640px;display:flex;align-items:flex-end;padding:0 clamp(20px,4vw,56px) clamp(40px,8vh,80px);overflow:hidden}
+.grid-bg{position:absolute;inset:-10% 0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:80px 80px;opacity:.35;mask-image:radial-gradient(70% 70% at 70% 45%,#000,transparent);-webkit-mask-image:radial-gradient(70% 70% at 70% 45%,#000,transparent)}
+.ghost{position:absolute;right:-2vw;bottom:-4vw;font-weight:500;font-size:clamp(160px,30vw,520px);line-height:.75;letter-spacing:-.07em;color:transparent;-webkit-text-stroke:1px var(--line);user-select:none;pointer-events:none;white-space:nowrap}
+.stage{position:absolute;right:clamp(40px,12vw,200px);top:50%;width:min(24vw,320px);height:min(24vw,320px);margin-top:calc(min(24vw,320px)/-2 - 20px);perspective:1400px}
+.cube{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+.face{position:absolute;inset:0;border:1px solid var(--f60);background:linear-gradient(135deg,rgba(242,241,238,.06),rgba(242,241,238,0));backdrop-filter:blur(2px)}
+.cube.s{--h:calc(min(24vw,320px)/2)}
+.f1{transform:translateZ(var(--h))}.f2{transform:rotateY(180deg) translateZ(var(--h))}
+.f3{transform:rotateY(90deg) translateZ(var(--h))}.f4{transform:rotateY(-90deg) translateZ(var(--h))}
+.f5{transform:rotateX(90deg) translateZ(var(--h))}.f6{transform:rotateX(-90deg) translateZ(var(--h))}
+.face.acc{border-color:var(--acc);background:linear-gradient(135deg,rgba(255,179,92,.16),rgba(255,179,92,0))}
+.inner{position:absolute;inset:30%;transform-style:preserve-3d}
+.inner .face{border-color:var(--f40);background:none;backdrop-filter:none}
+.inner{--h:calc(min(24vw,320px)*.4/2)}
+.float{position:absolute;pointer-events:none;will-change:transform}
+.float svg{display:block;width:100%;height:auto;overflow:visible}
+.float path,.float polygon{fill:none;stroke:var(--f40);stroke-width:1;vector-effect:non-scaling-stroke}
+.hero-copy{position:relative;z-index:3;max-width:760px}
+h1{font-weight:300;font-size:clamp(40px,6.2vw,92px);line-height:.95;letter-spacing:-.045em;margin:20px 0 28px}
+h1 .serif{letter-spacing:-.03em}
+.sub{max-width:34rem;color:var(--f60);font-size:clamp(15px,1.4vw,18px)}
+.cta{display:flex;gap:12px;margin-top:36px;flex-wrap:wrap}
+.scrollhint{position:absolute;left:50%;bottom:28px;z-index:3;transform:translateX(-50%)}
+.scrollhint::after{content:"";display:block;width:1px;height:36px;margin:10px auto 0;background:linear-gradient(var(--f60),transparent);animation:drip 2.2s var(--ease) infinite}
+@keyframes drip{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+
+/* sections */
+section{position:relative;padding:clamp(90px,16vh,200px) clamp(20px,4vw,56px)}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:40px;flex-wrap:wrap;margin-bottom:clamp(48px,8vh,96px)}
+h2{font-weight:300;font-size:clamp(36px,5.6vw,80px);line-height:.98;letter-spacing:-.04em;max-width:11em}
+.head p{max-width:26rem;color:var(--f60)}
+
+/* features */
+.feats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.feat{position:relative;padding:36px 32px 44px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-height:300px;display:flex;flex-direction:column;transition:background .5s var(--ease)}
+.feat:hover{background:rgba(242,241,238,.03)}
+.feat svg{width:34px;height:34px;transition:transform .6s var(--ease)}
+.feat:hover svg{transform:translateY(-4px) rotate(-6deg)}
+.feat svg *{fill:none;stroke:var(--fg);stroke-width:1.1;vector-effect:non-scaling-stroke}
+.feat svg .a{stroke:var(--acc)}
+.feat h3{font-weight:400;font-size:24px;letter-spacing:-.02em;margin:0 0 10px}
+.feat p{color:var(--f60);font-size:14.5px;max-width:26rem}
+.feat .mono{margin:auto 0 14px;padding-top:40px}
+
+/* showcase */
+.show{padding-top:0;overflow:hidden}
+.frame{position:relative;border:1px solid var(--line);border-radius:28px;padding:10px;background:rgba(242,241,238,.03)}
+.frame .win{border-radius:20px;overflow:hidden;aspect-ratio:16/9;background:#000}
+.frame img{filter:saturate(.5) brightness(.9);display:block;width:100%;height:118%;object-fit:cover;will-change:transform}
+.tag{position:absolute;padding:10px 16px;border-radius:999px;background:rgba(8,8,10,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);font:500 11px/1 "JetBrains Mono",monospace;letter-spacing:.14em;text-transform:uppercase;will-change:transform}
+.t1{left:-14px;top:18%}.t2{right:-14px;top:52%}.t3{left:8%;bottom:-16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-top:80px}
+.stats b{display:block;font-weight:300;font-size:clamp(40px,5vw,72px);letter-spacing:-.05em;line-height:1}
+.stats span{display:block;margin-top:10px}
+
+/* start */
+.start{text-align:center}
+.start h2{margin:0 auto 24px;max-width:12em}
+.code{display:inline-flex;align-items:center;gap:16px;margin:36px 0 32px;padding:18px 26px;border:1px solid var(--line);border-radius:16px;font:400 14px "JetBrains Mono",monospace;color:var(--f80);text-align:left;max-width:100%;overflow-x:auto}
+.code i{color:var(--acc);font-style:normal}
+footer{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:32px clamp(20px,4vw,56px);border-top:1px solid var(--line)}
+
+/* reveal */
+.rv{opacity:0;transform:translateY(28px);transition:opacity 1s var(--ease),transform 1s var(--ease)}
+.rv.in{opacity:1;transform:none}
+
+@media(max-width:900px){
+ nav ul{display:none}
+ .feats{grid-template-columns:1fr 1fr}
+ .stats{grid-template-columns:1fr 1fr}
+ .stage{right:8vw;top:22%;width:46vw;height:46vw;margin-top:-20vw}
+ .cube.s{--h:23vw}.inner{--h:9vw}
+ .float,.scrollhint{display:none}
+}
+@media(max-width:560px){
+ .feats{grid-template-columns:1fr}
+ .feat{min-height:240px}
+ .t1,.t2{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .rv{opacity:1;transform:none;transition:none}
+ .scrollhint::after{animation:none}
+ html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+
+<nav>
+ <a class="brand" href="#top" aria-label="Solcite">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#f2f1ee" stroke-width="1.4" stroke-linejoin="round"><path d="M16 3 28 10v12L16 29 4 22V10z"/><path d="M4 10l12 7 12-7M16 17v12" stroke="#ffb35c"/></g></svg>
+  Solcite
+ </a>
+ <ul>
+  <li><a href="#features" data-t="nav.features">Fonctions</a></li>
+  <li><a href="#apercu" data-t="nav.preview">Aperçu</a></li>
+  <li><a href="#start" data-t="nav.start">Démarrer</a></li>
+ </ul>
+ <a class="pill" href="https://github.com/Rolbubx/Solcite-Engine" data-t="nav.github">GitHub ↗</a>
+</nav>
+
+<header class="hero" id="top">
+ <div class="grid-bg" data-speed="0.12"></div>
+ <div class="ghost" data-speed="0.35" aria-hidden="true">SOL</div>
+
+ <div class="float" data-speed="-0.2" style="left:46%;top:16%;width:54px"><svg viewBox="0 0 32 32"><polygon points="16,3 28,10 28,22 16,29 4,22 4,10"/><path d="M4 10l12 7 12-7M16 17v12"/></svg></div>
+ <div class="float" data-speed="-0.45" style="left:58%;top:70%;width:28px"><svg viewBox="0 0 32 32"><polygon points="16,3 28,10 28,22 16,29 4,22 4,10"/><path d="M4 10l12 7 12-7M16 17v12"/></svg></div>
+ <div class="float" data-speed="0.3" style="left:88%;top:18%;width:84px"><svg viewBox="0 0 32 32"><polygon points="16,3 28,10 28,22 16,29 4,22 4,10"/><path d="M4 10l12 7 12-7M16 17v12"/></svg></div>
+
+ <div class="stage" aria-hidden="true">
+  <div class="cube s" id="cube">
+   <div class="face f1"></div><div class="face f2"></div><div class="face f3 acc"></div>
+   <div class="face f4"></div><div class="face f5"></div><div class="face f6"></div>
+   <div class="inner" id="inner">
+    <div class="face f1"></div><div class="face f2"></div><div class="face f3"></div>
+    <div class="face f4"></div><div class="face f5"></div><div class="face f6"></div>
+   </div>
+  </div>
+ </div>
+
+ <div class="hero-copy" data-speed="0.18">
+  <span class="mono" data-t="hero.eyebrow">SolciteEngine · C# · .NET 8 · OpenGL</span>
+  <h1><span data-t="hero.title1">Construis le monde.</span><br><span class="serif" data-t="hero.title2">Livre le jeu.</span></h1>
+  <p class="sub" data-t="hero.sub">Un moteur 3D et un éditeur de cartes en C#. Compose ta scène, script-la, puis livre un jeu qui ne contient que le runtime dont il a besoin.</p>
+  <div class="cta">
+   <a class="pill solid" href="https://github.com/Rolbubx/Solcite-Engine/releases/latest" data-t="hero.cta_primary">Télécharger →</a>
+   <a class="pill" href="#features" data-t="hero.cta_secondary">Voir les fonctions</a>
+  </div>
+ </div>
+ <div class="scrollhint mono" data-t="hero.scroll">Scroll</div>
+</header>
+
+<section id="features">
+ <div class="head">
+  <div><span class="mono rv" data-t="features.label">01 / Fonctions</span><h2 class="rv" style="margin-top:18px"><span data-t="features.title1">Tout ce qu'il faut,</span> <span class="serif" data-t="features.title2">rien de plus.</span></h2></div>
+  <p class="rv" data-t="features.lead">Un éditeur complet, un rendu moderne et une physique intégrée, dans un seul projet C#.</p>
+ </div>
+ <div class="feats">
+  <article class="feat rv">
+   <svg viewBox="0 0 32 32"><rect x="4" y="5" width="24" height="22" rx="2"/><path d="M12 5v22M12 14h16" class="a"/></svg>
+   <span class="mono" data-t="feature1.tag">Éditeur</span><h3 data-t="feature1.title">Éditeur de cartes</h3>
+   <p data-t="feature1.text">Hiérarchie, inspecteur, gizmos, sculpture de terrain, prefabs, designer d'interface et compilation C# en direct.</p>
+  </article>
+  <article class="feat rv">
+   <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="5" class="a"/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M7 7l3 3M22 22l3 3M25 7l-3 3M10 22l-3 3"/></svg>
+   <span class="mono" data-t="feature2.tag">Rendu</span><h3 data-t="feature2.title">SAAIL et ASAIL</h3>
+   <p data-t="feature2.text">Lumière indirecte en temps réel. ASAIL lance ses rayons à travers les vrais triangles de la scène, sans matériel de ray tracing.</p>
+  </article>
+  <article class="feat rv">
+   <svg viewBox="0 0 32 32"><path d="M4 22c4-10 8-10 12 0s8 10 12 0"/><path d="M4 12c4-6 8-6 12 0" class="a"/></svg>
+   <span class="mono" data-t="feature3.tag">Post-traitement</span><h3 data-t="feature3.title">Effets d'image</h3>
+   <p data-t="feature3.text">SSAO, illumination globale en espace écran, réflexions, TAA, flou de mouvement, bloom, profondeur de champ et étalonnage.</p>
+  </article>
+  <article class="feat rv">
+   <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M5 16h22M16 5c4 4 4 18 0 22M16 5c-4 4-4 18 0 22" class="a"/></svg>
+   <span class="mono" data-t="feature4.tag">Optimisation</span><h3 data-t="feature4.title">SAOS et SATS</h3>
+   <p data-t="feature4.text">Les maillages lourds sont dessinés au détail que tu peux voir, et les textures prennent environ quatre fois moins de mémoire vidéo.</p>
+  </article>
+  <article class="feat rv">
+   <svg viewBox="0 0 32 32"><rect x="5" y="17" width="10" height="10"/><rect x="17" y="5" width="10" height="10" class="a"/><path d="M15 22h6V15"/></svg>
+   <span class="mono" data-t="feature5.tag">Gameplay</span><h3 data-t="feature5.title">Physique et collisions</h3>
+   <p data-t="feature5.text">Corps rigides BepuPhysics, joints, raycasts, navmesh et pathfinding A*. Manettes Xbox, PlayStation et Switch.</p>
+  </article>
+  <article class="feat rv">
+   <svg viewBox="0 0 32 32"><path d="M16 4 28 11v10L16 28 4 21V11z"/><path d="M4 11l12 7 12-7M16 18v10" class="a"/></svg>
+   <span class="mono" data-t="feature6.tag">Livraison</span><h3 data-t="feature6.title">Build léger</h3>
+   <p data-t="feature6.text">Un jeu livré contient le jeu et le runtime du moteur, jamais l'éditeur. Windows, Linux et macOS.</p>
+  </article>
+ </div>
+</section>
+
+<section class="show" id="apercu">
+ <div class="head">
+  <div><span class="mono rv" data-t="preview.label">02 / Aperçu</span><h2 class="rv" style="margin-top:18px"><span data-t="preview.title1">La lumière</span> <span class="serif" data-t="preview.title2">en temps réel.</span></h2></div>
+  <p class="rv" data-t="preview.lead">SAAIL fait rebondir la lumière dans toute la scène, sans rien précalculer. Une case à cocher.</p>
+ </div>
+ <div class="frame rv">
+  <div class="win"><img id="shot" src="villa.jpg" data-t-alt="preview.image_alt" alt="Une villa avec piscine au coucher du soleil, éclairée par SAAIL"></div>
+  <span class="tag t1" data-t="preview.tag1" data-speed="-0.12">SAAIL</span>
+  <span class="tag t2" data-t="preview.tag2" data-speed="0.14">Rien à précalculer</span>
+  <span class="tag t3" data-t="preview.tag3" data-speed="-0.08">Généré en code</span>
+ </div>
+ <div class="stats">
+  <div class="rv"><b data-t="stat1.value">.NET 8</b><span class="mono" data-t="stat1.label">Runtime</span></div>
+  <div class="rv"><b data-t="stat2.value">GL 4.1</b><span class="mono" data-t="stat2.label">OpenGL core</span></div>
+  <div class="rv"><b data-t="stat3.value">3</b><span class="mono" data-t="stat3.label">Win · Linux · macOS</span></div>
+  <div class="rv"><b data-t="stat4.value">C#</b><span class="mono" data-t="stat4.label">Scripts en direct</span></div>
+ </div>
+</section>
+
+<section class="start" id="start">
+ <span class="mono rv" data-t="start.label">03 / Démarrer</span>
+ <h2 class="rv" style="margin-top:18px"><span data-t="start.title1">Une commande</span> <span class="serif" data-t="start.title2">suffit.</span></h2>
+ <div class="rv"><div class="code"><span><i>$</i> git clone https://github.com/Rolbubx/Solcite-Engine.git &amp;&amp; cd Solcite-Engine &amp;&amp; dotnet run --project SolciteEngine -c Editor</span></div></div>
+ <div class="cta rv" style="justify-content:center"><a class="pill solid" href="https://github.com/Rolbubx/Solcite-Engine/releases/latest" data-t="start.download">Télécharger l'éditeur →</a><a class="pill" href="https://github.com/Rolbubx/Solcite-Engine" data-t="start.cta">Voir sur GitHub ↗</a></div>
+</section>
+
+<footer>
+ <span class="brand" style="font-size:14px">Solcite</span>
+ <span class="mono" data-t="footer.credit">SolciteEngine · Rolbubx</span>
+</footer>
+
+<script>
+(function(){
+ /* Textes : all_texts.txt (clé = valeur). Le français ci-dessus sert de secours si le fichier est introuvable (ex. ouverture en file://). */
+ fetch('all_texts.txt').then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(txt){
+  var T={};txt.split(/\r?\n/).forEach(function(l){
+   if(!l.trim()||/^\s*#/.test(l))return;var i=l.indexOf('=');if(i<1)return;
+   T[l.slice(0,i).trim()]=l.slice(i+1).trim()});
+  document.querySelectorAll('[data-t]').forEach(function(el){var v=T[el.dataset.t];if(v!=null)el.textContent=v});
+  document.querySelectorAll('[data-t-alt]').forEach(function(el){var v=T[el.dataset.tAlt];if(v!=null)el.alt=v});
+  document.querySelectorAll('[data-t-content]').forEach(function(el){var v=T[el.dataset.tContent];if(v!=null)el.content=v});
+  if(T['meta.title'])document.title=T['meta.title'];
+ }).catch(function(){});
+})();
+(function(){
+ var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.15});
+ document.querySelectorAll('.rv').forEach(function(el,i){el.style.transitionDelay=(i%3)*90+'ms';io.observe(el)});
+ if(reduce){document.getElementById('cube').style.transform='rotateX(-24deg) rotateY(-32deg)';return}
+ var cube=document.getElementById('cube'),inner=document.getElementById('inner'),
+     layers=[].slice.call(document.querySelectorAll('[data-speed]')),shot=document.getElementById('shot'),
+     mx=0,my=0,tx=0,ty=0,ticking=false;
+ addEventListener('pointermove',function(e){tx=e.clientX/innerWidth-.5;ty=e.clientY/innerHeight-.5;req()},{passive:true});
+ addEventListener('scroll',req,{passive:true});addEventListener('resize',req);
+ function req(){if(!ticking){ticking=true;requestAnimationFrame(draw)}}
+ function draw(){
+  ticking=false;
+  var y=scrollY;
+  mx+=(tx-mx)*.08;my+=(ty-my)*.08;
+  if(Math.abs(tx-mx)>.001||Math.abs(ty-my)>.001)req();
+  cube.style.transform='rotateX('+(-24+y*.07+my*-14)+'deg) rotateY('+(-32+y*.16+mx*20)+'deg) translateY('+(y*-.12)+'px)';
+  inner.style.transform='rotateX('+(y*-.1)+'deg) rotateY('+(y*-.22)+'deg)';
+  layers.forEach(function(el){
+   var s=parseFloat(el.dataset.speed);
+   var f=el.parentNode.classList.contains('frame')?el.parentNode.getBoundingClientRect():null;
+   var d=f?(innerHeight/2-f.top-f.height/2)*.5:y;
+   el.style.transform='translate3d(0,'+(-d*s).toFixed(1)+'px,0)';
+  });
+  var r=shot.parentNode.getBoundingClientRect(),p=(r.top+r.height/2-innerHeight/2)/innerHeight;
+  shot.style.transform='translate3d(0,'+(p*-9).toFixed(2)+'%,0) scale(1.02)';
+ }
+ draw();
+})();
+</script>
+</body>
+</html>
