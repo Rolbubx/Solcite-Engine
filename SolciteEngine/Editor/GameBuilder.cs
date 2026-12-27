@@ -75,7 +75,7 @@ public sealed class GameBuilder
     {
         if (IsRunning) return "A build is already running.";
         string rid = settings.TargetPlatform();
-        string output = Path.GetFullPath(Path.Combine(project.Root, "builds", $"{settings.ExecutableName()}-{rid}"));
+        string output = Path.GetFullPath(Path.Combine(project.Root, "builds", $"{settings.ExecutableName()}-{rid}{(settings.Kind == BuildKind.Debug ? "-debug" : "")}"));
         try
         {
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);   // nothing of an older build stays behind

@@ -69,6 +69,23 @@ public class BuildSettingsTests
     }
 
     [Fact]
+    public void DeployIsOptimizedAndDebugIsNotUnlessChosen()
+    {
+        Assert.True(new BuildSettings().IsOptimized);
+        Assert.False(new BuildSettings { Kind = BuildKind.Debug }.IsOptimized);
+        Assert.True(new BuildSettings { Kind = BuildKind.Debug, Optimize = true }.IsOptimized);
+        Assert.False(new BuildSettings { Optimize = false }.IsOptimized);
+
+        var deploy = GameExporter.PublishProperties(CompilationType.ReadyToRun);
+        Assert.DoesNotContain("DEBUG", deploy);
+        Assert.DoesNotContain("<Optimize>", deploy);
+        var debug = GameExporter.PublishProperties(CompilationType.ReadyToRun, optimize: false, BuildKind.Debug);
+        Assert.Contains(";DEBUG<", debug);
+        Assert.Contains("<Optimize>false</Optimize>", debug);
+        Assert.DoesNotContain("PublishTrimmed", debug);
+    }
+
+    [Fact]
     public void NoneSwitchesTheSplashOff()
     {
         var splash = new SplashScreen();

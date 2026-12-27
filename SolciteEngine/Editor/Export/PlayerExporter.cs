@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis.Emit;
+using System.Text;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection.PortableExecutable;
@@ -109,7 +111,7 @@ public static class PlayerExporter
             print($"The compilation type {settings.Compilation} needs the engine's source code: exporting with the ready-made player.");
 
         print("Compiling the game...");
-        byte[] game = Compile(project, player);   // first: nothing is written if a script has an error
+        byte[] game = Compile(project, player, settings);   // first: nothing is written if a script has an error
         cancel.ThrowIfCancellationRequested();
 
         print("Copying the engine and the assets...");
@@ -157,20 +159,21 @@ public static class PlayerExporter
     /// Compiles the project's scripts and Game.cs against the player's own assemblies (not the editor's: the game has no
     /// editor, and the editor may be running on a newer .NET).
     /// </summary>
-    private static byte[] Compile(ProjectPaths project, string player)
+    private static byte[] Compile(ProjectPaths project, string player, BuildSettings settings)
     {
-        var options = new CSharpParseOptions(preprocessorSymbols: new[] { "STANDALONE_GAME", "TRACE", "RELEASE", "NET", "NET8_0", "NETCOREAPP", "NET5_0_OR_GREATER", "NET6_0_OR_GREATER", "NET7_0_OR_GREATER", "NET8_0_OR_GREATER" });
-        var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(ScriptCompiler.ImplicitUsings + " global using System.Net.Http;", options, "<implicit usings>") };
+        bool debug = settings.Kind == BuildKind.Debug;
+        var options = new CSharpParseOptions(preprocessorSymbols: new[] { "STANDALONE_GAME", "TRACE", "RELEASE", "NET", "NET8_0", "NETCOREAPP", "NET5_0_OR_GREATER", "NET6_0_OR_GREATER", "NET7_0_OR_GREATER", "NET8_0_OR_GREATER" }.Concat(debug ? new[] { "DEBUG" } : Array.Empty<string>()));
+        var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(ScriptCompiler.ImplicitUsings + " global using System.Net.Http;", options, "<implicit usings>", Encoding.UTF8) };
         var files = Directory.Exists(project.Scripts) ? Directory.EnumerateFiles(project.Scripts, "*.cs", SearchOption.AllDirectories) : Enumerable.Empty<string>();
-        foreach (var file in files.Append(project.GeneratedGameFile)) trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), options, file));
+        foreach (var file in files.Append(project.GeneratedGameFile)) trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), options, file, Encoding.UTF8));
 
         var references = Directory.EnumerateFiles(player, "*.dll").Where(f => Path.GetFileName(f) != GameDll && IsManaged(f)).Select(f => MetadataReference.CreateFromFile(f));
         var compilation = CSharpCompilation.Create(Path.GetFileNameWithoutExtension(GameDll), trees, references,
-            new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "SolciteEngine.Generated.GameProgram", optimizationLevel: OptimizationLevel.Release,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "SolciteEngine.Generated.GameProgram", optimizationLevel: settings.IsOptimized ? OptimizationLevel.Release : OptimizationLevel.Debug,
                 nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true));
 
         using var dll = new MemoryStream();
-        var emit = compilation.Emit(dll);
+        var emit = compilation.Emit(dll, options: debug ? new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded) : null);   // line numbers in errors
         if (emit.Success) return dll.ToArray();
 
         var errors = emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(20).Select(d =>

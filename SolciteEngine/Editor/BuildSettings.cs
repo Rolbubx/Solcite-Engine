@@ -17,6 +17,16 @@ public enum AssetPacking
     Small,
 }
 
+/// <summary>Who the build is for.</summary>
+public enum BuildKind
+{
+    /// <summary>For players: no debug tools, optimized unless the settings say otherwise. The default.</summary>
+    Deploy,
+
+    /// <summary>For testing: the debug window (F2), and DEBUG defined in the scripts. Not optimized unless the settings say otherwise.</summary>
+    Debug,
+}
+
 /// <summary>How the game is compiled into an executable (what <c>dotnet publish</c> of the generated game produces).</summary>
 public enum CompilationType
 {
@@ -37,6 +47,15 @@ public enum CompilationType
 public sealed class BuildSettings
 {
     public const string FileName = "build.json";
+
+    /// <summary>Who the build is for: players, or testing.</summary>
+    public BuildKind Kind { get; set; } = BuildKind.Deploy;
+
+    /// <summary>Whether the code is optimized. Null: as usual for the <see cref="Kind"/> (see <see cref="IsOptimized"/>).</summary>
+    public bool? Optimize { get; set; }
+
+    /// <summary>Whether the code is optimized: the choice made in the build window, else yes for Deploy and no for Debug.</summary>
+    [JsonIgnore] public bool IsOptimized => Optimize ?? Kind == BuildKind.Deploy;
 
     /// <summary>The executable's name without extension (<c>MyGame</c> gives MyGame.exe). Empty keeps the default, GeneratedGame.</summary>
     public string ExeName { get; set; } = "";

@@ -201,6 +201,9 @@ public sealed class Window : GameWindow
     /// <summary>The editor builds the game (like the build window) as soon as it is open, then closes: <c>--build-game</c>.</summary>
     public bool BuildGameAndExit { get; set; }
 
+    /// <summary>The debug window (F2), the shader reload (F5) and the debug views (F6). A game built for players (Deploy) turns them off.</summary>
+    public bool DebugTools { get; set; } = true;
+
     /// <summary>Unpack the asset pack in the background while the game runs (Build window: "Unpack in the background").</summary>
     public bool PackPrefetch { get; set; } = true;
 
@@ -844,13 +847,13 @@ public sealed class Window : GameWindow
             case Keys.F1:
                 ToggleMouseCapture();
                 break;
-            case Keys.F2:
+            case Keys.F2 when DebugTools:
                 DebugUI.Visible = !DebugUI.Visible;
                 break;
-            case Keys.F5:
+            case Keys.F5 when DebugTools:
                 ReloadShaders();
                 break;
-            case Keys.F6:   // next debug view, Shift+F6 the previous one
+            case Keys.F6 when DebugTools:   // next debug view, Shift+F6 the previous one
                 int views = Enum.GetValues<DebugView>().Length;
                 int step = e.Shift ? views - 1 : 1;
                 do Renderer.View = (DebugView)(((int)Renderer.View + step) % views);

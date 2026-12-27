@@ -1,6 +1,6 @@
 # Performance
 
-Press **F2** to see what is drawn and what it costs. The engine does all of this by itself.
+Press **F2** to see what is drawn and what it costs (in a built game: Debug builds only). The engine does all of this by itself.
 
 ## Resolution
 

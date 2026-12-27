@@ -20,7 +20,8 @@ public sealed class DebugUI : IDisposable
     private int _tab;
 
     /// <summary>Hidden by default in a game; F2 shows it.</summary>
-    public bool Visible { get; set; }
+    public bool Visible { get => _visible && _window.DebugTools; set => _visible = value; }
+    private bool _visible;
 
     /// <summary>Currently selected object (also set by viewport picking).</summary>
     public GameObject? Selected { get; set; }

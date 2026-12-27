@@ -16,6 +16,12 @@ public sealed class BuildHelper : IDisposable
 {
     private const float FooterHeight = 112f;
 
+    private static readonly string[] KindNames = { "Deploy (for players)", "Debug (for testing)" };
+    private static readonly string[] KindHelp =
+    {
+        "No debug tools: F2 (debug window), F5 (reload shaders) and F6 (debug views) do nothing in the game.",
+        "Keeps F2 (debug window), F5 (reload shaders) and F6 (debug views). Errors give line numbers, and scripts can use #if DEBUG. Built in a folder of its own, ending in -debug.",
+    };
     private static readonly string[] CompilationNames = { "ReadyToRun (trimmed single file)", "Native AOT (machine code)", "Standard (.NET required)" };
     private static readonly string[] CompilationHelp =
     {
@@ -170,11 +176,35 @@ public sealed class BuildHelper : IDisposable
     private void DrawSettings(Gui.Gui g)
     {
         bool changed = false;
+        DrawKind(g, ref changed);
         DrawPlatform(g, ref changed);
         DrawAssets(g, ref changed);
         DrawExecutable(g, ref changed);
         DrawSplashScreen(g, ref changed);
         if (changed) _settings.Save(_project);
+    }
+
+    private void DrawKind(Gui.Gui g, ref bool changed)
+    {
+        g.SeparatorText("Build type");
+        int kind = (int)_settings.Kind;
+        if (g.Combo("Build type", ref kind, KindNames))
+        {
+            _settings.Kind = (BuildKind)kind;
+            _settings.Optimize = null;   // what is usual for this type
+            changed = true;
+        }
+        g.TextWrapped(KindHelp[(int)_settings.Kind], dim: true);
+
+        bool optimize = _settings.IsOptimized;
+        if (g.Checkbox("Optimize the code", ref optimize))
+        {
+            _settings.Optimize = optimize;
+            changed = true;
+        }
+        g.TextWrapped(_builder.HasSources
+            ? "On: the fastest game, for a longer build. Off: a quick build, but a slower start and slower scripts."
+            : "On: faster scripts. Off: easier to debug. The engine itself is always optimized.", dim: true);
     }
 
     private void DrawPlatform(Gui.Gui g, ref bool changed)
@@ -199,7 +229,9 @@ public sealed class BuildHelper : IDisposable
             _settings.Compilation = (CompilationType)type;
             changed = true;
         }
-        g.TextWrapped(CompilationHelp[(int)_settings.Compilation], dim: true);
+        g.TextWrapped(_settings.Compilation == CompilationType.ReadyToRun && !_settings.IsOptimized
+            ? "A single-file exe that runs without .NET installed. Not optimized, so it is neither trimmed nor precompiled."
+            : CompilationHelp[(int)_settings.Compilation], dim: true);
     }
 
     private void DrawAssets(Gui.Gui g, ref bool changed)

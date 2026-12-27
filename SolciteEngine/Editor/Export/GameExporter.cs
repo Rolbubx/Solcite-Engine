@@ -120,7 +120,7 @@ public sealed class GameExporter
 
         var utf8 = new UTF8Encoding(false);
         File.WriteAllText(Path.Combine(folder, "Game.cs"), EntryPoint(_paths.Name, build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build.PackPrefetch), utf8);
-        File.WriteAllText(Path.Combine(folder, "GeneratedGame.csproj"), ProjectFileFor(warnings, build.Compilation, build.ExecutableName(), iconFile, build.Packing != AssetPacking.Loose), utf8);
+        File.WriteAllText(Path.Combine(folder, "GeneratedGame.csproj"), ProjectFileFor(build, iconFile), utf8);
     }
 
     /// <summary>The compressed pack of the game's assets (the loose copies stay: the editor opens the scenes from them). Returns what to say about it.</summary>
@@ -251,6 +251,9 @@ public sealed class GameExporter
                     {SPLASHIMAGE}
                     {ICON}
                     window.PackPrefetch = {PREFETCH};   // with an Assets.pak: unpack in the background
+        #if !DEBUG
+                    window.DebugTools = false;   // no debug window (F2) for the players
+        #endif
                 }
 
                 public static void Build(Window window)
@@ -306,7 +309,7 @@ public sealed class GameExporter
     /// <summary>A project folder as seen from GeneratedGame.csproj (MSBuild path with backslashes).</summary>
     private string Relative(string folder) => Path.GetRelativePath(_paths.GeneratedGame, folder).Replace('/', '\\');
 
-    private string ProjectFileFor(List<string> warnings, CompilationType compilation, string exeName, string? iconFile, bool packed)
+    private string ProjectFileFor(BuildSettings build, string? iconFile)
     {
         string engineProject, engineDirectory, customShaders = "";
         if (_paths.IsEngineSandbox)
@@ -330,11 +333,11 @@ public sealed class GameExporter
         }
         return ProjectFile.Replace("{SKYBOX}", Relative(_paths.Skybox)).Replace("{PREFABS}", Relative(_paths.Prefabs))
             .Replace("{ENGINEDIR}", engineDirectory).Replace("{ENGINE}", engineProject).Replace("{CUSTOMSHADERS}", customShaders)
-            .Replace("{PUBLISH}", PublishProperties(compilation))
-            .Replace("{GAMEASSETS}", packed
+            .Replace("{PUBLISH}", PublishProperties(build.Compilation, build.IsOptimized, build.Kind))
+            .Replace("{GAMEASSETS}", build.Packing != AssetPacking.Loose
                 ? """<None Include="Assets.pak" CopyToOutputDirectory="PreserveNewest" />"""
                 : """<None Include="Assets\**\*.*" CopyToOutputDirectory="PreserveNewest" Link="Assets\Game\%(RecursiveDir)%(Filename)%(Extension)" />""")
-            .Replace("{EXENAME}", System.Security.SecurityElement.Escape(exeName))
+            .Replace("{EXENAME}", System.Security.SecurityElement.Escape(build.ExecutableName()))
             .Replace("{ICON}", iconFile != null ? $"<ApplicationIcon>{iconFile}</ApplicationIcon>" : "<!-- no icon: set one in the Build window -->");
     }
 
@@ -342,22 +345,29 @@ public sealed class GameExporter
     /// The publish properties of GeneratedGame.csproj for a compilation type (the Build window's "Compilation type"), as
     /// project-file lines to put inside a PropertyGroup. They apply to <c>dotnet publish -c Release -r &lt;platform&gt;</c>.
     /// </summary>
-    public static string PublishProperties(CompilationType type)
+    public static string PublishProperties(CompilationType type, bool optimize = true, BuildKind kind = BuildKind.Deploy)
     {
         const string indent = "                ";
-        string[] lines = type switch
+        IEnumerable<string> lines = type switch
         {
             CompilationType.NativeAot => new[]
             {
                 "<!-- Native AOT: machine code only (no IL to decompile), no .NET install needed. Needs the C++ build tools (Windows: Desktop development with C++; Linux: clang and zlib1g-dev) -->",
                 "<SelfContained>true</SelfContained>",
                 "<PublishAot>true</PublishAot>",
-                "<OptimizationPreference>Speed</OptimizationPreference>",
+                optimize ? "<OptimizationPreference>Speed</OptimizationPreference>" : "<!-- not optimized -->",
             },
             CompilationType.Standard => new[]
             {
                 "<!-- Standard .NET build: IL assemblies, the player needs the .NET 8 runtime -->",
                 "<SelfContained>false</SelfContained>",
+            },
+            _ when !optimize => new[]
+            {
+                "<!-- One exe with the native libraries beside it, neither trimmed nor precompiled: quick to build -->",
+                "<SelfContained>true</SelfContained>",
+                "<PublishSingleFile>true</PublishSingleFile>",
+                "<IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>",
             },
             _ => new[]
             {
@@ -369,6 +379,11 @@ public sealed class GameExporter
                 "<IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>",
             },
         };
+        if (!optimize) lines = lines.Append("<Optimize>false</Optimize>");
+        lines = kind == BuildKind.Debug
+            ? lines.Append("<!-- Debug build: line numbers in errors, and DEBUG for the scripts, which keeps the debug window (F2) -->")
+                .Append("<DebugType>embedded</DebugType>").Append("<DefineConstants>$(DefineConstants);DEBUG</DefineConstants>")
+            : lines.Append("<DebugType>none</DebugType>");
         return string.Join("\n" + indent, lines);
     }
 
@@ -400,9 +415,8 @@ public sealed class GameExporter
             </PropertyGroup>
 
             <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-                <!-- No terminal beside the finished game on Windows. A debug build (dotnet run) keeps it, for the log -->
+                <!-- No terminal beside the finished game on Windows. "dotnet run" keeps it, for the log -->
                 <OutputType>WinExe</OutputType>
-                <DebugType>none</DebugType>
                 {PUBLISH}
             </PropertyGroup>
 

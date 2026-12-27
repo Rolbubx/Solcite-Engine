@@ -166,6 +166,27 @@ public sealed class PlayerExporterTests : IDisposable
         Assert.Equal(ExeResources.WindowedProgram, Subsystem(Path.Combine(Export(player, "win-x64"), "My Game.exe")));   // without an icon too
     }
 
+    /// <summary>Game.cs leaves the debug tools on only where DEBUG is defined.</summary>
+    [Theory]
+    [InlineData(BuildKind.Deploy, false)]
+    [InlineData(BuildKind.Debug, true)]
+    public void OnlyADebugBuildDefinesDebug(BuildKind kind, bool expected)
+    {
+        Write(Path.Combine(_project.Scripts, "Probe.cs"), """
+            public class Probe : Script
+            {
+            #if DEBUG
+                public static void OnlyInDebug() { }
+            #endif
+            }
+            """);
+        new BuildSettings { ExeName = "My Game", Kind = kind }.Save(_project);
+        byte[] game = File.ReadAllBytes(Path.Combine(Export(FakePlayer(), "linux-x64"), "Game.dll"));
+        using var pe = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(game));
+        Assert.Equal(expected, System.Text.Encoding.UTF8.GetString(game).Contains("OnlyInDebug"));
+        Assert.Equal(expected, pe.ReadDebugDirectory().Any(e => e.Type == System.Reflection.PortableExecutable.DebugDirectoryEntryType.EmbeddedPortablePdb));
+    }
+
     [Fact]
     public void ADownloadedPlayerIsUnpackedAndReplacesOlderVersions()
     {

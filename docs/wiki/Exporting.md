@@ -10,6 +10,8 @@ them too.
 
 | Setting | Choices |
 |---|---|
+| Build type | `Deploy` (for players, default): no debug keys; `Debug` (for testing): keeps **F2**, **F5** and **F6**, line numbers in errors, `#if DEBUG` in scripts |
+| Optimize the code | on for Deploy and off for Debug, unless you choose otherwise. Off builds quicker and runs slower |
 | Compilation type (from the source code only) | `ReadyToRun` (one trimmed exe, default); `Native AOT` (machine code, needs C++ build tools); `Standard` (plain .NET, the player needs the .NET 8 runtime) |
 | Assets | `Loose files` (default); `Compressed pack, fast` or `smallest` (one `Assets.pak`) |
 | Executable name | empty keeps `GeneratedGame` |
@@ -20,7 +22,7 @@ With a pack, the game unpacks files into a cache on the player's machine as they
 
 ## Build it
 
-Press **Build game**. It compiles and publishes into `builds/<name>-<platform>/` for Windows x64, Linux x64,
+Press **Build game**. It compiles and publishes into `builds/<name>-<platform>/` (`-debug` is added for a Debug build) for Windows x64, Linux x64,
 macOS Apple silicon or macOS Intel. The **Output** tab shows what the build prints.
 
 When it is finished, the editor opens again with a button to the game's folder. If the build fails or you cancel it, the
