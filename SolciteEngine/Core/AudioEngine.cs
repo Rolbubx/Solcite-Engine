@@ -1,15 +1,18 @@
 using System.Runtime.InteropServices;
+using SDL;
 using SolciteEngine.Utils;
 using OpenTK.Mathematics;
+using static SDL.SDL3;
 
 namespace SolciteEngine.Core;
 
 /// <summary>
 /// The software mixer behind <see cref="Sound"/>: a background thread mixes every playing sound (volume, pitch,
-/// 3D distance and panning) and streams the result to the sound card through winmm, so no extra audio package is
-/// needed. Windows only: elsewhere sounds simply stay silent. Like <see cref="ModelCache"/>, this is intentionally static.
+/// 3D distance and panning) and streams the result to the sound card: through winmm on Windows, and through SDL3 (which
+/// the engine already ships for controllers) on Linux (PipeWire, PulseAudio or ALSA) and macOS (Core Audio).
+/// Like <see cref="ModelCache"/>, this is intentionally static.
 /// </summary>
-internal static class AudioEngine
+internal static unsafe class AudioEngine
 {
     private const int FramesPerBuffer = 1024;   // ~23 ms
     private const int BufferCount = 4;
@@ -19,12 +22,11 @@ internal static class AudioEngine
     private static Thread? _thread;
     private static volatile bool _run;
     private static bool _failed;
+    private static bool _sdlStarted;
     private static volatile float _listenerX, _listenerY, _listenerZ, _rightX, _rightY, _rightZ = 1f;
 
     /// <summary>Master volume of everything, 0..2.</summary>
     public static float MasterVolume { get; set; } = 1f;
-
-    public static bool Supported => OperatingSystem.IsWindows();
 
     /// <summary>Where the player hears from: the camera.</summary>
     public static void SetListener(Vector3 position, Vector3 right)
@@ -58,8 +60,13 @@ internal static class AudioEngine
     public static void Shutdown()
     {
         _run = false;
-        _thread?.Join(500);
+        bool ended = _thread?.Join(500) ?? true;
         _thread = null;
+        if (_sdlStarted && ended)   // never close SDL under a mixer that is still writing to it
+        {
+            SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO);
+            _sdlStarted = false;
+        }
         lock (Gate)
         {
             foreach (var sound in Playing) { sound.Active = false; sound.Cursor = 0; }
@@ -69,9 +76,17 @@ internal static class AudioEngine
 
     private static void EnsureThread()
     {
-        if (_run || _failed || !Supported) return;
+        if (_run || _failed) return;
+        ThreadStart run = RunWinMm;
+        if (!OperatingSystem.IsWindows())
+        {
+            // opened here and not on the mixer thread: SDL wants to be started on the main thread, like the controllers
+            var stream = OpenSdl();
+            if (stream == null) return;
+            run = () => RunSdl(stream);
+        }
         _run = true;
-        _thread = new Thread(Run) { IsBackground = true, Name = "Audio mixer", Priority = ThreadPriority.AboveNormal };
+        _thread = new Thread(run) { IsBackground = true, Name = "Audio mixer", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
     }
 
@@ -172,10 +187,91 @@ internal static class AudioEngine
         return (short)(MathF.Sign(x) * a * 32700f);
     }
 
-    private static void Run()
+    /// <summary>Mixes the next buffer of everything that plays.</summary>
+    private static void MixNext(float[] accumulator, short[] pcm, Sound[] snapshot)
     {
-        if (!OperatingSystem.IsWindows()) return;
+        int count;
+        lock (Gate)
+        {
+            count = Math.Min(Playing.Count, snapshot.Length);
+            for (int i = 0; i < count; i++) snapshot[i] = Playing[i];
+        }
 
+        Mix(accumulator, snapshot, count);
+        for (int i = 0; i < pcm.Length; i++) pcm[i] = ToPcm(accumulator[i]);
+    }
+
+    private static void Fail(string? why)
+    {
+        Log.Warn($"Sound: no audio output device, sounds stay silent{(string.IsNullOrEmpty(why) ? "" : $" ({why})")}.");
+        _failed = true;
+    }
+
+    // ---- SDL3 (Linux, macOS) ---------------------------------------------------------------------
+
+    /// <summary>Opens the default output, which SDL keeps following when the player plugs in a headset. Null if there is none.</summary>
+    private static SDL_AudioStream* OpenSdl()
+    {
+        try
+        {
+            SDL_SetHint(SDL_HINT_APP_NAME, AppDomain.CurrentDomain.FriendlyName);   // the name in the system's volume mixer
+            SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "Game"u8);
+            if (!_sdlStarted && !SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO))
+            {
+                Fail(SDL_GetError());
+                return null;
+            }
+            _sdlStarted = true;
+
+            var spec = new SDL_AudioSpec { format = SDL_AUDIO_S16, channels = 2, freq = AudioClip.SampleRate };
+            var stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, null, IntPtr.Zero);
+            if (stream == null) Fail(SDL_GetError());
+            return stream;
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        {
+            Fail(e.Message);
+            return null;
+        }
+    }
+
+    private static void RunSdl(SDL_AudioStream* stream)
+    {
+        var accumulator = new float[FramesPerBuffer * 2];
+        var pcm = new short[FramesPerBuffer * 2];
+        var snapshot = new Sound[64];
+        int bufferBytes = pcm.Length * sizeof(short);
+
+        try
+        {
+            bool playing = false;
+            while (_run)
+            {
+                // the device empties the queue at its own pace: keep it as full as the winmm one
+                while (_run && SDL_GetAudioStreamQueued(stream) <= bufferBytes * (BufferCount - 1))
+                {
+                    MixNext(accumulator, pcm, snapshot);
+                    bool queued;
+                    fixed (short* data = pcm) queued = SDL_PutAudioStreamData(stream, (IntPtr)data, bufferBytes);
+                    if (queued) continue;
+                    Fail(SDL_GetError());
+                    return;
+                }
+                if (!playing) playing = SDL_ResumeAudioStreamDevice(stream);
+                Thread.Sleep(4);
+            }
+        }
+        finally
+        {
+            SDL_DestroyAudioStream(stream);   // closes the device with it
+            _run = false;
+        }
+    }
+
+    // ---- winmm (Windows) -------------------------------------------------------------------------
+
+    private static void RunWinMm()
+    {
         var format = new WaveFormat
         {
             FormatTag = 1, Channels = 2, SamplesPerSec = AudioClip.SampleRate, BitsPerSample = 16,
@@ -184,8 +280,7 @@ internal static class AudioEngine
 
         if (WinMm.waveOutOpen(out var device, 0xFFFFFFFF, ref format, IntPtr.Zero, IntPtr.Zero, 0) != 0)
         {
-            Log.Warn("Sound: no audio output device, sounds stay silent.");
-            _failed = true;
+            Fail(null);
             _run = false;
             return;
         }
@@ -200,15 +295,7 @@ internal static class AudioEngine
 
         void Fill(int index)
         {
-            int count;
-            lock (Gate)
-            {
-                count = Math.Min(Playing.Count, snapshot.Length);
-                for (int i = 0; i < count; i++) snapshot[i] = Playing[i];
-            }
-
-            Mix(accumulator, snapshot, count);
-            for (int i = 0; i < pcm.Length; i++) pcm[i] = ToPcm(accumulator[i]);
+            MixNext(accumulator, pcm, snapshot);
             Marshal.Copy(pcm, 0, data[index], pcm.Length);
         }
 
@@ -254,8 +341,6 @@ internal static class AudioEngine
             _run = false;
         }
     }
-
-    // ---- winmm -----------------------------------------------------------------------------------
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WaveFormat

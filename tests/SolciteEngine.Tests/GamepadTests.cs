@@ -9,6 +9,7 @@ using static SDL.SDL3;
 
 namespace SolciteEngine.Tests;
 
+[Collection("SDL")]   // SDL is started and stopped from one test at a time
 public class GamepadTests
 {
     private static void Read(Gamepad pad, GamepadButton[]? held = null, float leftX = 0f, float leftY = 0f, float leftTrigger = -1f)

@@ -46,4 +46,7 @@ Without `-r` the build targets your machine only.
 ## What the player gets
 
 The game code, the engine (without the editor or the compiler), shaders, fonts, your assets and the native
-libraries (OpenGL/GLFW, OpenAL, Skia, Assimp) of one platform. Give players the whole output folder.
+libraries (OpenGL/GLFW, SDL3, OpenAL, Skia, Assimp) of one platform. Give players the whole output folder.
+
+Sound works on all three systems with nothing to install: winmm on Windows, PipeWire, PulseAudio or ALSA on Linux,
+Core Audio on macOS.
