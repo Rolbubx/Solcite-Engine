@@ -76,7 +76,7 @@
             </Grid>
 
             <!-- Installs -->
-            <Grid Name="InstallsPage" RowDefinitions="Auto,*" IsVisible="{Binding #InstallsTab.IsChecked}">
+            <Grid Name="InstallsPage" RowDefinitions="Auto,*,Auto" IsVisible="{Binding #InstallsTab.IsChecked}">
                 <Grid ColumnDefinitions="*,Auto,Auto">
                     <TextBlock Classes="title" Text="Installs" VerticalAlignment="Center" />
                     <Button Name="LocateButton" Grid.Column="1" Content="Locate a folder..." />
@@ -109,13 +109,16 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Classes="row">
-                                        <Grid ColumnDefinitions="*,180,Auto">
+                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                                             <StackPanel Spacing="4">
                                                 <TextBlock Text="{Binding Title}" FontSize="16" />
-                                                <TextBlock Classes="dim" Text="{Binding Details}" FontSize="12" />
+                                                <TextBlock Classes="dim" Text="{Binding Details}" FontSize="12" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
-                                            <ProgressBar Grid.Column="1" Maximum="1" Value="{Binding Progress}" IsVisible="{Binding Busy}" VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="0" />
-                                            <Button Grid.Column="2" Content="{Binding Action}" IsEnabled="{Binding CanInstall}" Click="OnInstall" VerticalAlignment="Center" />
+                                            <ProgressBar Grid.Column="1" Maximum="1" Value="{Binding ProgressValue}" IsIndeterminate="{Binding Waiting}" IsVisible="{Binding Busy}" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="0" Width="180" />
+                                            <Button Grid.Column="2" Content="Cancel" IsVisible="{Binding Busy}" Click="OnCancelInstall" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                            <Button Grid.Column="3" Content="Build from source" IsVisible="{Binding CanInstall}" Click="OnBuild" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                    ToolTip.Tip="Downloads the source code of this version and compiles it on this computer" />
+                                            <Button Grid.Column="4" Content="{Binding Action}" IsVisible="{Binding ShowInstall}" IsEnabled="{Binding CanInstall}" Click="OnInstall" Margin="8,0,0,0" VerticalAlignment="Center" />
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -123,6 +126,14 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
+
+                <Border Name="LogPanel" Grid.Row="2" Classes="row" Margin="0,12,0,0" IsVisible="False">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,160" RowSpacing="8">
+                        <TextBlock Name="LogTitle" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Name="HideLogButton" Grid.Column="1" Content="Hide" />
+                        <TextBox Name="Log" Grid.Row="1" Grid.ColumnSpan="2" IsReadOnly="True" AcceptsReturn="True" FontSize="12" FontFamily="Consolas,Menlo,DejaVu Sans Mono,monospace" />
+                    </Grid>
+                </Border>
             </Grid>
 
             <TextBlock Name="Status" Grid.Row="1" Margin="0,8,0,0" TextWrapping="Wrap" />

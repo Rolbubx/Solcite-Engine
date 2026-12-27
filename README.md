@@ -296,8 +296,12 @@ Unzip it and run `SolciteHub`.
   last opened it. Create one, add an existing folder or drop it on the window, and open it with the version you choose.
 - **Installs:** download editor versions from the releases, keep several side by side, pick a default and uninstall the ones
   you no longer want. Editors you installed with the MSI or the downloader are found too.
+- **Build from source:** or let the Hub download the source code of a version and compile it on your computer. This also works
+  for versions without a ready-made package for your system.
+- **.NET included:** when .NET is missing (the runtime to open an editor, the SDK to compile one), the Hub offers to install it
+  in its own folder, without administrator rights.
 
-The Hub is a separate app and needs nothing else to start; the editors need the .NET 8 runtime. A project gets its picture
+The Hub is a separate app and needs nothing else to start. A project gets its picture
 once it has been saved or closed with editor 0.1.0.20 or newer.
 
 ## Getting started
@@ -307,11 +311,12 @@ once it has been saved or closed with editor 0.1.0.20 or newer.
 Download it from the [latest release](https://github.com/Rolbubx/Solcite-Engine/releases/latest). It requires the
 .NET 8 runtime or newer.
 
-Or install it from [Solcite Hub](#solcite-hub).
+Or install it from [Solcite Hub](#solcite-hub), which can also get .NET for you.
 
 ### Build from source
 
-Only needed to work on the engine, on macOS, or to build games with Native AOT. The installed editor
+Only needed to work on the engine, on macOS, or to build games with Native AOT. To only compile an editor, use
+"Build from source" in [Solcite Hub](#solcite-hub). The installed editor
 [builds finished games](docs/wiki/Exporting.md) for Windows and Linux by itself.
 
 ```bash

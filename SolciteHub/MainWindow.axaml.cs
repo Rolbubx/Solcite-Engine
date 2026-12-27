@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using SolciteHub.Core;
 
 namespace SolciteHub;
@@ -15,10 +16,13 @@ public partial class MainWindow : Window
     private readonly ProjectLibrary _library;
     private readonly EditorInstalls _editors;
     private readonly Releases _releases;
+    private readonly SourceBuilder _builder;
+    private readonly Dotnet _dotnet;
 
     private List<ProjectRow> _projects = new();
     private List<EditorInstall> _installs = new();
     private List<ReleaseRow> _available = new();
+    private bool _installingDotnet;
 
     public MainWindow() : this(HubPaths.ForCurrentUser()) { }
 
@@ -30,13 +34,16 @@ public partial class MainWindow : Window
         _library = new ProjectLibrary(paths, _state);
         _editors = new EditorInstalls(paths, _state);
         _releases = new Releases(paths);
+        _builder = new SourceBuilder(paths, _releases);
+        _dotnet = new Dotnet(paths);
 
         Search.TextChanged += (_, _) => ShowProjects();
         AddButton.Click += async (_, _) => await AddProjectAsync();
         NewButton.Click += (_, _) => NewPanel.IsVisible = !NewPanel.IsVisible;
         CancelNewButton.Click += (_, _) => NewPanel.IsVisible = false;
         BrowseButton.Click += async (_, _) => { if (await PickFolderAsync("Where to create the project") is { } f) NewLocation.Text = f; };
-        CreateButton.Click += (_, _) => CreateProject();
+        CreateButton.Click += async (_, _) => await CreateProjectAsync();
+        HideLogButton.Click += (_, _) => LogPanel.IsVisible = false;
         LocateButton.Click += async (_, _) => await LocateInstallAsync();
         RefreshButton.Click += async (_, _) => { Reload(); await LoadReleasesAsync(); };
         AddHandler(DragDrop.DropEvent, OnDrop);
@@ -85,7 +92,7 @@ public partial class MainWindow : Window
             var releases = await _releases.ListAsync();
             _available = releases.Select(r => new ReleaseRow(r, _installs.Any(i => i.Version == r.Version))).ToList();
             ReleaseList.ItemsSource = _available;
-            ReleaseStatus.Text = "No editor package for this system.";
+            ReleaseStatus.Text = "No release yet.";
             ReleaseStatus.IsVisible = _available.Count == 0;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException)
@@ -114,27 +121,31 @@ public partial class MainWindow : Window
         AddProject(Directory.Exists(path) ? path : Path.GetDirectoryName(path)!);
     }
 
-    private void CreateProject() => Try(() =>
+    private Task CreateProjectAsync() => TryAsync(async () =>
     {
         string name = NewName.Text ?? "", location = (NewLocation.Text ?? "").Trim();
         if (ProjectLibrary.CheckNewProject(location, name) is { } error) { Say(error, error: true); return; }
         if (_editors.Pick(_installs, null) is not { } editor) { Say("Install an editor first (Installs).", error: true); return; }
 
+        var (ready, dotnet) = await DotnetForAsync(editor);
+        if (!ready) return;
         var arguments = new List<string> { "--new-project", location, ProjectLibrary.CleanName(name) };
         if (NewType.SelectedIndex == 1) arguments.Add("--animation");
-        EditorInstalls.Start(editor, arguments.ToArray());
+        EditorInstalls.Start(editor, dotnet, arguments.ToArray());
         NewPanel.IsVisible = false;
         NewName.Text = "";
         Say($"SolciteEngine {editor.Version} is creating the project. It shows up here once opened.");
     });
 
-    private void Open(ProjectRow row, EditorInstall? editor = null) => Try(() =>
+    private Task OpenAsync(ProjectRow row, EditorInstall? editor = null) => TryAsync(async () =>
     {
         editor ??= _editors.Pick(_installs, row.Info.EngineVersion);
         if (editor == null) { Say("Install an editor first (Installs).", error: true); return; }
         if (!ProjectLibrary.IsProjectFolder(row.Path)) { Say("That project folder is gone.", error: true); Reload(); return; }
 
-        EditorInstalls.Start(editor, "--project", row.Path);
+        var (ready, dotnet) = await DotnetForAsync(editor);
+        if (!ready) return;
+        EditorInstalls.Start(editor, dotnet, "--project", row.Path);
         _library.MarkOpened(row.Path);
         Say(row.Info.EngineVersion is { } v && v != editor.Version
             ? $"Opening {row.Name} with {editor.Version} (it was last opened with {v})."
@@ -142,14 +153,14 @@ public partial class MainWindow : Window
         Reload();
     });
 
-    private void OnOpenProject(object? sender, RoutedEventArgs e)
+    private async void OnOpenProject(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is ProjectRow row) Open(row);
+        if ((sender as Control)?.DataContext is ProjectRow row) await OpenAsync(row);
     }
 
-    private void OnProjectDoubleTapped(object? sender, TappedEventArgs e)
+    private async void OnProjectDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is ProjectRow { CanOpen: true } row) Open(row);
+        if ((sender as Control)?.DataContext is ProjectRow { CanOpen: true } row) await OpenAsync(row);
     }
 
     private void OnProjectMenu(object? sender, RoutedEventArgs e)
@@ -157,7 +168,7 @@ public partial class MainWindow : Window
         if (sender is not Button { DataContext: ProjectRow row } button) return;
         var items = new List<Control>();
         if (row.CanOpen)
-            items.Add(new MenuItem { Header = "Open with", ItemsSource = _installs.Select(i => Item($"SolciteEngine {i.Version}", () => Open(row, i))).ToList() });
+            items.Add(new MenuItem { Header = "Open with", ItemsSource = _installs.Select(i => Item($"SolciteEngine {i.Version}", async () => await OpenAsync(row, i))).ToList() });
         items.Add(Item("Show in file manager", () => ShowFolder(row.Path)));
         items.Add(Item("Remove from list (files stay)", () => Try(() => { _library.Remove(row.Path); Reload(); })));
         new MenuFlyout { ItemsSource = items }.ShowAt(button);
@@ -202,30 +213,136 @@ public partial class MainWindow : Window
 
     private async void OnInstall(object? sender, RoutedEventArgs e)
     {
+        if ((sender as Control)?.DataContext is ReleaseRow { CanInstall: true } row) await InstallAsync(row, DownloadEditorAsync);
+    }
+
+    private async void OnBuild(object? sender, RoutedEventArgs e)
+    {
         if ((sender as Control)?.DataContext is not ReleaseRow { CanInstall: true } row) return;
-        row.Busy = true;
-        row.Progress = 0;
+        // They share the build log, and one build already takes the whole processor
+        if (_available.Any(r => r.Busy)) { Say("Wait for the other install to finish first.", error: true); return; }
+        await InstallAsync(row, BuildEditorAsync);
+    }
+
+    private void OnCancelInstall(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ReleaseRow { Busy: true } row) row.Work?.Cancel();
+    }
+
+    private async Task InstallAsync(ReleaseRow row, Func<ReleaseRow, CancellationToken, Task> install)
+    {
+        using var work = new CancellationTokenSource();
+        row.Work = work;
+        Say(null);
         try
         {
-            await _releases.InstallAsync(row.Release, new Progress<double>(p => row.Progress = p));
+            await install(row, work.Token);
             Say($"SolciteEngine {row.Release.Version} is installed.");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (OperationCanceledException) when (work.IsCancellationRequested)
+        {
+            Say("Install cancelled.");
+        }
+        catch (Exception ex) when (IsExpected(ex))
         {
             Say($"Could not install {row.Release.Version}: {ex.Message}", error: true);
         }
-        row.Busy = false;
+        row.Work = null;
         Reload();
+    }
+
+    private async Task DownloadEditorAsync(ReleaseRow row, CancellationToken cancel)
+    {
+        row.Step = "Downloading the editor...";
+        await _releases.InstallAsync(row.Release, new Progress<double>(p => row.Progress = p), cancel);
+        // Better now than when a project is waiting. Without it the editor is installed all the same: opening a project asks again
+        if (Dotnet.RequiredBy(Path.Combine(_paths.Editors, row.Release.Version)) is { } major)
+            await EnsureDotnetAsync(DotnetKind.Runtime, major, "run this editor", row, cancel);
+    }
+
+    private async Task BuildEditorAsync(ReleaseRow row, CancellationToken cancel)
+    {
+        try
+        {
+            row.Step = "Downloading the source code...";
+            string source = await _builder.DownloadAsync(row.Release, new Progress<double>(p => row.Progress = p), cancel);
+
+            string dotnet = await EnsureDotnetAsync(DotnetKind.Sdk, SourceBuilder.RequiredSdk(source), "compile the editor", row, cancel)
+                            ?? throw new OperationCanceledException("Compiling needs the .NET SDK.");
+
+            row.Step = "Compiling (this can take a few minutes)...";
+            Log.Text = "";
+            LogTitle.Text = $"Building SolciteEngine {row.Release.Version}";
+            LogPanel.IsVisible = true;
+            await _builder.BuildAsync(row.Release, source, dotnet, line => Dispatcher.UIThread.Post(() => AddLog(line)), cancel);
+            LogPanel.IsVisible = false;
+        }
+        finally
+        {
+            try { await _builder.CleanAsync(row.Release); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the next build of this version tries again
+        }
+    }
+
+    private void AddLog(string line)
+    {
+        const int longest = 200_000;
+        string text = Log.Text + line + "\n";
+        Log.Text = text.Length > longest ? text[^longest..] : text;
+        Log.CaretIndex = Log.Text.Length;   // scrolls to the end
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        if (_available.Any(r => r.Busy))
+        if (_installingDotnet || _available.Any(r => r.Busy))
         {
             e.Cancel = true;
-            Say("An install is running: wait for it to finish before closing.", error: true);
+            Say("An install is running: cancel it or wait for it to finish before closing.", error: true);
         }
         base.OnClosing(e);
+    }
+
+    // ---- .NET -----------------------------------------------------------------------------------
+
+    /// <summary>Whether this editor can start, and the .NET to start it on (null: it brings its own).</summary>
+    private async Task<(bool Ready, string? Root)> DotnetForAsync(EditorInstall editor)
+    {
+        if (Dotnet.RequiredBy(editor.Folder) is not { } major) return (true, null);
+        string? root = await EnsureDotnetAsync(DotnetKind.Runtime, major, $"run SolciteEngine {editor.Version}");
+        return (root != null, root);
+    }
+
+    /// <summary>The folder of a .NET that will do. Asks to install one when there is none; null if the user said no.</summary>
+    private async Task<string?> EnsureDotnetAsync(DotnetKind kind, int major, string purpose, ReleaseRow? row = null, CancellationToken cancel = default)
+    {
+        if (_dotnet.Find(kind, major) is { } found) return found;
+        if (_installingDotnet) { Say(".NET is being installed: wait for it to finish.", error: true); return null; }
+
+        _installingDotnet = true;
+        try
+        {
+            string name = kind == DotnetKind.Sdk ? $".NET {major} SDK" : $".NET {major} runtime";
+            string size = kind == DotnetKind.Sdk ? "a download of over 200 MB" : "a download of about 30 MB";
+            if (row != null) row.Step = $"Waiting for the {name}...";
+            if (!await AskWindow.ShowAsync(this, $"Install the {name}?",
+                    $"It is needed to {purpose}, and it is not on this computer.\n\n" +
+                    $"The Hub can get it from Microsoft ({size}). It goes in the Hub's own folder: no administrator rights, and nothing else on this computer changes.",
+                    "Install .NET")) return null;
+
+            cancel.ThrowIfCancellationRequested();
+            if (row != null) row.Step = $"Downloading the {name}...";
+            else Say($"Installing the {name}...");
+            string root = await _dotnet.InstallAsync(kind, major, new Progress<double>(p =>
+            {
+                if (row != null) { if (row.Busy) row.Progress = p; }
+                else if (_installingDotnet) Say(p < 1 ? $"Downloading the {name}: {p:P0}" : $"Unpacking the {name}...");
+            }), cancel);
+            return root;
+        }
+        finally
+        {
+            _installingDotnet = false;
+        }
     }
 
     // ---- helpers --------------------------------------------------------------------------------
@@ -260,10 +377,18 @@ public partial class MainWindow : Window
     private void Try(Action action)
     {
         try { action(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException
-                                    or NotSupportedException or Win32Exception)
-        {
-            Say(e.Message, error: true);
-        }
+        catch (Exception e) when (IsExpected(e)) { Say(e.Message, error: true); }
     }
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception e) when (IsExpected(e)) { Say(e.Message, error: true); }
+    }
+
+    /// <summary>What a full disk, a lost network, a locked file or a failed build throws, as opposed to a bug.</summary>
+    private static bool IsExpected(Exception e) =>
+        e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or Win32Exception
+            or InvalidDataException or HttpRequestException or OperationCanceledException or BuildFailedException
+            or System.Text.Json.JsonException or KeyNotFoundException;
 }

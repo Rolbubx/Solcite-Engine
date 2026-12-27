@@ -118,6 +118,22 @@ jobs:
           echo "::error::Some tests failed (see the Test gate summary)."
           exit 1
 
+  # The Hub installs .NET and compiles editors: processes, archives and file locks differ on each system (Linux: the job above).
+  test-hub:
+    name: Hub (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Tests
+        run: dotnet test tests/SolciteHub.Tests
+
   # Sound and controllers go through SDL's native library, which is another one on macOS.
   test-macos:
     name: Sound and controllers (macOS)

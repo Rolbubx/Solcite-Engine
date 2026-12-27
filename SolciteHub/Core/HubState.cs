@@ -12,6 +12,12 @@ public sealed class HubPaths(string localData)
     /// <summary>The editor versions the Hub installed, one folder each.</summary>
     public string Editors => Path.Combine(HubData, "Editors");
 
+    /// <summary>The copies of .NET the Hub installed, one folder each.</summary>
+    public string Dotnet => Path.Combine(HubData, "Dotnet");
+
+    /// <summary>Source code being compiled.</summary>
+    public string Builds => Path.Combine(HubData, "Builds");
+
     /// <summary>The editor's own recent projects (see the engine's RecentProjects.cs).</summary>
     public string EngineRecentProjects => Path.Combine(LocalData, "SolciteEngine", "recent-projects.json");
 

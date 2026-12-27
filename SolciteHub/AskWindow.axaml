@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SolciteHub.AskWindow"
+        Title="Solcite Hub" Width="460" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="#1b1b1e">
+    <StackPanel Margin="24" Spacing="12">
+        <TextBlock Name="Question" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Name="Explanation" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
+            <Button Name="NoButton" Content="Not now" IsCancel="True" />
+            <Button Name="YesButton" Classes="accent" IsDefault="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

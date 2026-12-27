@@ -63,20 +63,33 @@ public sealed class InstallRow(EditorInstall install, bool isDefault)
 
 public sealed class ReleaseRow(EditorRelease release, bool installed) : INotifyPropertyChanged
 {
-    private double _progress;
-    private bool _busy, _installed = installed;
+    private double? _progress;
+    private string _step = "";
+    private bool _installed = installed;
+    private CancellationTokenSource? _work;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public EditorRelease Release { get; } = release;
     public string Title => $"SolciteEngine {Release.Version}";
-    public string Details => FormattableString.Invariant($"{Release.PublishedUtc:d MMM yyyy}  ·  {Release.Size / 1048576.0:F0} MB");
 
-    public double Progress { get => _progress; set { _progress = value; Changed(); } }
-    public bool Busy { get => _busy; set { _busy = value; Changed(); } }
+    public string Details => Busy ? _step : FormattableString.Invariant($"{Release.PublishedUtc:d MMM yyyy}  ·  ")
+        + (Release.DownloadUrl == null ? "source code only on this system" : FormattableString.Invariant($"{Release.Size / 1048576.0:F0} MB"));
+
+    /// <summary>The running install, which its token cancels; null when there is none.</summary>
+    public CancellationTokenSource? Work { get => _work; set { _work = value; _progress = null; _step = ""; Changed(); } }
+
+    /// <summary>From 0 to 1, or null when it cannot be told.</summary>
+    public double? Progress { get => _progress; set { _progress = value; Changed(); } }
+    public string Step { get => _step; set { _step = value; _progress = null; Changed(); } }
     public bool Installed { get => _installed; set { _installed = value; Changed(); } }
+
+    public bool Busy => _work != null;
+    public double ProgressValue => _progress ?? 0;
+    public bool Waiting => _progress == null;
+    public bool ShowInstall => !Busy && (Installed || Release.DownloadUrl != null);
     public bool CanInstall => !Busy && !Installed;
-    public string Action => Installed ? "Installed" : Busy ? "Installing..." : "Install";
+    public string Action => Installed ? "Installed" : "Install";
 
     private void Changed() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
 }

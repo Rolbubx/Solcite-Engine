@@ -123,8 +123,6 @@ if (update && Updater.CheckAndInstall()) return 0;   // the updater script swaps
 // The editor opens the map saved by the last Save.
 if (IsEditor) generated = true;
 #if !GAME
-// The editor asks which project to open (or create) first, unless a project or smoke-test option says otherwise.
-bool showLauncher = IsEditor && projectFolder == null && !sandbox && (maxFrames == 0 || forceLauncher);
 SolciteEngine.Editor.ProjectPaths? chosenProject = null;
 if (IsEditor && newProjectLocation != null && newProjectName != null)
 {
@@ -133,6 +131,8 @@ if (IsEditor && newProjectLocation != null && newProjectName != null)
     if (created == null) { Log.Warn($"Cannot create the project: {createError}"); return 1; }
     projectFolder = created.Root;
 }
+// The editor asks which project to open (or create) first, unless a project or smoke-test option says otherwise.
+bool showLauncher = IsEditor && projectFolder == null && !sandbox && (maxFrames == 0 || forceLauncher);
 if (IsEditor && projectFolder != null)
 {
     chosenProject = SolciteEngine.Editor.ProjectPaths.Open(projectFolder, out string projectError);

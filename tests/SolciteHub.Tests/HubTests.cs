@@ -138,7 +138,10 @@ public sealed class HubTests : IDisposable
               { "tag_name": "v../..", "draft": false, "published_at": "2026-01-03T00:00:00Z", "assets": [
                   { "name": "SolciteEngine-Editor-linux-x64.zip", "browser_download_url": "bad", "size": 1 } ] } ]
             """;
-        Assert.Equal(new[] { "u14", "u9" }, Releases.Parse(json, "linux", "x64").Select(r => r.DownloadUrl));
-        Assert.Empty(Releases.Parse(json, "win", "x64"));
+        Assert.Equal(new[] { "u14", "u9" }, Releases.Parse(json, "linux-x64").Select(r => r.DownloadUrl));
+        // No package for this system: only the source code is left
+        var windows = Releases.Parse(json, "win-x64");
+        Assert.All(windows, r => Assert.Null(r.DownloadUrl));
+        Assert.Equal("https://github.com/Rolbubx/Solcite-Engine/archive/refs/tags/v0.1.0.14.zip", windows[0].SourceUrl);
     }
 }
