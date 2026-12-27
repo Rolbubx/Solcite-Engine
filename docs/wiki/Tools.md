@@ -81,6 +81,7 @@ Refused requests: `401` bad token, `403` comes from a web page or wrong host, `4
 | `--sandbox` | open the engine's own folder |
 | `--setup` | run the first-launch setup |
 | `--build-game` | build and exit |
+| `--build-helper` | open the project's build window instead of the editor |
 | `--render` | render a film; with `--render-size 1280x720`, `--render-fps`, `--render-seconds`, `--render-samples`, `--render-supersampling` |
 | `--mcp [port]` | start the MCP server |
 | `--menu <projects\|vcs\|collab\|join\|settings\|mcp\|build\|view>` | open a menu at start |

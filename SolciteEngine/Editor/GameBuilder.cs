@@ -67,6 +67,30 @@ public sealed class GameBuilder
         lock (_lock) return _lines.Skip(Math.Max(0, _lines.Count - count)).ToArray();
     }
 
+    /// <summary>With the engine's sources a game is built by <c>dotnet publish</c>; the installed editor has none and exports with a player.</summary>
+    public bool HasSources { get; } = ProjectPaths.Locate() != null;
+
+    /// <summary>Builds the project's saved game into <c>builds/</c> in the project. Returns why it could not start, or null.</summary>
+    public string? Build(ProjectPaths project, BuildSettings settings)
+    {
+        if (IsRunning) return "A build is already running.";
+        string rid = settings.TargetPlatform();
+        string output = Path.GetFullPath(Path.Combine(project.Root, "builds", $"{settings.ExecutableName()}-{rid}"));
+        try
+        {
+            if (Directory.Exists(output)) Directory.Delete(output, recursive: true);   // nothing of an older build stays behind
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return $"Cannot clear {output}: {e.Message}. Close the game if it is running.";
+        }
+
+        bool started = HasSources
+            ? Start(PublishCommand(Path.Combine(project.GeneratedGame, "GeneratedGame.csproj"), rid, output), output)
+            : Start((print, cancel) => Export.PlayerExporter.Build(project, rid, output, print, cancel), output);
+        return started ? null : $"The build could not start. {Hint}";
+    }
+
     /// <summary>Starts <paramref name="command"/> (normally <see cref="PublishCommand"/>). Returns false if a build is already running.</summary>
     public bool Start(ProcessStartInfo command, string outputFolder)
     {

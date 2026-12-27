@@ -104,7 +104,8 @@ public sealed partial class MapEditor
         if (!CodeMode) DrawViewportOverlay();
         _window.DebugUI.DrawTriangleReport();
         DrawCollabOverlay();
-        DrawBuildWindow();
+        DrawBuildQuestion();
+        DrawBuiltGame();
         DriveBuildAndExit();
         if (!CodeMode) DrawUiSelection();
         HandlePaletteDrop();
@@ -243,9 +244,8 @@ public sealed partial class MapEditor
             if (g.IconTextButton(IconKind.Save, "Save", 100f)) Compile();
             g.Tooltip("Save (Ctrl+S): compile the scripts, then write the game (every scene) into the generated-game folder,\nwith the models, textures and sounds it needs. Ship it with Build > Build game (only the game and its runtime, no editor)");
             g.SameLine();
-            if (WantsMenu("build")) _buildOpen = true;
-            if (g.IconTextButton(IconKind.Cube, "Build", 100f, _buildOpen ? ButtonStyle.Primary : ButtonStyle.Normal)) ToggleBuildWindow();
-            g.Tooltip("Build settings: compilation type, splash screen...");
+            if (g.IconTextButton(IconKind.Cube, "Build", 100f) || WantsMenu("build")) _buildAsked = true;
+            g.Tooltip("Build the game: platform, icon, splash screen... Opens the build window in place of the editor.");
         }
 
         g.SameLine();
@@ -313,23 +313,9 @@ public sealed partial class MapEditor
     /// <summary>Starts the editor again on its project launcher and closes this one.</summary>
     private void SwitchProject()
     {
-        try
-        {
-            if (!ConfirmExit()) return;   // unsaved files: ask before a second editor is started
-            string? exe = Environment.ProcessPath;
-            if (exe == null) { Say("Could not restart the editor.", error: true); return; }
-
-            var start = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false };
-            if (string.Equals(Path.GetFileNameWithoutExtension(exe), "dotnet", StringComparison.OrdinalIgnoreCase))
-                start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);   // started as "dotnet SolciteEngine.dll"
-            start.ArgumentList.Add("--editor");
-            System.Diagnostics.Process.Start(start);
-            _window.Close();
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            Say($"Could not restart the editor: {e.Message}", error: true);
-        }
+        if (!ConfirmExit()) return;   // unsaved files: ask before a second editor is started
+        if (EditorProcess.Start() is { } error) Say($"Could not restart the editor: {error}", error: true);
+        else _window.Close();
     }
 
     private string SelectionName() =>

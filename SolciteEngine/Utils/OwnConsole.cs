@@ -22,6 +22,9 @@ public static class OwnConsole
         for (int handle = -12; handle <= -10; handle++) SetStdHandle(handle, 0);
     }
 
+    /// <summary>False on Windows when this process has no terminal: Windows then opens one for each console program it starts.</summary>
+    public static bool IsOpen => !OperatingSystem.IsWindows() || GetConsoleWindow() != 0;
+
     [DllImport("kernel32.dll")] private static extern nint GetConsoleWindow();
     [DllImport("kernel32.dll")] private static extern uint GetConsoleProcessList([Out] uint[] processes, uint count);
     [DllImport("kernel32.dll")] private static extern int FreeConsole();

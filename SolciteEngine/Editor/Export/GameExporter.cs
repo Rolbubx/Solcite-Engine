@@ -71,47 +71,8 @@ public sealed class GameExporter
             TextureCacheExporter.Write(_scenes, assets);
 
             var build = BuildSettings.Load(_paths);
-            string? splashImage = null;
-            if (build.Splash == SplashMode.Image)
-            {
-                string? file = build.ResolveSplashImage(_paths);
-                splashImage = file != null ? assets.ShipFile(file, "Splash") : null;
-                if (splashImage == null) warnings.Add($"Build window: the splash image '{build.SplashImage}' was not found, the default splash is used.");
-            }
-
-            string? iconGame = null, iconFile = null;
-            if (build.Icon.Length > 0)
-            {
-                string? file = build.ResolveIcon(_paths);
-                try
-                {
-                    using var image = file != null ? SkiaSharp.SKImage.FromEncodedData(file) : null;
-                    if (image == null) throw new IOException("the file is missing or is not a picture");
-                    File.WriteAllBytes(Path.Combine(staging, "icon.ico"), IconWriter.Ico(image));
-                    iconFile = "icon.ico";
-                    iconGame = assets.WriteData("Icon", "icon.png", path => File.WriteAllBytes(path, IconWriter.SquarePng(image, 256)));
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                {
-                    warnings.Add($"Build window: the icon '{build.Icon}' could not be used ({e.Message}).");
-                }
-            }
-
-            var utf8 = new UTF8Encoding(false);
-            File.WriteAllText(Path.Combine(staging, "Game.cs"), EntryPoint(_paths.Name, build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build.PackPrefetch), utf8);
-            File.WriteAllText(Path.Combine(staging, "GeneratedGame.csproj"), ProjectFileFor(warnings, build.Compilation, build.ExecutableName(), iconFile, build.Packing != AssetPacking.Loose), utf8);
-
-            // The compressed pack of the game's assets (the loose copies stay: the editor opens the scenes from them).
-            string? packSummary = null;
-            string assetsFolder = Path.Combine(staging, "Assets");
-            if (build.Packing != AssetPacking.Loose && Directory.Exists(assetsFolder))
-            {
-                var (quality, window) = AssetPackWriter.Settings(build.Packing);
-                var pack = AssetPackWriter.Write(assetsFolder, Path.Combine(staging, AssetPack.FileName), quality, window, Path.Combine(folder, AssetPack.FileName));
-                double mb(long bytes) => bytes / 1048576.0;
-                packSummary = $"{AssetPack.FileName}: {pack.Files} files, {mb(pack.RawBytes):0.#} MB packed into {mb(pack.PackBytes):0.#} MB" +
-                              (pack.RawBytes > 0 ? $" ({100.0 * (1.0 - (double)pack.PackBytes / pack.RawBytes):0}% smaller)" : "") + (pack.Reused ? ", unchanged since the last Save" : "") + ".";
-            }
+            WriteBuildFiles(staging, assets, build, warnings);
+            string? packSummary = WritePack(build, Path.Combine(staging, "Assets"), Path.Combine(staging, AssetPack.FileName), Path.Combine(folder, AssetPack.FileName));
 
             try { SceneBackups.Make(_paths); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { warnings.Add($"The previous Save could not be backed up: {e.Message}"); }
@@ -127,6 +88,92 @@ public sealed class GameExporter
             throw;
         }
     }
+
+    /// <summary>What the build settings decide: Game.cs, the project file, the icon and the splash picture.</summary>
+    private void WriteBuildFiles(string folder, AssetShipper assets, BuildSettings build, List<string> warnings)
+    {
+        string? splashImage = null;
+        if (build.Splash == SplashMode.Image)
+        {
+            string? file = build.ResolveSplashImage(_paths);
+            splashImage = file != null ? assets.ShipFile(file, SplashFolder) : null;
+            if (splashImage == null) warnings.Add($"Build window: the splash image '{build.SplashImage}' was not found, the default splash is used.");
+        }
+
+        string? iconGame = null, iconFile = null;
+        if (build.Icon.Length > 0)
+        {
+            string? file = build.ResolveIcon(_paths);
+            try
+            {
+                using var image = file != null ? SkiaSharp.SKImage.FromEncodedData(file) : null;
+                if (image == null) throw new IOException("the file is missing or is not a picture");
+                File.WriteAllBytes(Path.Combine(folder, IconFile), IconWriter.Ico(image));
+                iconFile = IconFile;
+                iconGame = assets.WriteData(IconFolder, "icon.png", path => File.WriteAllBytes(path, IconWriter.SquarePng(image, 256)));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                warnings.Add($"Build window: the icon '{build.Icon}' could not be used ({e.Message}).");
+            }
+        }
+
+        var utf8 = new UTF8Encoding(false);
+        File.WriteAllText(Path.Combine(folder, "Game.cs"), EntryPoint(_paths.Name, build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build.PackPrefetch), utf8);
+        File.WriteAllText(Path.Combine(folder, "GeneratedGame.csproj"), ProjectFileFor(warnings, build.Compilation, build.ExecutableName(), iconFile, build.Packing != AssetPacking.Loose), utf8);
+    }
+
+    /// <summary>The compressed pack of the game's assets (the loose copies stay: the editor opens the scenes from them). Returns what to say about it.</summary>
+    private static string? WritePack(BuildSettings build, string assetsFolder, string packFile, string previousPack)
+    {
+        if (build.Packing == AssetPacking.Loose || !Directory.Exists(assetsFolder)) return null;
+        var (quality, window) = AssetPackWriter.Settings(build.Packing);
+        var pack = AssetPackWriter.Write(assetsFolder, packFile, quality, window, previousPack);
+        double mb(long bytes) => bytes / 1048576.0;
+        return $"{AssetPack.FileName}: {pack.Files} files, {mb(pack.RawBytes):0.#} MB packed into {mb(pack.PackBytes):0.#} MB" +
+               (pack.RawBytes > 0 ? $" ({100.0 * (1.0 - (double)pack.PackBytes / pack.RawBytes):0}% smaller)" : "") + (pack.Reused ? ", unchanged since the last Save" : "") + ".";
+    }
+
+    /// <summary>
+    /// Writes the project's build settings into the game the last Save wrote, whose levels and assets stay as they are: the
+    /// build window changes settings without the editor. Returns the warnings.
+    /// </summary>
+    public static IReadOnlyList<string> ApplyBuildSettings(ProjectPaths paths)
+    {
+        string folder = paths.GeneratedGame, staging = folder + ".build";
+        if (!File.Exists(paths.GeneratedGameFile)) throw new IOException("the project has no saved game. Open it in the editor and press Save");
+        if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            var warnings = new List<string>();
+            var build = BuildSettings.Load(paths);
+            string assets = Path.Combine(folder, "Assets"), newAssets = Path.Combine(staging, "Assets");
+            new GameExporter(Array.Empty<Scene>(), paths, new UiCanvas()).WriteBuildFiles(staging, new AssetShipper(newAssets, paths, warnings), build, warnings);
+
+            Directory.CreateDirectory(assets);
+            foreach (var category in new[] { IconFolder, SplashFolder })
+            {
+                string old = Path.Combine(assets, category), made = Path.Combine(newAssets, category);
+                if (Directory.Exists(old)) Directory.Delete(old, recursive: true);
+                if (Directory.Exists(made)) MoveWithRetry(made, old);
+            }
+            WritePack(build, assets, Path.Combine(staging, AssetPack.FileName), Path.Combine(folder, AssetPack.FileName));
+            foreach (var name in new[] { "Game.cs", "GeneratedGame.csproj", IconFile, AssetPack.FileName })
+            {
+                string made = Path.Combine(staging, name), target = Path.Combine(folder, name);
+                if (File.Exists(made)) File.Move(made, target, overwrite: true);
+                else File.Delete(target);   // an icon or a pack the settings no longer ask for
+            }
+            return warnings;
+        }
+        finally
+        {
+            Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    private const string IconFolder = "Icon", SplashFolder = "Splash", IconFile = "icon.ico";
 
     /// <summary>
     /// Replaces <paramref name="folder"/> with the finished <paramref name="staging"/> folder. The old folder is moved

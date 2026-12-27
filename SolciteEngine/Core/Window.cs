@@ -89,7 +89,14 @@ public sealed class Window : GameWindow
     /// <summary>Run the setup even if it was done before (<c>--setup</c>).</summary>
     public bool ForceSetup { get; set; }
 
+    /// <summary>Open the project's build window instead of the editor (<c>--build-helper</c>).</summary>
+    public bool ShowBuildHelper { get; set; }
+
+    /// <summary>The folder of the game the build window just built (<c>--built</c>): the editor shows it until it is dismissed.</summary>
+    public string? BuiltGame { get; set; }
+
     private ProjectLauncher? _launcher;
+    private BuildHelper? _buildHelper;
     private FirstRunSetup? _setup;
 #endif
 
@@ -191,7 +198,7 @@ public sealed class Window : GameWindow
     private bool _splashFirstFrame;
     private SkiaSharp.SKImage? _splashImage;
 
-    /// <summary>The editor builds the game (the Build window's button) as soon as it is open, then closes: <c>--build-game</c>.</summary>
+    /// <summary>The editor builds the game (like the build window) as soon as it is open, then closes: <c>--build-game</c>.</summary>
     public bool BuildGameAndExit { get; set; }
 
     /// <summary>Unpack the asset pack in the background while the game runs (Build window: "Unpack in the background").</summary>
@@ -279,6 +286,11 @@ public sealed class Window : GameWindow
             _launcher = new ProjectLauncher(this);   // the editor starts once a project is chosen (StartSession)
             return;
         }
+        if (IsEditor && ShowBuildHelper && (Project ??= ProjectPaths.Locate()) is { } project)
+        {
+            _buildHelper = new BuildHelper(this, project);
+            return;
+        }
         StartSession();
     }
 #endif
@@ -338,6 +350,9 @@ public sealed class Window : GameWindow
         AudioEngine.Shutdown();
         Gamepads.Dispose();
         Editor?.Dispose();
+#if !GAME
+        _buildHelper?.Dispose();
+#endif
         DebugUI.Dispose();
         Ui.Dispose();
         GameUi.Dispose();
@@ -584,6 +599,15 @@ public sealed class Window : GameWindow
                 _launcher = null;
                 StartSession();
             }
+            return;
+        }
+        if (_buildHelper != null)
+        {
+            _buildHelper.Draw();
+            Ui.End();
+            if (ScreenshotPath != null && _maxFrames > 0 && _frameCount + 1 >= _maxFrames) SaveScreenshot(ScreenshotPath);
+            SwapBuffers();
+            if (_maxFrames > 0 && ++_frameCount >= _maxFrames) Close();
             return;
         }
 #endif
@@ -919,6 +943,7 @@ public sealed class Window : GameWindow
         Editor?.OnFileDrop(e.FileNames);
 #if !GAME
         _launcher?.OnFileDrop(e.FileNames);
+        _buildHelper?.OnFileDrop(e.FileNames);
 #endif
     }
 

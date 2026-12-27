@@ -2,8 +2,9 @@
 
 ## The Build window
 
-Press **Build** (next to Save). Its settings are kept in `build.json` in the project (commit that file) and applied
-by **Save**.
+Press **Build** (next to Save) and confirm. The project is saved, the editor closes and the build window opens in its
+place, with every setting of the build. They are kept in `build.json` in the project (commit that file), and Save uses
+them too.
 
 ![The Build window](images/build.png)
 
@@ -20,7 +21,10 @@ With a pack, the game unpacks files into a cache on the player's machine as they
 ## Build it
 
 Press **Build game**. It compiles and publishes into `builds/<name>-<platform>/` for Windows x64, Linux x64,
-macOS Apple silicon or macOS Intel. **Cancel** stops it and **Open folder** shows the result.
+macOS Apple silicon or macOS Intel. The **Output** tab shows what the build prints.
+
+When it is finished, the editor opens again with a button to the game's folder. If the build fails or you cancel it, the
+build window stays open: change a setting and try again, or press **Back to the editor**.
 
 ### From the installed editor
 

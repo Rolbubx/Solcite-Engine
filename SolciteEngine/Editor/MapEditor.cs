@@ -83,7 +83,6 @@ public sealed partial class MapEditor : IDisposable
         if (Paths != null) window.Renderer.Custom.AddDirectory(Paths.CustomShaders, first: true);
         if (Paths != null) AssetDatabase.Sync(Paths);
         Settings = EditorSettings.Load(Paths);
-        LoadBuildSettings();
         Scripts = new ScriptWorkspace(Paths);
         Prefabs = new PrefabLibrary(Paths, Scripts);
 
@@ -541,7 +540,6 @@ public sealed partial class MapEditor : IDisposable
         int offset = 0;
         foreach (var file in files)
         {
-            if (TryDropBuildImage(file)) continue;   // the Build window is open: an image is the splash picture
             if (PackageImporter.IsPackageFile(file))
             {
                 InstallPackage(file);
@@ -815,7 +813,7 @@ public sealed partial class MapEditor : IDisposable
             foreach (var warning in result.Warnings) Say("Warning: " + warning, error: true);
             _window.ThumbnailRequested = true;
             string game = Path.GetRelativePath(Paths.Root, Paths.GeneratedGame).Replace('\\', '/');
-            if (!_hasSources) Say("To ship it: Build > Build game.");
+            if (!_builder.HasSources) Say("To ship it: Build > Build game.");
             else Say($"Play it: dotnet run --project {game}. Ship it: dotnet publish {game} -c Release -r win-x64 (only the game and the runtime it needs, no editor).");
             return true;
         }

@@ -36,7 +36,7 @@ SaailQuality? saail = null;
 bool asail = false;
 var view = DebugView.Final;
 float? shadowSoftness = null, renderScale = null;
-bool noVsync = false, dry = false, noSplash = false, buildGame = false;
+bool noVsync = false, dry = false, noSplash = false, buildGame = false, buildHelper = false;
 var offList = new List<string>();
 string? playSound = null;
 bool noSky = false, noShadow = false, noReflect = false, generated = false, testRoom = false;
@@ -44,7 +44,7 @@ bool noSky = false, noShadow = false, noReflect = false, generated = false, test
 generated = true;   // the shipped game is the one the editor compiled (an empty scene is only a fallback)
 #endif
 int mcpPort = 0;   // --mcp [port]: the editor serves its MCP tools on this port (0 = off)
-string? startMenu = null, screenshot = null, startScene = null, projectFolder = null, collab = null;
+string? startMenu = null, screenshot = null, startScene = null, projectFolder = null, collab = null, builtGame = null;
 string? newProjectLocation = null, newProjectName = null;
 bool animationProject = false, renderOnStart = false;
 var renderOverrides = new SolciteEngine.Core.RenderOverrides();
@@ -56,6 +56,8 @@ for (int i = 1; i < argv.Length; i++)
     if (argv[i] == "--frames" && i + 1 < argv.Length && int.TryParse(argv[i + 1], out int n)) maxFrames = n;
     if (argv[i] == "--novsync") noVsync = true;
     if (argv[i] == "--nosplash") noSplash = true;
+    if (argv[i] == "--build-helper") buildHelper = true;   // the editor: open the project's build window instead (the Build button does)
+    if (argv[i] == "--built" && i + 1 < argv.Length) builtGame = argv[i + 1];   // the editor: say that the game is in this folder (the build window does)
     if (argv[i] == "--build-game") buildGame = true;   // the editor: do what the Build window's Build button does, then close (exit code 1 on failure)   // start without the start-up screen
     if (argv[i] == "--dry") dry = true;   // no rain, to compare speed
     if (argv[i] == "--playsound" && i + 1 < argv.Length) playSound = argv[i + 1];   // smoke-test the sound system
@@ -142,7 +144,7 @@ if (IsEditor && projectFolder != null)
 #endif
 
 
-using var window = new Window(IsEditor ? "SolciteEngine Editor" : "SolciteEngine", 1280, 720, maxFrames) { IsEditor = IsEditor, UncappedFps = noVsync, ScreenshotPath = screenshot, StartMenu = startMenu, McpPort = mcpPort, CollabCommand = collab };
+using var window = new Window(IsEditor ? "SolciteEngine Editor" : "SolciteEngine", buildHelper ? 860 : 1280, 720, maxFrames) { IsEditor = IsEditor, UncappedFps = noVsync, ScreenshotPath = screenshot, StartMenu = startMenu, McpPort = mcpPort, CollabCommand = collab };
 #if !GAME
 window.ShowLauncher = showLauncher;
 window.RenderOnStart = renderOnStart;
@@ -150,8 +152,10 @@ window.RenderOverrides = renderOverrides;
 window.RunSetup = IsEditor && (maxFrames == 0 || forceSetup);   // smoke tests skip it unless --setup is given
 window.ForceSetup = forceSetup;
 window.Project = chosenProject;
+window.ShowBuildHelper = buildHelper;
+window.BuiltGame = builtGame;
 #endif
-if (noSplash) window.Splash.IsActive = false;
+if (noSplash || buildHelper) window.Splash.IsActive = false;
 window.BuildGameAndExit = buildGame && IsEditor;
 window.Initialize = w =>
 {
