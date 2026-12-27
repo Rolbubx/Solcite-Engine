@@ -17,6 +17,47 @@ The new scene starts fresh at the end of the frame. To test one scene in the bui
 dotnet run --project Project-MyGame/generated-game -- --scene "Level 2"
 ```
 
+### Scene files
+
+**Save** writes each scene to a JSON file of its own, in `generated-game/Assets/Scenes/`:
+
+```
+Main.scene, Level2.scene    one per scene
+game.json                   the order of the scenes, and the game UI
+```
+
+Each setting has its own line, so git shows what changed. Big data (terrain, grass, water, baked meshes) is in binary
+files in the folders next to `Scenes/`.
+
+Scenes open even when your scripts do not compile, and nothing is lost when a script changes:
+
+- **You renamed a field.** The Console tells you, and the old value is kept. To give it to the new field, write its old
+  name on it:
+
+  ```csharp
+  public class Door : Script
+  {
+      [FormerName("Speed")] public float OpeningSpeed = 1f;
+  }
+  ```
+
+- **You renamed or deleted a script.** The object keeps a **MissingScript** with the settings. Type the new class name in
+  its `TypeName`, then recompile.
+- **A file is damaged or missing.** The editor tells you what is wrong and turns **Save** off, so your levels are not
+  overwritten. Repair the file (or take it from a backup) and open the project again.
+
+### Backups
+
+Before each Save, the levels of the Save before go to `backups/<date>/` in your project. The last 10 that differ are kept,
+without models and textures, and git ignores them. To go back, close the editor and copy the backup's `Assets/` over
+`generated-game/Assets/`.
+
+### Projects from older versions
+
+Older versions saved the levels as C# code in `Game.cs`. Open the project and press **Save** once to turn them into scene
+files. The old code goes to `backups/` as `Game.cs.bak`.
+If the project does not open because a script field was renamed, give the field its old name back, open, Save, then rename it.
+
 ## Saving the player's progress
 
 This is not the editor's **Save** button. These calls save data while the game runs.

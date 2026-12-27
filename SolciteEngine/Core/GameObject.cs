@@ -58,6 +58,9 @@ public sealed class GameObject
     public IReadOnlyList<GameObject> Children => _children;
     public Model Model => _model;
 
+    /// <summary>The model file the scene asks for when it could not be loaded, and what is drawn instead, so that Save keeps it.</summary>
+    internal (Model Placeholder, string Path)? MissingModel { get; set; }
+
     /// <summary>Behaviour hook: called every frame with the object and the frame time.</summary>
     public Action<GameObject, float>? OnUpdate { get; set; }
 
@@ -93,6 +96,17 @@ public sealed class GameObject
         if (!_scripts.Remove(script)) return;
         if (script.Started) script.OnDestroy();
         if (script is Scripting.Animator) _pose?.ClearBlendShapes();
+    }
+
+    /// <summary>Puts <paramref name="fresh"/> in the place of <paramref name="old"/> (the order of the scripts is the order they run in).</summary>
+    internal void ReplaceScript(Script old, Script fresh)
+    {
+        int index = _scripts.IndexOf(old);
+        RemoveScript(old);
+        AddScript(fresh);
+        if (index < 0) return;
+        _scripts.RemoveAt(_scripts.Count - 1);
+        _scripts.Insert(index, fresh);
     }
 
     /// <summary>Called once when a key goes down (any key, automatically). Null = ignore.</summary>
@@ -465,6 +479,7 @@ public sealed class GameObject
             KeepCollision = KeepCollision,
             OnCollision = OnCollision,
         };
+        copy.MissingModel = MissingModel;
         copy.Transform.Rotation = Transform.Rotation;
         copy.Transform.Scale = Transform.Scale;
         copy.Material = Material.Clone();
@@ -473,6 +488,7 @@ public sealed class GameObject
         {
             var copyScript = copy.AddScript(script.GetType());
             ParameterAccess.CopyValues(script, copyScript);
+            copyScript.UnknownValues = script.UnknownValues;
         }
         foreach (var child in _children) copy.AddChild(child.Clone());
         return copy;

@@ -8,9 +8,9 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace SolciteEngine.Editor;
 
 /// <summary>
-/// Opens the map a project saved with Save. The generated game (<c>Generated/GeneratedGame/**/*.cs</c>) is compiled
-/// together with the project's scripts in memory and its <c>GameGenerator.Build</c> is called, so a project of its own
-/// reopens exactly as it was left (the engine sandbox has its generated map compiled in).
+/// Opens what a project saved with Save: its scene files (<see cref="SceneFile"/>), whether or not its scripts compile.
+/// Games saved before there were scene files hold their levels as code (<c>Game.cs</c>): that is compiled in memory with the
+/// project's scripts, and the next Save turns it into scene files.
 /// </summary>
 public static class ProjectLoader
 {
@@ -18,62 +18,83 @@ public static class ProjectLoader
         "global using System; global using System.Collections.Generic; global using System.IO; " +
         "global using System.Linq; global using System.Threading; global using System.Threading.Tasks;";
 
-    /// <summary>True if the project has a compiled game that <see cref="TryBuild"/> can load.</summary>
-    public static bool HasGeneratedGame(ProjectPaths project) => File.Exists(project.GeneratedGameFile);
-
-    /// <summary>Builds the project's saved game into the window (its scenes and UI). False (with a log line) if there is none or it does not compile.</summary>
+    /// <summary>
+    /// Builds the project's saved game into the window (its scenes and UI). False if there is none, or if it could not be
+    /// opened: <see cref="Window.LoadProblem"/> then says why, and keeps Save from writing over it.
+    /// </summary>
     public static bool TryBuild(Window window, ProjectPaths project)
     {
-        if (!HasGeneratedGame(project)) return false;
         try
         {
-            var files = new List<string>();
-            if (Directory.Exists(project.Scripts))
-                files.AddRange(Directory.EnumerateFiles(project.Scripts, "*.cs", SearchOption.AllDirectories));
-            files.AddRange(Directory.EnumerateFiles(project.GeneratedGame, "*.cs", SearchOption.AllDirectories)
-                .Where(f => !IsBuildOutput(project.GeneratedGame, f)));
+            // A Save cut short between putting the old folder aside and the new one in its place
+            if (!Directory.Exists(project.GeneratedGame) && Directory.Exists(project.GeneratedGame + ".old"))
+                Directory.Move(project.GeneratedGame + ".old", project.GeneratedGame);
 
-            var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(ImplicitUsings, path: "<implicit usings>") };
-            // STANDALONE_GAME is not defined: the game's own Main stays out of the editor.
-            foreach (var file in files) trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: file));
-
-            var compilation = CSharpCompilation.Create(
-                "SolciteEngine.ProjectGame",
-                trees,
-                References(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug,
-                    nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true));
-
-            using var dll = new MemoryStream();
-            var emit = compilation.Emit(dll);
-            if (!emit.Success)
+            if (File.Exists(project.SceneList))
             {
-                foreach (var d in emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(8))
-                    Log.Warn($"Could not open the saved game: {d.GetMessage()} ({d.Location.GetLineSpan().Path} {d.Location.GetLineSpan().StartLinePosition.Line + 1})");
+                Log.Info($"Opening the scenes of '{project.Name}'.");
+                SceneFile.LoadGame(window, reportMissing: false);
+                return true;
+            }
+            if (!File.Exists(project.GeneratedGameFile))
+            {
+                // Scenes without their list: not an empty project
+                if (Directory.Exists(Path.GetDirectoryName(project.SceneList))) window.LoadProblem = $"'{project.SceneList}' is missing";
                 return false;
             }
-
-            var context = new AssemblyLoadContext("project-game", isCollectible: false);
-            dll.Position = 0;
-            var assembly = context.LoadFromStream(dll);
-            var generator = assembly.GetType("SolciteEngine.Generated.GameGenerator");
-            var build = generator?.GetMethod("Build", BindingFlags.Public | BindingFlags.Static);
-            if (build == null)
-            {
-                Log.Warn("The saved game has no GameGenerator.Build.");
-                return false;
-            }
-
-            Log.Info($"Opening the saved game of '{project.Name}'.");
-            build.Invoke(null, new object[] { window });
-            return true;
+            window.LoadProblem = BuildFromCode(window, project);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or TargetInvocationException)
+        catch (Exception e)   // whatever it is, the levels are still in the files: keep them
         {
-            Log.Warn($"Could not open the saved game: {(e as TargetInvocationException)?.InnerException?.Message ?? e.Message}");
-            window.Scenes.Clear();   // the scenes it registered before failing must not be built again by the editor
-            return false;
+            window.LoadProblem = ((e as TargetInvocationException)?.InnerException ?? e).Message;
         }
+        if (window.LoadProblem == null) return true;
+
+        window.Scenes.Clear();   // the scenes it registered before failing must not be built again by the editor
+        window.GameUi.Clear();
+        return false;
+    }
+
+    /// <summary>A game from before the scene files. Returns what went wrong, or null.</summary>
+    private static string? BuildFromCode(Window window, ProjectPaths project)
+    {
+        var files = new List<string>();
+        if (Directory.Exists(project.Scripts))
+            files.AddRange(Directory.EnumerateFiles(project.Scripts, "*.cs", SearchOption.AllDirectories));
+        files.AddRange(Directory.EnumerateFiles(project.GeneratedGame, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !IsBuildOutput(project.GeneratedGame, f)));
+
+        var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(ImplicitUsings, path: "<implicit usings>") };
+        // STANDALONE_GAME is not defined: the game's own Main stays out of the editor.
+        foreach (var file in files) trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: file));
+
+        var compilation = CSharpCompilation.Create(
+            "SolciteEngine.ProjectGame",
+            trees,
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug,
+                nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true));
+
+        using var dll = new MemoryStream();
+        var emit = compilation.Emit(dll);
+        if (!emit.Success)
+        {
+            var errors = emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.GetMessage()} ({Path.GetFileName(d.Location.GetLineSpan().Path)} {d.Location.GetLineSpan().StartLinePosition.Line + 1})").ToList();
+            foreach (var error in errors.Take(8)) Log.Warn($"Could not open the saved game: {error}");
+            return $"it is in the older format, which needs the scripts as they were when it was saved: {errors[0]}";
+        }
+
+        var context = new AssemblyLoadContext("project-game", isCollectible: false);
+        dll.Position = 0;
+        var assembly = context.LoadFromStream(dll);
+        var generator = assembly.GetType("SolciteEngine.Generated.GameGenerator");
+        var build = generator?.GetMethod("Build", BindingFlags.Public | BindingFlags.Static);
+        if (build == null) return "Game.cs has no GameGenerator.Build";
+
+        Log.Info($"Opening the saved game of '{project.Name}'.");
+        build.Invoke(null, new object[] { window });
+        return null;
     }
 
     private static bool IsBuildOutput(string root, string file)

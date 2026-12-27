@@ -43,6 +43,10 @@ public sealed class Material
     public Vector2 UvScale { get; set; } = Vector2.One;
 
     public Texture? DiffuseMap { get; set; }
+
+    /// <summary>The texture the scene file asks for when it could not be loaded, so that Save keeps it.</summary>
+    internal string? MissingTexture { get; set; }
+
     public Texture? SpecularMap { get; set; }
     public Texture? NormalMap { get; set; }
 

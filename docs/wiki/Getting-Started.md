@@ -53,6 +53,7 @@ Project-MyGame/
     Scripts/          your C# scripts
     Models/ Textures/ Sounds/ Skybox/ Prefabs/ Shaders/Custom/
   generated-game/     what Save writes: your game as a small C# project
+  backups/            your levels as they were before the last Saves
   cache/              asset index and editor settings; safe to delete
 ```
 
@@ -64,7 +65,7 @@ These files are not shipped with your game.
 
 ## Save
 
-**Save** (Ctrl+S) writes your scenes into `generated-game/`. When you open the project again, the editor shows the
+**Save** (Ctrl+S) writes your scenes into `generated-game/`, as [scene files](Scenes-and-Saves.md#scene-files). When you open the project again, the editor shows the
 map as you left it.
 
 Next: [Your first game](Your-First-Game.md).

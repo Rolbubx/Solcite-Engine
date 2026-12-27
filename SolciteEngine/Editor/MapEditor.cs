@@ -103,6 +103,9 @@ public sealed partial class MapEditor : IDisposable
         {
             CompileScripts(announceSuccess: false);
             EnsureSequencer();
+            if (_window.LoadProblem != null) SayLoadProblem();
+            else if (File.Exists(Paths.GeneratedGameFile) && !File.Exists(Paths.SceneList))
+                Say("This project's levels are in the older format (C# code). Press Save to turn them into scene files; the old version goes to the backups folder.");
         }
 
         Say("Editor ready. Drop .fbx/.gltf/.glb/.obj files onto the window, or drag shapes from the Project panel (bottom). The Hierarchy lists everything in the scene.");
@@ -791,6 +794,7 @@ public sealed partial class MapEditor : IDisposable
         if (Playing) { Say("Stop playing before saving.", error: true); return false; }
         if (Paths == null) { Say("Project folder (SolciteEngine.csproj) not found.", error: true); return false; }
         if (!SaveDocuments()) { Say("Not saved: a file in the code editor could not be written.", error: true); return false; }
+        if (_window.LoadProblem != null) { SayLoadProblem(); return false; }
 
         if (!CompileScripts(announceSuccess: true))
         {
@@ -830,12 +834,40 @@ public sealed partial class MapEditor : IDisposable
         // Reloading scripts is not an edit (a new field would otherwise count as one and forget the redo steps)
         bool recording = _sceneHistory.Count > 0;   // not yet while the editor starts
         if (recording) CommitHistory();
-        int swapped = Scripts.ReattachScripts(Scene);
+        int swapped = _scenes.Prepend(Scene).Distinct().Sum(Scripts.ReattachScripts);
         if (recording && swapped > 0) RebaseHistory();
         if (announceSuccess || swapped > 0)
             Say($"Scripts compiled in {result.Duration.TotalMilliseconds:0} ms: {Scripts.Types.Count} script type(s)" +
                 (swapped > 0 ? $", {swapped} attached script(s) updated." : "."));
+        ReportUnresolved();
         return true;
+    }
+
+    private void SayLoadProblem() =>
+        Say($"The saved levels could not be opened, so Save is off and they stay as they are in {Path.GetRelativePath(Paths!.Root, Paths.GeneratedGame)}. " +
+            $"The problem: {_window.LoadProblem!.TrimEnd('.')}. Fix it, then open the project again (earlier Saves are in the {Export.SceneBackups.FolderName} folder).", error: true);
+
+    private string _unresolved = "";
+
+    /// <summary>Lists the scripts and settings that the scenes have but the project's code does not. They are kept by Save.</summary>
+    private void ReportUnresolved()
+    {
+        var problems = new List<string>();
+        foreach (var scene in _scenes.Prepend(Scene).Distinct())
+            foreach (var obj in scene.Traverse())
+                foreach (var script in obj.Scripts)
+                {
+                    if (script is Scripting.MissingScript missing)
+                        problems.Add($"The script '{missing.TypeName}' does not exist (kept with its settings). Renamed? Type its new name in the Inspector and recompile.");
+                    else if (script.UnknownValues is { } unknown)
+                        foreach (var (name, _) in unknown)
+                            problems.Add($"'{script.GetType().Name}' has no setting '{name}' any more (its value is kept). Renamed? Put [FormerName(\"{name}\")] on the new field.");
+                }
+        var lines = problems.GroupBy(p => p).Select(p => $"{p.Key} Used on {p.Count()} object(s).").ToList();
+        string all = string.Join('\n', lines);
+        if (all == _unresolved) return;   // said already
+        _unresolved = all;
+        foreach (var line in lines) Say(line, error: true);
     }
 
     /// <summary>Recompiles when a script file was saved in the external editor (and the game is not running).</summary>

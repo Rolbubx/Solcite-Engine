@@ -10,6 +10,18 @@ namespace SolciteEngine.Core;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class NotAParameterAttribute : Attribute { }
 
+/// <summary>
+/// The name a script's setting had before it was renamed, so scenes and prefabs saved with the old name keep its value:
+/// <c>[FormerName("Speed")] public float WalkSpeed = 3f;</c>
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = true)]
+public sealed class FormerNameAttribute : Attribute
+{
+    public FormerNameAttribute(string name) => Name = name;
+
+    public string Name { get; }
+}
+
 /// <summary>One named, settable value of an object (a "parameter"): a public property or field, found by reflection.</summary>
 public sealed class ParameterDescriptor
 {
@@ -23,6 +35,9 @@ public sealed class ParameterDescriptor
     }
 
     public string Name => _member.Name;
+
+    internal bool WasCalled(string name) =>
+        _member.GetCustomAttributes<FormerNameAttribute>().Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
 
     public Type Type => _member is PropertyInfo p ? p.PropertyType : ((FieldInfo)_member).FieldType;
 
@@ -79,9 +94,13 @@ public static class ParameterAccess
         }
     }
 
-    /// <summary>Finds a parameter by (case-insensitive) name, or null.</summary>
-    public static ParameterDescriptor? Find(object target, string name) =>
-        Describe(target).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Finds a parameter by (case-insensitive) name, or by a <see cref="FormerNameAttribute"/>; null if there is none.</summary>
+    public static ParameterDescriptor? Find(object target, string name)
+    {
+        var all = Describe(target);
+        return all.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? all.FirstOrDefault(p => p.WasCalled(name));
+    }
 
     public static object? Get(object target, string name) => Find(target, name)?.Value;
 

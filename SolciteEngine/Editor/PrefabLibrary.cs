@@ -129,6 +129,16 @@ public sealed class PrefabLibrary
 
         foreach (var script in obj.Scripts)
         {
+            if (script is Scripting.MissingScript missing)
+            {
+                (data.Scripts ??= new()).Add(new PrefabScript
+                {
+                    Type = missing.TypeName,
+                    Values = JsonSerializer.Deserialize<Dictionary<string, object?>>(missing.Values),
+                });
+                warnings.Add($"'{obj.Name}': the script '{missing.TypeName}' does not exist.");
+                continue;
+            }
             var type = script.GetType();
             object? scriptDefaults = null;
             try { scriptDefaults = Activator.CreateInstance(type); } catch (MissingMethodException) { }

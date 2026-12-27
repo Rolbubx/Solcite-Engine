@@ -15,6 +15,9 @@ public sealed class Skybox : IDisposable
 
     public Cubemap? Cubemap { get; }
 
+    /// <summary>The cubemap folder the scene file asks for when it could not be loaded, so that Save keeps it.</summary>
+    internal string? MissingCubemap { get; init; }
+
     /// <summary>When set, the sky is a ray-marched atmosphere lit by the scene's <see cref="Scene.Sun"/>.</summary>
     public PhysicalSky? Physical { get; }
 

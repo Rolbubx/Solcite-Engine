@@ -287,7 +287,7 @@ public sealed class SaailTests
     [Fact]
     public void Settings_AreExported()
     {
-        Assert.Equal("global::SolciteEngine.Core.SaailQuality.High", SolciteEngine.Editor.Export.CodeWriter.Literal(SaailQuality.High));
+        Assert.Equal("High", (string?)SceneFile.ToNode(SaailQuality.High));
     }
 
     [Fact]

@@ -1,8 +1,8 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using SolciteEngine.Core;
 using SolciteEngine.Scripting;
 using SolciteEngine.UI;
-using static SolciteEngine.Editor.Export.CodeWriter;
 
 namespace SolciteEngine.Editor.Export;
 
@@ -11,15 +11,12 @@ public sealed record GenerateResult(string Folder, IReadOnlyList<string> Files, 
     int UiElements, int Sounds, int CopiedFiles, IReadOnlyList<string> Warnings, string? PackSummary = null);
 
 /// <summary>
-/// The Save button: turns the editor's scenes into a small game project in <c>Generated/GeneratedGame</c>: a
-/// <c>GeneratedGame.csproj</c>, one monolithic <c>Game.cs</c> and the <c>Assets</c> folder. <c>Game.cs</c> holds
-/// <c>GameGenerator</c> (builds the game UI and registers every scene with the <see cref="SceneManager"/>, then loads the
-/// first one), <c>UiGenerator</c> and, per scene and in its own namespace, <c>SceneGenerator</c> (calls the others),
-/// <c>EnvironmentGenerator</c> (sun, rain, sky, lights), <c>PostProcessingGenerator</c> (the scene's Volume),
-/// <c>TerrainGenerator</c>, <c>GrassGenerator</c>, <c>ObjectsGenerator</c>, <c>WaterGenerator</c> and <c>SoundsGenerator</c>.
-/// Every model (.fbx, .gltf, .obj, ...), texture, sound and UI image the game uses is copied into
-/// <c>GeneratedGame/Assets</c>; the csproj lists that folder, so a build ships it to <c>Assets/Game</c> next to the
-/// executable. The csproj also builds the game on its own (<c>dotnet run --project Generated/GeneratedGame</c>).
+/// The Save button: writes the editor's scenes as a small game project in <c>generated-game</c>. The levels are data:
+/// <c>Assets/Scenes/&lt;Name&gt;.scene</c> per scene and <c>Assets/Scenes/game.json</c> (their order, the game UI), written by
+/// <see cref="SceneWriter"/> and read by <see cref="SceneFile"/>. <c>Game.cs</c> only starts the game and loads them.
+/// Every model (.fbx, .gltf, .obj, ...), texture, sound and UI image the game uses is copied into <c>Assets</c> too; the
+/// csproj lists that folder, so a build ships it to <c>Assets/Game</c> next to the executable. The csproj also builds the
+/// game on its own (<c>dotnet run --project generated-game</c>).
 /// </summary>
 public sealed class GameExporter
 {
@@ -47,34 +44,26 @@ public sealed class GameExporter
         {
             var warnings = new List<string>();
             var assets = new AssetShipper(Path.Combine(staging, "Assets"), _paths, warnings);
-            var files = new List<(string path, string text)>();
-            var registered = new List<(string name, string ns)>();
+            var list = new JsonArray();
             int objects = 0, terrains = 0, waters = 0, sounds = 0;
 
-            var usedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var scene in _scenes)
             {
-                string id = Identifier(scene.Name);
-                for (int i = 2; !usedFolders.Add(id); i++) id = Identifier(scene.Name) + i;
-                string ns = $"{ExportContext.RootNamespace}.Scenes.{id}";
-                var context = new ExportContext(scene, _paths, _ui, assets, warnings, ns);
-                string dir = $"Scenes/{id}/";
-
-                files.Add((dir + "SceneGenerator.cs", WriteSceneEntry(scene, ns)));
-                files.Add((dir + EnvironmentExporter.FileName, EnvironmentExporter.Write(context)));
-                files.Add((dir + PostProcessingExporter.FileName, PostProcessingExporter.Write(context)));
-                files.Add((dir + TerrainExporter.FileName, TerrainExporter.Write(context)));
-                files.Add((dir + GrassExporter.FileName, GrassExporter.Write(context)));
-                files.Add((dir + ObjectsExporter.FileName, ObjectsExporter.Write(context)));
-                files.Add((dir + WaterExporter.FileName, WaterExporter.Write(context)));
-                files.Add((dir + SoundsExporter.FileName, SoundsExporter.Write(context)));
-
-                registered.Add((scene.Name, ns));
+                var context = new ExportContext(scene, _paths, _ui, assets, warnings);
+                string file = WriteJson(context, SceneWriter.Identifier(scene.Name) + SceneFile.Extension, SceneWriter.Write(context));
+                list.Add(new JsonObject { ["name"] = scene.Name, ["file"] = Path.GetFileName(file) });
                 objects += context.Objects;
                 terrains += context.Terrains;
                 waters += context.Waters;
                 sounds += context.Sounds;
             }
+            var uiContext = new ExportContext(_scenes[0], _paths, _ui, assets, warnings);
+            WriteJson(uiContext, SceneFile.GameFileName, new JsonObject
+            {
+                ["format"] = SceneFile.FormatVersion,
+                ["scenes"] = list,
+                ["ui"] = SceneWriter.WriteUi(uiContext),
+            });
 
             DistanceFieldExporter.Write(_scenes, assets, MeshFieldStore.UserCache);
             TriangleTreeExporter.Write(_scenes, assets, TriangleTreeStore.UserCache);
@@ -108,15 +97,11 @@ public sealed class GameExporter
                 }
             }
 
-            var uiContext = new ExportContext(_scenes[0], _paths, _ui, assets, warnings);
-            files.Add((UiExporter.FileName, UiExporter.Write(uiContext)));
-            files.Insert(0, ("GameGenerator.cs", WriteEntryPoint(registered, _paths.Name, build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build.PackPrefetch)));
-
             var utf8 = new UTF8Encoding(false);
-            File.WriteAllText(Path.Combine(staging, "Game.cs"), Merge(files.Select(f => f.text)), utf8);
+            File.WriteAllText(Path.Combine(staging, "Game.cs"), EntryPoint(_paths.Name, build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build.PackPrefetch), utf8);
             File.WriteAllText(Path.Combine(staging, "GeneratedGame.csproj"), ProjectFileFor(warnings, build.Compilation, build.ExecutableName(), iconFile, build.Packing != AssetPacking.Loose), utf8);
 
-            // The compressed pack of the game's assets (the loose copies stay: the editor opens the compiled map from them).
+            // The compressed pack of the game's assets (the loose copies stay: the editor opens the scenes from them).
             string? packSummary = null;
             string assetsFolder = Path.Combine(staging, "Assets");
             if (build.Packing != AssetPacking.Loose && Directory.Exists(assetsFolder))
@@ -128,9 +113,12 @@ public sealed class GameExporter
                               (pack.RawBytes > 0 ? $" ({100.0 * (1.0 - (double)pack.PackBytes / pack.RawBytes):0}% smaller)" : "") + (pack.Reused ? ", unchanged since the last Save" : "") + ".";
             }
 
+            try { SceneBackups.Make(_paths); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { warnings.Add($"The previous Save could not be backed up: {e.Message}"); }
+
             SwapIn(staging, folder);
 
-            return new GenerateResult(folder, new[] { "GeneratedGame.csproj", "Game.cs" }, _scenes.Count, objects, terrains, waters,
+            return new GenerateResult(folder, new[] { "GeneratedGame.csproj", "Game.cs", SceneFile.GameFileName }.Concat(list.Select(e => (string)e!["file"]!)).ToList(), _scenes.Count, objects, terrains, waters,
                 uiContext.UiElements, sounds, assets.Copied, warnings, packSummary);
         }
         catch
@@ -180,44 +168,51 @@ public sealed class GameExporter
         }
     }
 
-    /// <summary>
-    /// Merges the pieces (each written by a <see cref="CodeWriter"/>: banner, usings, <c>namespace X;</c>, body) into one
-    /// file: one banner and one set of usings, then every piece in a block namespace, then the standalone entry point.
-    /// </summary>
-    private static string Merge(IEnumerable<string> pieces)
-    {
-        var usings = new SortedSet<string>(StringComparer.Ordinal);
-        var bodies = new List<(string ns, string[] lines)>();
-        foreach (var piece in pieces)
-        {
-            var lines = piece.Replace("\r\n", "\n").Split('\n');
-            int at = Array.FindIndex(lines, l => l.StartsWith("namespace ", StringComparison.Ordinal) && l.EndsWith(';'));
-            foreach (var line in lines.Take(at))
-                if (line.StartsWith("using ", StringComparison.Ordinal)) usings.Add(line);
-            string ns = lines[at]["namespace ".Length..^1];
-            bodies.Add((ns, lines.Skip(at + 1).SkipWhile(l => l.Length == 0).ToArray()));
-        }
+    private static string WriteJson(ExportContext context, string name, JsonObject data) =>
+        SceneWriter.Data(context, SceneFile.Folder, name, path => File.WriteAllText(path, SceneWriter.ToText(data), new UTF8Encoding(false)));
 
-        var sb = new StringBuilder();
-        sb.Append("// <auto-generated>\n");
-        sb.Append("// The generated game: the game UI, then every scene, starting with the first.\n");
-        sb.Append("// Written by the SolciteEngine editor (Save button) on ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append(".\n");
-        sb.Append("// Do not edit by hand: the whole Generated/GeneratedGame folder is rewritten every time you press Save.\n");
-        sb.Append("// </auto-generated>\n#nullable enable\n");
-        foreach (var u in usings) sb.Append(u).Append('\n');
-        foreach (var (ns, lines) in bodies)
-        {
-            sb.Append("\nnamespace ").Append(ns).Append("\n{\n");
-            foreach (var line in lines) sb.Append(line.Length == 0 ? "" : "    " + line).Append('\n');
-            while (sb[^1] == '\n' && sb[^2] == '\n') sb.Length--;
-            sb.Append("}\n");
-        }
-        sb.Append(StandaloneEntry.Replace("\r\n", "\n"));
-        return sb.ToString();
-    }
+    /// <summary>Game.cs. There is nothing of the levels in it, so a change to a script never stops it from compiling.</summary>
+    private static string EntryPoint(string gameName, SplashMode splash, string? splashImage, string? icon, bool prefetch) =>
+        GameCode.Replace("\r\n", "\n")
+            .Replace("{GAME}", Str(gameName))
+            .Replace("{SPLASH}", splash.ToString())
+            .Replace("{SPLASHIMAGE}", splash == SplashMode.Image && splashImage != null ? $"window.Splash.ImagePath = {Str(splashImage)};" : "// the default picture")
+            .Replace("{ICON}", icon != null ? $"window.IconPath = {Str(icon)};" : "// no icon")
+            .Replace("{PREFETCH}", prefetch ? "true" : "false");
 
-    /// <summary>Makes Game.cs a program of its own when GeneratedGame.csproj builds it (STANDALONE_GAME); inside SolciteEngine.csproj it is left out.</summary>
-    private const string StandaloneEntry = """
+    private static string Str(string s) => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(s, quote: true);
+
+    private const string GameCode = """
+        // <auto-generated>
+        // Starts the game: its levels are in Assets/Scenes.
+        // Written by the SolciteEngine editor (Save button). Do not edit by hand: Save writes the whole folder anew.
+        // </auto-generated>
+        #nullable enable
+        using SolciteEngine.Core;
+        using SolciteEngine.UI;
+        using SolciteEngine.Utils;
+
+        namespace SolciteEngine.Generated
+        {
+            /// <summary>Loads the game the editor saved.</summary>
+            public static class GameGenerator
+            {
+                /// <summary>Applies the Build window's settings (the start-up screen) to the window. Call it before <c>window.Run()</c>.</summary>
+                public static void ApplyBuildSettings(Window window)
+                {
+                    window.Splash.Mode = global::SolciteEngine.Scripting.SplashMode.{SPLASH};
+                    {SPLASHIMAGE}
+                    {ICON}
+                    window.PackPrefetch = {PREFETCH};   // with an Assets.pak: unpack in the background
+                }
+
+                public static void Build(Window window)
+                {
+                    global::SolciteEngine.Player.Data.SaveData.GameName = {GAME};   // DataSave/DataLoad use this game's save folder
+                    SceneFile.LoadGame(window);
+                }
+            }
+        }
 
         #if STANDALONE_GAME
         namespace SolciteEngine.Generated
@@ -390,57 +385,4 @@ public sealed class GameExporter
         </Project>
 
         """;
-
-    /// <summary>A scene's SceneGenerator.cs: fills a scene by calling the scene's other generators in order.</summary>
-    private static string WriteSceneEntry(Scene scene, string ns)
-    {
-        var w = new CodeWriter($"The scene '{scene.Name}': builds it by calling the other generators of this folder in order.", ns);
-        w.Line($"/// <summary>Fills a new scene with everything of '{System.Security.SecurityElement.Escape(scene.Name)}'.</summary>");
-        w.Open("public static class SceneGenerator");
-        w.Open("public static void Build(Scene scene)");
-        if (scene.CustomCollisions) w.Line("scene.CustomCollisions = true;   // Use your collisions");
-        w.Line("EnvironmentGenerator.Build(scene);");
-        w.Line("PostProcessingGenerator.Build(scene);");
-        w.Line("TerrainGenerator.Build(scene);");
-        w.Line("GrassGenerator.Build(scene);");
-        w.Line("ObjectsGenerator.Build(scene);");
-        w.Line("WaterGenerator.Build(scene);");
-        w.Line("SoundsGenerator.Build(scene);   // after the objects, so sounds can follow them");
-        w.Close();
-        w.Close();
-        return w.ToString();
-    }
-
-    private static string WriteEntryPoint(IReadOnlyList<(string name, string ns)> scenes, string gameName, SplashMode splash, string? splashImage, string? icon, bool prefetch)
-    {
-        var w = new CodeWriter("The entry point of the generated game: the game UI, then every scene, starting with the first.");
-        w.Line("/// <summary>");
-        w.Line("/// Builds the whole game the editor saved. Call <c>GameGenerator.Build(window)</c> instead of building a scene by hand.");
-        w.Line("/// Scripts switch scenes with <c>Game.LoadScene(\"Name\")</c>.");
-        w.Line("/// </summary>");
-        w.Open("public static class GameGenerator");
-        w.Line("/// <summary>True once the editor has generated a game (a project without one has an empty GameGenerator).</summary>");
-        w.Line("public static readonly bool IsGenerated = true;");
-        w.Line();
-        w.Line("/// <summary>The scenes, in order: the game starts with the first one.</summary>");
-        w.Line($"public static readonly string[] SceneNames = {{ {string.Join(", ", scenes.Select(s => Str(s.name)))} }};");
-        w.Line();
-        w.Line("/// <summary>Applies the Build window's settings (the start-up screen) to the window. Call it before <c>window.Run()</c>.</summary>");
-        w.Open("public static void ApplyBuildSettings(Window window)");
-        w.Line($"window.Splash.Mode = global::SolciteEngine.Scripting.SplashMode.{splash};");
-        if (splash == SplashMode.Image && splashImage != null) w.Line($"window.Splash.ImagePath = {Str(splashImage)};");
-        if (icon != null) w.Line($"window.IconPath = {Str(icon)};");
-        w.Line($"window.PackPrefetch = {(prefetch ? "true" : "false")};   // with an Assets.pak: unpack in the background");
-        w.Close();
-        w.Line();
-        w.Open("public static void Build(Window window)");
-        w.Line($"global::SolciteEngine.Player.Data.SaveData.GameName = {Str(gameName)};   // DataSave/DataLoad use this game's save folder");
-        w.Line("UiGenerator.Build(window.GameUi);");
-        foreach (var (name, ns) in scenes)
-            w.Line($"window.Scenes.Register({Str(name)}, global::{ns}.SceneGenerator.Build);");
-        w.Line($"window.Scenes.LoadNow({Str(scenes[0].name)});");
-        w.Close();
-        w.Close();
-        return w.ToString();
-    }
 }

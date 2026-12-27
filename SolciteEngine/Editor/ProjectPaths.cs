@@ -70,8 +70,11 @@ public sealed class ProjectPaths
     public string Prefabs => IsEngineSandbox ? Path.Combine(Root, "Prefabs") : Path.Combine(Assets, "Prefabs");
     public string CustomShaders => IsEngineSandbox ? Path.Combine(Root, "Shaders", "Custom") : Path.Combine(Assets, "Shaders", "Custom");
 
-    /// <summary>The generated game: GeneratedGame.csproj, the one Game.cs and the assets it loads (Save rewrites the whole folder).</summary>
+    /// <summary>The generated game: GeneratedGame.csproj, Game.cs, and in Assets the scenes and every file they use (Save rewrites the whole folder).</summary>
     public string GeneratedGame => IsEngineSandbox ? Path.Combine(Root, "Generated", "GeneratedGame") : Path.Combine(Root, "generated-game");
+    /// <summary>The list of the game's scenes, next to their files. A game saved before there were scene files has only <see cref="GeneratedGameFile"/>.</summary>
+    public string SceneList => Path.Combine(GeneratedGame, "Assets", Core.SceneFile.Folder, Core.SceneFile.GameFileName);
+
     public string GeneratedGameFile => Path.Combine(GeneratedGame, "Game.cs");
 
     /// <summary>Files the editor can rebuild at any time (the asset index, editor settings); safe to delete.</summary>
