@@ -18,6 +18,11 @@
         <Using Include="Xunit" />
     </ItemGroup>
 
+    <!-- The engine's own code, compiled into a small program by TheEditorShowsNoTerminal -->
+    <ItemGroup>
+        <EmbeddedResource Include="..\..\SolciteEngine\Utils\OwnConsole.cs" LogicalName="OwnConsole.cs" />
+    </ItemGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\..\SolciteHub\SolciteHub.csproj" />
     </ItemGroup>

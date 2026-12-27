@@ -157,6 +157,39 @@ public sealed class SourceBuildTests : IDisposable
         Assert.False(Directory.Exists(source));
     }
 
+    /// <summary>A stand-in for the editor writes whether it has a terminal window at its start, and after OwnConsole.Close.</summary>
+    [Fact]
+    public async Task TheEditorShowsNoTerminal()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // no other system opens a terminal for a program
+
+        using var resource = new StreamReader(typeof(SourceBuildTests).Assembly.GetManifestResourceStream("OwnConsole.cs")!);
+        var (builder, source) = MakeSource("""
+            using System.Runtime.InteropServices;
+            [DllImport("kernel32.dll")] static extern nint GetConsoleWindow();
+            bool before = GetConsoleWindow() != 0;
+            SolciteEngine.Utils.OwnConsole.Close();
+            Console.ForegroundColor = ConsoleColor.Red;   // what the log does: must not fail without a terminal
+            Console.WriteLine("log");
+            File.WriteAllText(args[^1], $"{before} {GetConsoleWindow() != 0}");
+            """, "<PropertyGroup><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>");
+        File.WriteAllText(Path.Combine(source, "SolciteEngine", "OwnConsole.cs"), await resource.ReadToEndAsync());
+        await builder.BuildAsync(Release, source, Sdk);
+        var install = new EditorInstall(Path.Combine(_paths.Editors, Release.Version), Release.Version, InstallSource.Hub);
+
+        async Task<string> Run(ProcessStartInfo start, string result)
+        {
+            using var process = Process.Start(start)!;
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.Equal(0, process.ExitCode);
+            return File.ReadAllText(result);
+        }
+
+        string hub = Path.Combine(_root, "hub.txt"), shortcut = Path.Combine(_root, "shortcut.txt");
+        Assert.Equal("False False", await Run(EditorInstalls.StartInfo(install, Sdk, hub), hub));
+        Assert.Equal("True False", await Run(new ProcessStartInfo(install.Executable, $"\"{shortcut}\"") { UseShellExecute = true }, shortcut));
+    }
+
     [Fact]
     public async Task SaysWhyABuildFailedAndLeavesNothingBehind()
     {

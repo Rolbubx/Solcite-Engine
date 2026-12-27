@@ -83,13 +83,17 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
         ?? installs.FirstOrDefault();
 
     /// <summary>Starts the editor with these arguments (after "--editor"), on the .NET in <paramref name="dotnetRoot"/> (null: it needs none).</summary>
-    public static void Start(EditorInstall install, string? dotnetRoot, params string[] arguments)
+    public static void Start(EditorInstall install, string? dotnetRoot, params string[] arguments) =>
+        Process.Start(StartInfo(install, dotnetRoot, arguments))?.Dispose();
+
+    internal static ProcessStartInfo StartInfo(EditorInstall install, string? dotnetRoot, params string[] arguments)
     {
-        var start = new ProcessStartInfo(install.Executable) { WorkingDirectory = install.Folder, UseShellExecute = false };
+        // CreateNoWindow: the editor is a console program, and Windows would open a terminal beside it
+        var start = new ProcessStartInfo(install.Executable) { WorkingDirectory = install.Folder, UseShellExecute = false, CreateNoWindow = true };
         if (dotnetRoot != null) start.Environment["DOTNET_ROOT"] = dotnetRoot;
         start.ArgumentList.Add("--editor");
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        Process.Start(start)?.Dispose();
+        return start;
     }
 
     public static string ReadVersion(string folder)

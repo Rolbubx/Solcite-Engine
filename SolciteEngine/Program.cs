@@ -112,6 +112,7 @@ for (int i = 1; i < argv.Length; i++)
     if (argv[i] == "--render-supersampling" && i + 1 < argv.Length && int.TryParse(argv[i + 1], out int rss)) renderOverrides.SuperSampling = rss;
     if (argv[i] == "--sandbox") sandbox = true;   // the editor: open the engine's own folder, without the project launcher
 }
+if (IsEditor) OwnConsole.Close();
 if (checkUpdate)
 {
     var found = Updater.CheckAsync().GetAwaiter().GetResult();
