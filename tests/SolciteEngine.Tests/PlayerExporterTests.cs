@@ -154,6 +154,19 @@ public sealed class PlayerExporterTests : IDisposable
     }
 
     [Fact]
+    public void TheWindowsExeOpensNoTerminal()
+    {
+        static ushort Subsystem(string exe)
+        {
+            byte[] file = File.ReadAllBytes(exe);
+            return BitConverter.ToUInt16(file, BitConverter.ToInt32(file, 0x3C) + 24 + ExeResources.SubsystemOffset);
+        }
+        string player = FakePlayer();
+        Assert.Equal(3, Subsystem(Path.Combine(player, "Game.exe")));
+        Assert.Equal(ExeResources.WindowedProgram, Subsystem(Path.Combine(Export(player, "win-x64"), "My Game.exe")));   // without an icon too
+    }
+
+    [Fact]
     public void ADownloadedPlayerIsUnpackedAndReplacesOlderVersions()
     {
         string source = Path.Combine(_root, "source"), players = Path.Combine(_root, "players");

@@ -4,13 +4,15 @@ using System.Text;
 namespace SolciteEngine.Editor.Export;
 
 /// <summary>
-/// Gives the player's Windows exe the game's icon, on any system. The exe's resources (a tree of
+/// Gives the player's Windows exe the game's icon and makes it a program without a terminal, on any system. The exe's resources (a tree of
 /// types, names and languages) are written again in a section added at the end of the file.
 /// </summary>
 public static class ExeResources
 {
     private const int IconType = 3, IconGroupType = 14, VersionType = 16;
     private const int SectionHeaderSize = 40;
+    internal const int SubsystemOffset = 68;   // in the optional header
+    internal const ushort WindowedProgram = 2;   // 3: a console program, which Windows opens a terminal for
 
     internal sealed record Resource(object Type, object Name, int Language, byte[] Data);   // Type and Name: int or string
 
@@ -50,6 +52,7 @@ public static class ExeResources
         Put(file, header + 36, 0x40000040);   // initialized data, readable
         BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(pe + 6), (ushort)(sections + 1));
         Put(file, optional + 56, Align(rva + data.Length, sectionAlignment));   // SizeOfImage
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(optional + SubsystemOffset), WindowedProgram);   // the player is a console program
         Put(file, optional + 64, 0);   // checksum: not checked for programs
         Put(file, resourceEntry, rva);
         Put(file, resourceEntry + 4, data.Length);

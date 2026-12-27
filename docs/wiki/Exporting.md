@@ -46,6 +46,11 @@ dotnet run --project SolciteEngine -c Editor -- --project Project-MyGame --build
 
 The installed editor takes the same options: `SolciteEngine --project Project-MyGame --build-game`.
 
+### The game's log on Windows
+
+A finished game opens no terminal. To read its log, start it from one and send the output to a file:
+`MyGame.exe > log.txt`.
+
 ## By hand
 
 This needs the .NET 8 SDK and the engine's source code.

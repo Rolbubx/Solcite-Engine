@@ -353,6 +353,8 @@ public sealed class GameExporter
             </PropertyGroup>
 
             <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+                <!-- No terminal beside the finished game on Windows. A debug build (dotnet run) keeps it, for the log -->
+                <OutputType>WinExe</OutputType>
                 <DebugType>none</DebugType>
                 {PUBLISH}
             </PropertyGroup>
