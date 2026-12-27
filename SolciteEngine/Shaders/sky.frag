@@ -170,22 +170,27 @@ vec3 airColor(vec3 dir, bool withSun)
     return color;
 }
 
-// Around the horizon the air alone has a dark strip at eye level, and just under it the open sky turns into the planet's
+// Around the horizon the air alone has a dark strip, and just under it the open sky turns into the planet's
 // ground. Both show as a hard line, straight through the distant clouds that fade into whatever is behind them. So the
 // strip takes the colour from just above it, and the ground fades in gradually below.
+// The horizon is at eye level on the ground, but lower the higher the camera is (1.4 degrees down at 2 km).
 const float HORIZON_LEVEL = 0.006;   // about a third of a degree above the horizon
 const float HORIZON_BLEND = 0.05;    // about 3 degrees below it
 
 vec3 atmosphere(vec3 dir)
 {
+    float r = uPlanetRadius / (uPlanetRadius + uCameraHeight);
+    float horizon = -sqrt(max(1.0 - r * r, 0.0));   // dir.y where the view ray just touches the planet
+    float level = horizon + HORIZON_LEVEL;
     vec3 color;
-    if (dir.y >= HORIZON_LEVEL || dir.y <= -HORIZON_BLEND)
+    if (dir.y >= level || dir.y <= horizon - HORIZON_BLEND)
         color = airColor(dir, true);
     else
     {
-        color = airColor(normalize(vec3(dir.x, HORIZON_LEVEL, dir.z)), false);
-        if (dir.y < 0.0)
-            color = mix(color, airColor(dir, false), smoothstep(0.0, HORIZON_BLEND, -dir.y));
+        vec2 side = normalize(dir.xz) * sqrt(1.0 - level * level);
+        color = airColor(vec3(side.x, level, side.y), false);
+        if (dir.y < horizon)
+            color = mix(color, airColor(dir, false), smoothstep(0.0, HORIZON_BLEND, horizon - dir.y));
         else if (dot(dir, uSunDir) > cos(uSunRadius * 1.2))   // keep the setting sun's disc
             color += airColor(dir, true) - airColor(dir, false);
     }

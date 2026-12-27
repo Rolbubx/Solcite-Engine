@@ -26,58 +26,54 @@ const float CLOUD_VIEW_SIGMA = CLOUD_SIGMA * 3.0;
 // so the layer bends down to the horizon instead of being a flat ceiling.
 float cloudCurve(float horizontalSq) { return horizontalSq / (2.0 * CLOUD_EARTH_RADIUS); }
 
-// Smallest positive distance along dir (from the camera) at which the ray is `level` metres above the curved ground,
-// or -1 if it never is. Solves  camY + dir.y t + k t^2 = level  with k = (dir.x^2 + dir.z^2) / 2R, in a form that is
-// stable for k -> 0. Works for rays going up or down, from below, inside or above the layer.
-float cloudRayLevelHit(vec3 dir, float camY, float level)
+// The two distances along dir (from the camera, negative = behind it) at which the ray is `level` metres above the
+// curved ground; between them it is lower than that. False if it never comes down to it. Solves
+// camY + dir.y t + k t^2 = level  with k = (dir.x^2 + dir.z^2) / 2R, in a form that is stable for a small k.
+bool cloudRayBelow(vec3 dir, float camY, float level, out float t0, out float t1)
 {
-    float k = cloudCurve(dot(dir.xz, dir.xz));
+    t0 = t1 = 0.0;
+    float k = max(cloudCurve(dot(dir.xz, dir.xz)), 1e-13);   // straight up or down the other crossing is just very far
     float c = camY - level;
-    float b = dir.y;
-    if (k < 1e-13)
-    {
-        if (abs(b) < 1e-9) return -1.0;
-        float t = -c / b;
-        return t > 0.0 ? t : -1.0;
-    }
-    float disc = b * b - 4.0 * k * c;
-    if (disc < 0.0) return -1.0;
-    float q = -0.5 * (b + (b >= 0.0 ? 1.0 : -1.0) * sqrt(disc));
-    float r1 = q / k;
-    float r2 = q != 0.0 ? c / q : -1.0;
-    float lo = min(r1, r2), hi = max(r1, r2);
-    if (lo > 0.0) return lo;
-    return hi > 0.0 ? hi : -1.0;
+    float disc = dir.y * dir.y - 4.0 * k * c;
+    if (disc <= 0.0) return false;
+    float q = -0.5 * (dir.y + (dir.y >= 0.0 ? 1.0 : -1.0) * sqrt(disc));
+    float r1 = q / k, r2 = c / q;
+    t0 = min(r1, r2);
+    t1 = max(r1, r2);
+    return true;
 }
 
-// The near and far ends of the view ray inside the layer (false if it misses it). The camera can be below the layer
-// (the ray goes up into it), inside it (the span starts at 0) or above it (the ray goes down onto the cloud tops).
-bool cloudRaySpan(vec3 dir, out float t0, out float t1)
+// The parts of the view ray inside the layer: from span.x to span.y, and again from span.z to span.w (either can be
+// empty). A ray that dips below the cloud base comes back up into the layer further on, as the earth curves away.
+// Without that second part the clouds would end at a hard line just below the horizon, where the rays start to dip.
+// farFade (0..1) thins the clouds of the second part, see below. False if the ray misses the layer.
+bool cloudRaySpan(vec3 dir, out vec4 span, out float farFade)
 {
     float y = uCameraPos.y;
-    float hitMin = cloudRayLevelHit(dir, y, uCloudMin);
-    float hitMax = cloudRayLevelHit(dir, y, uCloudMax);
-    if (y < uCloudMin)
+    span = vec4(0.0);
+    farFade = 1.0;
+    float in0, in1, gap0, gap1;
+    if (!cloudRayBelow(dir, y, uCloudMax, in0, in1)) return false;
+    in0 = max(in0, 0.0);
+    in1 = min(in1, uCloudMaxDistance);
+    if (in1 <= in0) return false;
+
+    if (cloudRayBelow(dir, y, uCloudMin, gap0, gap1) && gap1 > in0)
     {
-        t0 = hitMin;
-        t1 = hitMax;
-        if (t0 < 0.0 || t1 < 0.0) return false;
+        gap0 = clamp(gap0, in0, in1);
+        gap1 = clamp(gap1, in0, in1);
+        span = vec4(in0, gap0, gap1, in1);
+        // Seen from inside or above the layer, the ground comes in front of the second part: it fades out as the ray's
+        // lowest point sinks from the cloud base to the ground
+        if (y >= uCloudMin)
+        {
+            float lowest = y - dir.y * dir.y / (4.0 * max(cloudCurve(dot(dir.xz, dir.xz)), 1e-13));
+            farFade = smoothstep(0.0, max(uCloudMin, 1.0), lowest);
+            if (farFade <= 0.0) span.zw = vec2(gap0);
+        }
     }
-    else if (y <= uCloudMax)
-    {
-        t0 = 0.0;
-        t1 = (hitMin > 0.0 && hitMax > 0.0) ? min(hitMin, hitMax) : max(hitMin, hitMax);
-        if (t1 < 0.0) t1 = uCloudMaxDistance;
-    }
-    else
-    {
-        t0 = hitMax;
-        t1 = hitMin;
-        if (t0 < 0.0) return false;
-        if (t1 < 0.0) t1 = uCloudMaxDistance;   // it grazes the top and flies on
-    }
-    t1 = min(t1, uCloudMaxDistance);
-    return t1 > t0;
+    else span = vec4(in0, in1, in1, in1);
+    return (span.y - span.x) + (span.w - span.z) > 0.0;
 }
 
 float cloudHG(float cosTheta, float g)
@@ -129,16 +125,31 @@ float cloudLightDepth(vec3 p, float y)
 // behind still shows through (a). jitter (0..1) offsets the first sample, hiding the banding of the steps.
 vec4 marchClouds(vec3 dir, float jitter, float quality)
 {
-    float t0, t1;
-    if (!cloudRaySpan(dir, t0, t1)) return vec4(0.0, 0.0, 0.0, 1.0);
+    vec4 span;
+    float farFade;
+    if (!cloudRaySpan(dir, span, farFade)) return vec4(0.0, 0.0, 0.0, 1.0);
+    float nearLength = span.y - span.x;
+    float inside = nearLength + (span.w - span.z);   // metres of the ray in the layer, the gap below it left out
 
     // A grazing ray crosses many kilometres of cloud: it gets more samples (up to uCloudMaxSteps)
     float thickness = uCloudMax - uCloudMin;
-    float lengthRatio = (t1 - t0) / thickness;
+    float lengthRatio = inside / thickness;
     int steps = int(clamp(float(uCloudSteps) * sqrt(max(lengthRatio, 1.0)), float(uCloudSteps), float(uCloudMaxSteps)) * quality);
     steps = max(steps, 4);
-    float ds = (t1 - t0) / float(steps);
-    float lod = clamp(log2(max(ds * uCloudShapeScale * uCloudShapeTexels * 0.5, 1.0)), 0.0, 5.0);
+    // The end of step i is at stepStart * i + stepGrowth * i^2 metres. Seen from the ground the steps are even.
+    float stepStart = inside / float(steps), stepGrowth = 0.0;
+    if (uCameraPos.y >= uCloudMin)
+    {
+        // From inside or above the layer, rays next to each other around the horizon have very different lengths (one dips
+        // out of the layer, the other runs on for 100 km). With even steps the same cloud would be sampled finely by one
+        // and coarsely by the other, a line across it: there the steps grow with the distance, whatever the length.
+        float grazing = 1.0 - smoothstep(0.02, 0.15, abs(dir.y));
+        float most = max(floor(float(uCloudMaxSteps) * quality), 4.0);
+        float first = min(thickness / max(float(uCloudSteps) * quality, 4.0), uCloudMaxDistance / most);
+        stepStart = mix(stepStart, first, grazing);
+        stepGrowth = (uCloudMaxDistance - first * most) / (most * most) * grazing;
+        steps = max(steps, int(most));   // it stops at the end of the ray
+    }
 
     float cosTheta = dot(dir, uSunDir);
     // Multiple scattering (after Wrenninge / Hillaire): octaves with less extinction and a softer phase each,
@@ -153,14 +164,21 @@ vec4 marchClouds(vec3 dir, float jitter, float quality)
     vec3 scattered = vec3(0.0);
     float transmittance = 1.0;
     float seenDistance = 0.0, seenWeight = 0.0;   // how far away what we see of the clouds is
-    float t = t0 + ds * jitter;
     float k = cloudCurve(dot(dir.xz, dir.xz));
 
     for (int i = 0; i < steps; ++i)
     {
+        float n = float(i);
+        float stepBegin = (stepStart + stepGrowth * n) * n;
+        if (stepBegin >= inside) break;
+        float ds = min((stepStart + stepGrowth * (n + 1.0)) * (n + 1.0), inside) - stepBegin;
+        float lod = clamp(log2(max(ds * uCloudShapeScale * uCloudShapeTexels * 0.5, 1.0)), 0.0, 5.0);
+        float s = stepBegin + ds * jitter;
+        bool second = s >= nearLength;
+        float t = second ? span.z + (s - nearLength) : span.x + s;
         vec3 p = uCameraPos + dir * t;
         float y = p.y + k * t * t;
-        float d = cloudDensityFull(p, y, lod);
+        float d = cloudDensityFull(p, y, lod) * (second ? farFade : 1.0);
         if (d > 0.002)
         {
             float lightOd = cloudLightDepth(p, y);
@@ -186,7 +204,6 @@ vec4 marchClouds(vec3 dir, float jitter, float quality)
             transmittance *= stepTransmittance;
             if (transmittance < 0.01) break;
         }
-        t += ds;
     }
     // Distant clouds fade into the sky behind them, by the distance of the clouds themselves: the span of a ray from
     // inside the layer runs for tens of kilometres even when the cloud it shows is right there
@@ -198,8 +215,9 @@ vec4 marchClouds(vec3 dir, float jitter, float quality)
 // (The distance haze is already in them: see marchClouds.)
 vec3 compositeClouds(vec3 skyColor, vec3 dir, vec4 clouds)
 {
-    float t0, t1;
-    if (!cloudRaySpan(dir, t0, t1)) return skyColor;
+    vec4 span;
+    float farFade;
+    if (!cloudRaySpan(dir, span, farFade)) return skyColor;
     // From the ground nothing shows below the horizon; from inside or above the layer the clouds lie below it
     float horizon = uCameraPos.y > uCloudMin ? 1.0 : smoothstep(-0.005, 0.02, dir.y);
     float coverage = (1.0 - clouds.a) * horizon;
