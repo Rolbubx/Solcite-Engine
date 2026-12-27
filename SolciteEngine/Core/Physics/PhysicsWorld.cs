@@ -181,6 +181,7 @@ public sealed class PhysicsWorld : IDisposable
             {
                 script.Enabled = false;
                 Log.Error($"Script {script.GetType().Name} on '{self.Name}' failed and was disabled: {ex.Message}");
+                Console.Error.WriteLine(ex.StackTrace);
             }
         }
         if (enter && !trigger) self.OnCollision?.Invoke(self, other, normal);

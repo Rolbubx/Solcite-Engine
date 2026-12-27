@@ -112,6 +112,11 @@ public sealed class Window : GameWindow
     /// <summary>Stop updating the world (and reading input) while the window is not the active one.</summary>
     public bool PauseWhenUnfocused { get; set; } = true;
 
+#if GAME
+    // A finished game, whichever Main starts it: the log and the crash report begin before its window does.
+    static Window() => CrashReport.Start();
+#endif
+
     /// <param name="maxFrames">Closes automatically after this many frames (0 = run until closed).</param>
     public Window(string title, int width = 1280, int height = 720, int maxFrames = 0)
         : base(GameWindowSettings.Default, new NativeWindowSettings
@@ -133,6 +138,7 @@ public sealed class Window : GameWindow
         Game = new Scripting.Game(this);
         Scenes = new SceneManager(this);
         Scene.Game = Game;
+        CrashReport.Describe = () => $"Scene: {Scene.Name}";
     }
 
     private static ContextFlags DebugFlag()

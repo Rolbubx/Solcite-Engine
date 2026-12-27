@@ -52,6 +52,25 @@ dotnet run --project SolciteEngine -c Editor -- --project Project-MyGame --build
 
 The installed editor takes the same options: `SolciteEngine --project Project-MyGame --build-game`.
 
+### Solcite Crash Report
+
+Every finished game keeps a log of each run, and writes a report when it crashes. The player then sees the **Solcite
+Crash Report** window, with buttons to copy the report or open its folder: ask them to send it to you. Nothing is sent
+automatically.
+
+| System | Folder |
+|---|---|
+| Windows | `%LocalAppData%\SolciteEngine\Logs\<game>` |
+| Linux, macOS | `~/.local/share/SolciteEngine/Logs/<game>` |
+
+`<game>` is the name of the game's program. The report holds the error with its call stack, the engine version, the
+system, the scene and the last lines of the log (which has what your scripts print with `Console.WriteLine`). Export
+with the **Debug** build kind to get line numbers in your scripts' errors. The report may contain folder paths of the
+player's computer.
+
+A crash outside .NET (graphics driver, native library) shows no window: its report is written the next time the game
+starts. A game you killed from the task manager is reported the same way.
+
 ### The game's log on Windows
 
 A finished game opens no terminal. To read its log, start it from one and send the output to a file:

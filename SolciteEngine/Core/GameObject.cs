@@ -584,6 +584,7 @@ public sealed class GameObject
                 {
                     script.Enabled = false;
                     Log.Error($"Script {script.GetType().Name} on '{Name}' failed and was disabled: {e.Message}");
+                    Console.Error.WriteLine(e.StackTrace);   // where, for the log and the crash report
                 }
             }
         }
@@ -610,6 +611,7 @@ public sealed class GameObject
             {
                 script.Enabled = false;
                 Log.Error($"Script {script.GetType().Name} on '{Name}' failed and was disabled: {e.Message}");
+                Console.Error.WriteLine(e.StackTrace);   // where, for the log and the crash report
             }
         }
         _pose?.Update();
@@ -638,6 +640,7 @@ public sealed class GameObject
             {
                 script.Enabled = false; // do not repeat the error every frame
                 Log.Error($"Script {script.GetType().Name} on '{Name}' failed and was disabled: {e.Message}");
+                Console.Error.WriteLine(e.StackTrace);   // where, for the log and the crash report
             }
         }
     }
@@ -666,6 +669,7 @@ public sealed class GameObject
             {
                 script.Enabled = false;
                 Log.Error($"Script {script.GetType().Name} on '{Name}' failed and was disabled: {e.Message}");
+                Console.Error.WriteLine(e.StackTrace);   // where, for the log and the crash report
             }
         }
     }
