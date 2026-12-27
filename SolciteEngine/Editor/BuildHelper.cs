@@ -264,7 +264,7 @@ public sealed class BuildHelper : IDisposable
             _settings.ExeName = exe;
             changed = true;
         }
-        g.TextWrapped($"The game is published as {_settings.ExecutableName()}.exe (no extension on Linux).", dim: true);
+        g.TextWrapped($"The game is published as {_settings.ExecutableName()}.exe (no extension on Linux). Its window is called \"{_settings.WindowTitle(_project.Name)}\".", dim: true);
 
         string icon = _settings.Icon;
         if (g.InputText("Icon", ref icon, "drop a .png / .jpg / .ico here"))

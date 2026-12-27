@@ -119,7 +119,7 @@ public sealed class GameExporter
         }
 
         var utf8 = new UTF8Encoding(false);
-        File.WriteAllText(Path.Combine(folder, "Game.cs"), EntryPoint(_paths.Name, build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build.PackPrefetch), utf8);
+        File.WriteAllText(Path.Combine(folder, "Game.cs"), EntryPoint(_paths.Name, build.WindowTitle(_paths.Name), build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build.PackPrefetch), utf8);
         File.WriteAllText(Path.Combine(folder, "GeneratedGame.csproj"), ProjectFileFor(build, iconFile), utf8);
     }
 
@@ -219,9 +219,10 @@ public sealed class GameExporter
         SceneWriter.Data(context, SceneFile.Folder, name, path => File.WriteAllText(path, SceneWriter.ToText(data), new UTF8Encoding(false)));
 
     /// <summary>Game.cs. There is nothing of the levels in it, so a change to a script never stops it from compiling.</summary>
-    private static string EntryPoint(string gameName, SplashMode splash, string? splashImage, string? icon, bool prefetch) =>
+    private static string EntryPoint(string gameName, string title, SplashMode splash, string? splashImage, string? icon, bool prefetch) =>
         GameCode.Replace("\r\n", "\n")
             .Replace("{GAME}", Str(gameName))
+            .Replace("{TITLE}", Str(title))
             .Replace("{SPLASH}", splash.ToString())
             .Replace("{SPLASHIMAGE}", splash == SplashMode.Image && splashImage != null ? $"window.Splash.ImagePath = {Str(splashImage)};" : "// the default picture")
             .Replace("{ICON}", icon != null ? $"window.IconPath = {Str(icon)};" : "// no icon")
@@ -283,7 +284,7 @@ public sealed class GameExporter
                         if (args[i] == "--screenshot" && i + 1 < args.Length) screenshot = args[i + 1];
                     }
 
-                    using var window = new Window("SolciteEngine", 1280, 720, frames) { IsEditor = false, UncappedFps = novsync, ScreenshotPath = screenshot };
+                    using var window = new Window({TITLE}, 1280, 720, frames) { IsEditor = false, UncappedFps = novsync, ScreenshotPath = screenshot };
                     GameGenerator.ApplyBuildSettings(window);
                     if (args.Contains("--nosplash")) window.Splash.IsActive = false;
                     window.Initialize = w =>

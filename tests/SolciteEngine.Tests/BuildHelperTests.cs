@@ -45,6 +45,7 @@ public sealed class BuildHelperTests : IDisposable
         for (int i = 0; i < 2; i++) Assert.Empty(GameExporter.ApplyBuildSettings(_project));   // again: same names, nothing piles up
 
         Assert.Contains("Assets/Game/Splash/me.png", File.ReadAllText(Saved("Game.cs")));
+        Assert.Contains("new Window(\"My Game\"", File.ReadAllText(Saved("Game.cs")));
         Assert.Contains("<AssemblyName>My Game</AssemblyName>", File.ReadAllText(Saved("GeneratedGame.csproj")));
         Assert.Equal("the level", File.ReadAllText(Saved("Assets", "Scenes", "Main.scene")));
         Assert.Equal("icon.png", Path.GetFileName(Assert.Single(Directory.GetFiles(Saved("Assets", "Icon")))));
@@ -54,6 +55,7 @@ public sealed class BuildHelperTests : IDisposable
 
         new BuildSettings().Save(_project);
         GameExporter.ApplyBuildSettings(_project);
+        Assert.Contains($"new Window(\"{_project.Name}\"", File.ReadAllText(Saved("Game.cs")));   // no name chosen: the project's
         Assert.False(File.Exists(Saved("icon.ico")) || File.Exists(Saved(AssetPack.FileName)));
         Assert.False(Directory.Exists(Saved("Assets", "Icon")) || Directory.Exists(Saved("Assets", "Splash")));
         Assert.False(Directory.Exists(_project.GeneratedGame + ".build"));

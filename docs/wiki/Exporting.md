@@ -14,7 +14,7 @@ them too.
 | Optimize the code | on for Deploy and off for Debug, unless you choose otherwise. Off builds quicker and runs slower |
 | Compilation type (from the source code only) | `ReadyToRun` (one trimmed exe, default); `Native AOT` (machine code, needs C++ build tools); `Standard` (plain .NET, the player needs the .NET 8 runtime) |
 | Assets | `Loose files` (default); `Compressed pack, fast` or `smallest` (one `Assets.pak`) |
-| Executable name | empty keeps `GeneratedGame` |
+| Executable name | also the title of the game's window; empty keeps `GeneratedGame`, with the project's name as the title |
 | Icon | a png, jpg or ico, used for the Windows exe and the game window |
 | Splash screen | the engine's, your own picture, or none |
 

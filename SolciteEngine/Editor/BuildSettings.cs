@@ -57,6 +57,9 @@ public sealed class BuildSettings
     /// <summary>Whether the code is optimized: the choice made in the build window, else yes for Deploy and no for Debug.</summary>
     [JsonIgnore] public bool IsOptimized => Optimize ?? Kind == BuildKind.Deploy;
 
+    /// <summary>The title of the game's window: the executable's name if one was chosen, else the project's name.</summary>
+    public string WindowTitle(string projectName) => string.IsNullOrWhiteSpace(ExeName) ? projectName : ExecutableName();
+
     /// <summary>The executable's name without extension (<c>MyGame</c> gives MyGame.exe). Empty keeps the default, GeneratedGame.</summary>
     public string ExeName { get; set; } = "";
 
