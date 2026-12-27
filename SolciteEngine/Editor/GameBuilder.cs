@@ -6,8 +6,8 @@ namespace SolciteEngine.Editor;
 public enum BuildState { Idle, Running, Succeeded, Failed, Cancelled }
 
 /// <summary>
-/// Runs <c>dotnet publish</c> of the generated game in the background and collects what it prints, so the editor's Build
-/// window can show the progress without freezing. One build at a time.
+/// Runs <c>dotnet publish</c> of the generated game, or the installed editor's own export, in the background and collects
+/// what it prints, so the editor's Build window can show the progress without freezing. One build at a time.
 /// </summary>
 public sealed class GameBuilder
 {
@@ -25,6 +25,7 @@ public sealed class GameBuilder
     private readonly object _lock = new();
     private readonly List<string> _lines = new();
     private Process? _process;
+    private CancellationTokenSource? _cancel;
     private Stopwatch _clock = new();
     private bool _cancelled;
 
@@ -71,11 +72,7 @@ public sealed class GameBuilder
     {
         if (IsRunning) return false;
 
-        lock (_lock) _lines.Clear();
-        OutputFolder = outputFolder;
-        Hint = null;
-        ExitCode = 0;
-        _cancelled = false;
+        Reset(outputFolder);
         command.RedirectStandardOutput = true;
         command.RedirectStandardError = true;
         command.UseShellExecute = false;
@@ -116,9 +113,48 @@ public sealed class GameBuilder
         return true;
     }
 
+    /// <summary>Runs <paramref name="work"/> (normally <see cref="Export.PlayerExporter.Build"/>), which prints its progress. Returns false if a build is already running.</summary>
+    public bool Start(Action<Action<string>, CancellationToken> work, string outputFolder)
+    {
+        if (IsRunning) return false;
+
+        Reset(outputFolder);
+        var cancel = _cancel = new CancellationTokenSource();
+        _clock = Stopwatch.StartNew();
+        State = BuildState.Running;
+
+        new Thread(() =>
+        {
+            var end = BuildState.Succeeded;
+            try { work(Add, cancel.Token); }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { end = BuildState.Cancelled; }
+            catch (Exception e)   // whatever it is, the editor goes on
+            {
+                foreach (var line in e.Message.Split('\n')) Add(line);
+                Hint = (e as Export.ExportException)?.Hint;
+                ExitCode = 1;
+                end = BuildState.Failed;
+            }
+            _clock.Stop();
+            State = end;
+        }) { IsBackground = true, Name = "Game export" }.Start();
+        return true;
+    }
+
+    private void Reset(string outputFolder)
+    {
+        lock (_lock) _lines.Clear();
+        OutputFolder = outputFolder;
+        Hint = null;
+        ExitCode = 0;
+        _cancelled = false;
+        _cancel = null;
+    }
+
     /// <summary>Stops the build (and everything it started).</summary>
     public void Cancel()
     {
+        _cancel?.Cancel();
         if (_process is not { } process || !IsRunning) return;
         _cancelled = true;
         try { process.Kill(entireProcessTree: true); }

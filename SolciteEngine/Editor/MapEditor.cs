@@ -815,7 +815,8 @@ public sealed partial class MapEditor : IDisposable
             foreach (var warning in result.Warnings) Say("Warning: " + warning, error: true);
             _window.ThumbnailRequested = true;
             string game = Path.GetRelativePath(Paths.Root, Paths.GeneratedGame).Replace('\\', '/');
-            Say($"Play it: dotnet run --project {game}. Ship it: dotnet publish {game} -c Release -r win-x64 (only the game and the runtime it needs, no editor).");
+            if (!_hasSources) Say("To ship it: Build > Build game.");
+            else Say($"Play it: dotnet run --project {game}. Ship it: dotnet publish {game} -c Release -r win-x64 (only the game and the runtime it needs, no editor).");
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)

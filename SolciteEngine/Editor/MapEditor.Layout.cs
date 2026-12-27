@@ -241,7 +241,7 @@ public sealed partial class MapEditor
         {
             g.SameLine();
             if (g.IconTextButton(IconKind.Save, "Save", 100f)) Compile();
-            g.Tooltip("Save (Ctrl+S): compile the scripts, then write the game (every scene) into the generated-game folder,\nwith the models, textures and sounds it needs. Ship it with: dotnet publish <generated-game> -c Release -r <platform> (only the game and its runtime, no editor)");
+            g.Tooltip("Save (Ctrl+S): compile the scripts, then write the game (every scene) into the generated-game folder,\nwith the models, textures and sounds it needs. Ship it with Build > Build game (only the game and its runtime, no editor)");
             g.SameLine();
             if (WantsMenu("build")) _buildOpen = true;
             if (g.IconTextButton(IconKind.Cube, "Build", 100f, _buildOpen ? ButtonStyle.Primary : ButtonStyle.Normal)) ToggleBuildWindow();

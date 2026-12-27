@@ -277,7 +277,7 @@ public sealed class GameExporter
         }
         else
         {
-            warnings.Add("The SolciteEngine sources (SolciteEngine.csproj) were not found: edit the ProjectReference in GeneratedGame.csproj to build the game.");
+            // The installed editor: it exports with a player (PlayerExporter) and does not use this file.
             engineProject = @"..\..\SolciteEngine.csproj";
             engineDirectory = @"..\..\";
         }

@@ -311,7 +311,8 @@ Or install it from [Solcite Hub](#solcite-hub).
 
 ### Build from source
 
-Building from source is required to build a finished game.
+Only needed to work on the engine, on macOS, or to build games with Native AOT. The installed editor
+[builds finished games](docs/wiki/Exporting.md) for Windows and Linux by itself.
 
 ```bash
 git clone https://github.com/Rolbubx/Solcite-Engine.git

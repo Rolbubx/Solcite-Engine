@@ -68,4 +68,5 @@ You need `git` on your PATH, signed in to your remote. Press **Save** before com
 
 ## The build fails
 
-Check you have the .NET 8 SDK, and, for Native AOT, the C++ build tools.
+- Installed editor: the first build for a platform needs the internet, to download its player.
+- Editor started from the source code: check you have the .NET 8 SDK, and, for Native AOT, the C++ build tools.

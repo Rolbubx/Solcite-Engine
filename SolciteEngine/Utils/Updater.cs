@@ -80,22 +80,7 @@ public static class Updater
         var zipPath = Path.Combine(Path.GetTempPath(), $"solcite-update-{Guid.NewGuid():N}.zip");
         try
         {
-            using (var response = await Http.GetAsync(info.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
-            {
-                response.EnsureSuccessStatusCode();
-                long total = response.Content.Headers.ContentLength ?? info.Size;
-                await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                await using var output = File.Create(zipPath);
-                var buffer = new byte[81920];
-                long done = 0;
-                int read;
-                while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-                {
-                    await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-                    done += read;
-                    if (total > 0) progress?.Report((double)done / total);
-                }
-            }
+            await DownloadFileAsync(info.DownloadUrl, zipPath, progress, ct, info.Size).ConfigureAwait(false);
 
             if (Directory.Exists(StagingDir)) Directory.Delete(StagingDir, true);
             Directory.CreateDirectory(StagingDir);
@@ -105,6 +90,25 @@ public static class Updater
         finally
         {
             try { File.Delete(zipPath); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>Downloads one file. <paramref name="size"/> is for the progress, when the server does not give it.</summary>
+    internal static async Task DownloadFileAsync(string url, string file, IProgress<double>? progress = null, CancellationToken ct = default, long size = 0)
+    {
+        using var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        long total = response.Content.Headers.ContentLength ?? size;
+        await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        await using var output = File.Create(file);
+        var buffer = new byte[81920];
+        long done = 0;
+        int read;
+        while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        {
+            await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+            done += read;
+            if (total > 0) progress?.Report((double)done / total);
         }
     }
 

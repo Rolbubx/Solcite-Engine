@@ -9,7 +9,7 @@ by **Save**.
 
 | Setting | Choices |
 |---|---|
-| Compilation type | `ReadyToRun` (one trimmed exe, default); `Native AOT` (machine code, needs C++ build tools); `Standard` (plain .NET, the player needs the .NET 8 runtime) |
+| Compilation type (from the source code only) | `ReadyToRun` (one trimmed exe, default); `Native AOT` (machine code, needs C++ build tools); `Standard` (plain .NET, the player needs the .NET 8 runtime) |
 | Assets | `Loose files` (default); `Compressed pack, fast` or `smallest` (one `Assets.pak`) |
 | Executable name | empty keeps `GeneratedGame` |
 | Icon | a png, jpg or ico, used for the Windows exe and the game window |
@@ -22,8 +22,21 @@ With a pack, the game unpacks files into a cache on the player's machine as they
 Press **Build game**. It compiles and publishes into `builds/<name>-<platform>/` for Windows x64, Linux x64,
 macOS Apple silicon or macOS Intel. **Cancel** stops it and **Open folder** shows the result.
 
-You need the **.NET 8 SDK** and the **engine's source code**. `ReadyToRun` and `Native AOT` only build for the
-system you are on. `Standard` builds for any platform.
+### From the installed editor
+
+There is nothing else to install. The editor puts your game into a ready-made player: the engine without the editor,
+and the .NET runtime. The game runs without .NET on the player's machine.
+
+- It builds for **Windows x64** and **Linux x64**, from either system. macOS needs the engine's source code.
+- The first build for a platform downloads its player (about 50 MB) into the editor's `Player/` folder. After that,
+  building works offline. A new version of the editor downloads its own.
+- The compilation type is not used: your scripts are compiled by .NET when the game starts, the engine already is.
+- A Linux game built on Windows must be made executable before it is started: `chmod +x MyGame`.
+
+### From the engine's source code
+
+An editor started from the source code builds with the **.NET 8 SDK** and the compilation type you chose.
+`ReadyToRun` and `Native AOT` only build for the system you are on. `Standard` builds for any platform.
 
 From the command line (exit code 0 = built, 1 = failed):
 
@@ -31,7 +44,11 @@ From the command line (exit code 0 = built, 1 = failed):
 dotnet run --project SolciteEngine -c Editor -- --project Project-MyGame --build-game
 ```
 
+The installed editor takes the same options: `SolciteEngine --project Project-MyGame --build-game`.
+
 ## By hand
+
+This needs the .NET 8 SDK and the engine's source code.
 
 ```bash
 dotnet run --project Project-MyGame/generated-game

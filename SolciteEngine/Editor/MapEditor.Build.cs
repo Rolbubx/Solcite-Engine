@@ -1,4 +1,5 @@
 using SkiaSharp;
+using SolciteEngine.Editor.Export;
 using SolciteEngine.Gui;
 using SolciteEngine.Scripting;
 using OpenTK.Mathematics;
@@ -55,6 +56,9 @@ public sealed partial class MapEditor
 
     private void ToggleBuildWindow() => _buildOpen = !_buildOpen;
 
+    /// <summary>With the engine's sources the game is built by <c>dotnet publish</c>; the installed editor has none and exports with a player.</summary>
+    private readonly bool _hasSources = ProjectPaths.Locate() != null;
+
     private bool _buildAndExitStarted;
 
     /// <summary>--build-game: build once the editor is up, wait for the build and close with its result as the exit code.</summary>
@@ -90,13 +94,17 @@ public sealed partial class MapEditor
         DrawBuildGameSection(ref changed);
 
         g.SeparatorText("Compilation");
-        int type = (int)Build.Compilation;
-        if (g.Combo("Compilation type", ref type, CompilationNames))
+        if (_hasSources)
         {
-            Build.Compilation = (CompilationType)type;
-            changed = true;
+            int type = (int)Build.Compilation;
+            if (g.Combo("Compilation type", ref type, CompilationNames))
+            {
+                Build.Compilation = (CompilationType)type;
+                changed = true;
+            }
+            g.TextWrapped(CompilationHelp[(int)Build.Compilation], dim: true);
         }
-        g.TextWrapped(CompilationHelp[(int)Build.Compilation], dim: true);
+        else g.TextWrapped("The game is made from a ready-made player and runs without .NET installed. The first build for a platform downloads its player (about 50 MB). Native AOT and macOS need the engine's source code.", dim: true);
 
         g.SeparatorText("Assets");
         int packing = (int)Build.Packing;
@@ -166,7 +174,7 @@ public sealed partial class MapEditor
         if (changed) Build.Save(Paths);
     }
 
-    /// <summary>The Build button: Save, then <c>dotnet publish</c> for the chosen platform, with its output shown as it comes.</summary>
+    /// <summary>The Build button: Save, then build for the chosen platform, with the build's output shown as it comes.</summary>
     private void DrawBuildGameSection(ref bool changed)
     {
         var g = G;
@@ -231,11 +239,6 @@ public sealed partial class MapEditor
     {
         if (_builder.IsRunning) return;
         if (Paths == null) { Say("Open a project first.", error: true); return; }
-        if (Paths.EngineProject == null)
-        {
-            Say("The SolciteEngine sources (SolciteEngine.csproj) were not found: the game is built against them.", error: true);
-            return;
-        }
         if (!TryCompileGame()) return;
 
         string rid = Build.TargetPlatform();
@@ -251,8 +254,15 @@ public sealed partial class MapEditor
             return;
         }
 
-        Say($"Building {Build.ExecutableName()} for {rid} ({Build.Compilation})...");
         _reportedBuild = BuildState.Running;
+        if (!_hasSources)
+        {
+            Say($"Building {Build.ExecutableName()} for {rid}...");
+            var project = Paths;
+            _builder.Start((print, cancel) => PlayerExporter.Build(project, rid, output, print, cancel), output);
+            return;
+        }
+        Say($"Building {Build.ExecutableName()} for {rid} ({Build.Compilation})...");
         _builder.Start(GameBuilder.PublishCommand(Path.Combine(Paths.GeneratedGame, "GeneratedGame.csproj"), rid, output), output);
     }
 
