@@ -18,16 +18,15 @@
         <!-- A release, the latest one and the older ones alike -->
         <DataTemplate x:Key="ReleaseTemplate">
             <Border Classes="row">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Title}" FontSize="16" />
                         <TextBlock Classes="dim" Text="{Binding Details}" FontSize="12" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <ProgressBar Grid.Column="1" Maximum="1" Value="{Binding ProgressValue}" IsIndeterminate="{Binding Waiting}" IsVisible="{Binding Busy}" VerticalAlignment="Center" Margin="12,0,0,0" MinWidth="0" Width="180" />
                     <Button Grid.Column="2" Content="Cancel" IsVisible="{Binding Busy}" Click="OnCancelInstall" Margin="12,0,0,0" VerticalAlignment="Center" />
-                    <Button Grid.Column="3" Content="Build from source" IsVisible="{Binding CanInstall}" Click="OnBuild" Margin="12,0,0,0" VerticalAlignment="Center"
-                            ToolTip.Tip="Downloads the source code of this version and compiles it on this computer" />
-                    <Button Grid.Column="4" Content="{Binding Action}" IsVisible="{Binding ShowInstall}" IsEnabled="{Binding CanInstall}" Click="OnInstall" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <Button Grid.Column="3" Classes="accent" Content="{Binding Action}" IsVisible="{Binding ShowGet}" IsEnabled="{Binding CanInstall}" Click="OnGet"
+                            Margin="12,0,0,0" MinWidth="86" HorizontalContentAlignment="Center" VerticalAlignment="Center" />
                 </Grid>
             </Border>
         </DataTemplate>

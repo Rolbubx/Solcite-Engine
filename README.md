@@ -293,6 +293,8 @@ Unzip it where you want to keep it and run `SolciteHub`. The first start adds a 
   **Update** never installs one. A release is one when it is ticked *pre-release* on GitHub, or tagged like `v0.2.0-beta.1`. When a newer release is out, **Update** installs it in place of your newest version. Editors you installed with the MSI or the downloader are found too.
 - **Updates itself:** when a release has a newer Hub, **Update Hub** (bottom left) downloads it and restarts the Hub.
 - **What's new:** a banner shows the news of [Hub-What-New.md](Hub-What-New.md), read from the main branch.
+- **Get:** opens a window for that version, with what is new in it, its exact size, its requirements and its license. Once
+  you accept the license, choose **Install** or **Build from source**.
 - **Build from source:** or let the Hub download the source code of a version and compile it on your computer. This also works
   for versions without a ready-made package for your system.
 - **.NET included:** when .NET is missing (the runtime to open an editor, the SDK to compile one), the Hub offers to install it
@@ -313,7 +315,7 @@ Or install it from [Solcite Hub](#solcite-hub), which can also get .NET for you.
 ### Build from source
 
 Only needed to work on the engine, on macOS, or to build games with Native AOT. To only compile an editor, use
-"Build from source" in [Solcite Hub](#solcite-hub). The installed editor
+"Get", then "Build from source", in [Solcite Hub](#solcite-hub). The installed editor
 [builds finished games](docs/wiki/Exporting.md) for Windows and Linux by itself.
 
 ```bash

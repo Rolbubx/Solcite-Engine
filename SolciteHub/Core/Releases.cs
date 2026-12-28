@@ -8,8 +8,11 @@ namespace SolciteHub.Core;
 /// <paramref name="HubUrl"/> when it has no Hub.
 /// </summary>
 public sealed record EditorRelease(string Version, string? DownloadUrl, long Size, DateTime PublishedUtc, string SourceUrl,
-    string? HubUrl = null, long HubSize = 0, bool Prerelease = false)
+    string? HubUrl = null, long HubSize = 0, bool Prerelease = false, string Notes = "")
 {
+    /// <summary>The git tag of the release, from the address of its source code.</summary>
+    public string Tag => Path.GetFileNameWithoutExtension(SourceUrl);
+
     public ReleaseChannel Channel => ReleaseChannels.Of(Version, Prerelease);
     public (Version, ReleaseChannel, int) Order => ReleaseChannels.Order(Version, Channel);
 }
@@ -17,7 +20,7 @@ public sealed record EditorRelease(string Version, string? DownloadUrl, long Siz
 /// <summary>Lists the editor releases and installs one into the Hub's Editors folder.</summary>
 public sealed class Releases(HubPaths paths)
 {
-    private const string Repository = "Rolbubx/Solcite-Engine";
+    internal const string Repository = "Rolbubx/Solcite-Engine";
 
     public async Task<List<EditorRelease>> ListAsync()
     {
@@ -56,7 +59,8 @@ public sealed class Releases(HubPaths paths)
             }
             releases.Add(new EditorRelease(version, url, size, release.GetProperty("published_at").GetDateTime(),
                 $"https://github.com/{Repository}/archive/refs/tags/{tag}.zip", hubUrl, hubSize,
-                release.TryGetProperty("prerelease", out var pre) && pre.GetBoolean()));
+                release.TryGetProperty("prerelease", out var pre) && pre.GetBoolean(),
+                release.TryGetProperty("body", out var body) ? body.GetString() ?? "" : ""));
         }
         return releases.OrderByDescending(r => r.Order).ToList();
     }

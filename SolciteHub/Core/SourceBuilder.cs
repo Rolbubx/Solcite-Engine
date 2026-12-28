@@ -11,7 +11,7 @@ public sealed class BuildFailedException(string message) : Exception(message);
 /// <summary>Downloads the source code of a release and compiles the editor from it, with the command the releases are made with.</summary>
 public sealed class SourceBuilder(HubPaths paths, Releases releases)
 {
-    private const string Project = "SolciteEngine/SolciteEngine.csproj";
+    internal const string Project = "SolciteEngine/SolciteEngine.csproj";
 
     /// <summary>Downloads and unpacks the source code of a release. Returns its folder, which <see cref="CleanAsync"/> deletes.</summary>
     public async Task<string> DownloadAsync(EditorRelease release, IProgress<double>? progress = null, CancellationToken cancel = default)
@@ -51,9 +51,12 @@ public sealed class SourceBuilder(HubPaths paths, Releases releases)
     }
 
     /// <summary>The major version of the .NET SDK the source code needs.</summary>
-    public static int RequiredSdk(string source)
+    public static int RequiredSdk(string source) => SdkIn(File.ReadAllText(Path.Combine(source, Project)));
+
+    /// <summary>The same, from the text of the project file.</summary>
+    public static int SdkIn(string project)
     {
-        var match = Regex.Match(File.ReadAllText(Path.Combine(source, Project)), @"<TargetFramework>net(\d+)\.\d+</TargetFramework>");
+        var match = Regex.Match(project, @"<TargetFramework>net(\d+)\.\d+</TargetFramework>");
         return match.Success ? int.Parse(match.Groups[1].Value) : throw new InvalidDataException("The source code does not say which .NET it needs.");
     }
 

@@ -331,17 +331,23 @@ public partial class MainWindow : Window
         Reload();
     });
 
-    private async void OnInstall(object? sender, RoutedEventArgs e)
+    private async void OnGet(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is ReleaseRow { CanInstall: true } row) await InstallAsync(row, DownloadEditorAsync);
+        if ((sender as Control)?.DataContext is ReleaseRow { CanInstall: true } row) await GetAsync(row);
     }
 
-    private async void OnBuild(object? sender, RoutedEventArgs e)
+    /// <summary>The window of a version, then the install the user picked there. Whether it succeeded.</summary>
+    private async Task<bool> GetAsync(ReleaseRow row)
     {
-        if ((sender as Control)?.DataContext is not ReleaseRow { CanInstall: true } row) return;
+        var releases = _available.Select(r => r.Release);
+        var window = new GetWindow(row.Release, ReleaseDetails.Previous(row.Release, releases), _dotnet);
+        var choice = await window.ShowDialog<GetChoice>(this);
+        // The list may have been loaded again while the window was open
+        row = _available.FirstOrDefault(r => r.Release.Version == row.Release.Version) ?? row;
+        if (choice == GetChoice.Cancel || !row.CanInstall) return false;
         // They share the build log, and one build already takes the whole processor
-        if (_available.Any(r => r.Busy)) { Say("Wait for the other install to finish first.", error: true); return; }
-        await InstallAsync(row, BuildEditorAsync);
+        if (choice == GetChoice.Build && _available.Any(r => r.Busy)) { Say("Wait for the other install to finish first.", error: true); return false; }
+        return await InstallAsync(row, choice == GetChoice.Build ? BuildEditorAsync : DownloadEditorAsync);
     }
 
     private void OnCancelInstall(object? sender, RoutedEventArgs e)
@@ -358,7 +364,7 @@ public partial class MainWindow : Window
         var old = EditorInstalls.Replaced(_installs);
         string kept = EditorInstalls.Current(_installs)!.Version;
 
-        if (!await InstallAsync(_available.First(r => r.Release == release), DownloadEditorAsync)) return;
+        if (!await GetAsync(_available.First(r => r.Release == release))) return;
         if (_installs.FirstOrDefault(i => i.Source == InstallSource.Hub && i.Version == release.Version) is not { } installed) return;
         if (old == null)
         {

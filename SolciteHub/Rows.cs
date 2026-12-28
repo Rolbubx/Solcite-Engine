@@ -90,9 +90,9 @@ public sealed class ReleaseRow(EditorRelease release, bool installed) : INotifyP
     public bool Busy => _work != null;
     public double ProgressValue => _progress ?? 0;
     public bool Waiting => _progress == null;
-    public bool ShowInstall => !Busy && (Installed || Release.DownloadUrl != null);
+    public bool ShowGet => !Busy;
     public bool CanInstall => !Busy && !Installed;
-    public string Action => Installed ? "Installed" : "Install";
+    public string Action => Installed ? "Installed" : "Get";
 
     private void Changed() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
 }
