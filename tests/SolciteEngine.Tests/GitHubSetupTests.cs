@@ -164,6 +164,13 @@ public sealed class GitHubSetupTests : IDisposable
         Assert.Contains("git push -u origin main", result.Error);
     }
 
+    [Fact]
+    public void AnEmptyNameIsRefusedBeforeAskingGitHub()
+    {
+        AssertNothingCreated(Create("  "), "give the project a name");
+        Assert.Empty(_commands);
+    }
+
     private void AssertNothingCreated(VersionedProject result, string message)
     {
         Assert.Null(result.Project);

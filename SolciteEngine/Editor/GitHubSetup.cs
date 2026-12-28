@@ -92,7 +92,8 @@ public sealed class GitHubSetup
         string folder = Path.GetTempPath();
         (int Code, string Output) Run(string program, params string[] args) => _run(program, folder, Quick, args);
 
-        if (ProjectPaths.CleanName(name).Length > 0 && repository.Length == 0)
+        if (ProjectPaths.CleanName(name).Length == 0) return ("give the project a name (letters, digits, spaces, '_' and '-').", "");
+        if (repository.Length == 0)
             return ("the name needs at least one letter or digit from A to Z, or a number, to name the GitHub repository.", "");
 
         _status = "Checking git...";
