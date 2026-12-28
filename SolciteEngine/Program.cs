@@ -143,6 +143,9 @@ if (IsEditor && projectFolder != null)
 {
     chosenProject = SolciteEngine.Editor.ProjectPaths.Open(projectFolder, out string projectError);
     if (chosenProject == null) { Log.Warn($"Cannot open the project: {projectError}"); showLauncher = true; }
+    // A project to convert, or without its key: the launcher asks first. Not in runs that nobody watches, or for a build
+    else if (maxFrames == 0 && !renderOnStart && !buildHelper && !buildGame && builtGame == null && mcpPort == 0)
+        showLauncher = SolciteEngine.Editor.ProjectLauncher.HasQuestion(chosenProject);
 }
 #endif
 

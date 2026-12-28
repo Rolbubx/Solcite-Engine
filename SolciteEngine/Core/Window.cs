@@ -299,6 +299,7 @@ public sealed class Window : GameWindow
         {
             _launcher = new ProjectLauncher(this);   // the editor starts once a project is chosen (StartSession)
             if (NewVersionedProject is var (location, name, kind)) _launcher.CreateVersioned(location, name, kind);
+            else if (Project != null) _launcher.Ask(Project);   // --project, with something to ask first
             return;
         }
         if (IsEditor && ShowBuildHelper && (Project ??= ProjectPaths.Locate()) is { } project)
