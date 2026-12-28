@@ -2,41 +2,164 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="SolciteHub.App"
              RequestedThemeVariant="Dark">
+    <Application.Resources>
+        <!-- The three facets of the SolciteEngine start-up screen (Gui.Splash.cs) -->
+        <DrawingImage x:Key="Cube">
+            <DrawingGroup>
+                <GeometryDrawing Brush="#D6A014" Geometry="M66,0 L128,36 L66,68 L4,36 Z" />
+                <GeometryDrawing Brush="#EBF4F4F0" Geometry="M0,44 L62,78 L62,148 L0,112 Z" />
+                <GeometryDrawing Brush="#8CF4F4F0" Geometry="M132,44 L132,112 L70,148 L70,78 Z" />
+            </DrawingGroup>
+        </DrawingImage>
+        <StreamGeometry x:Key="FolderIcon">M3,7 A2,2 0 0 1 5,5 H9 L11,7 H19 A2,2 0 0 1 21,9 V17 A2,2 0 0 1 19,19 H5 A2,2 0 0 1 3,17 Z</StreamGeometry>
+        <StreamGeometry x:Key="BoxIcon">M12,3 L20,7.5 V16.5 L12,21 L4,16.5 V7.5 Z M4,7.5 L12,12 L20,7.5 M12,12 V21</StreamGeometry>
+        <StreamGeometry x:Key="SearchIcon">M5,11 A6,6 0 1 0 17,11 A6,6 0 1 0 5,11 M20,20 L15.5,15.5</StreamGeometry>
+        <StreamGeometry x:Key="GameIcon">M7,7 H17 A5,5 0 0 1 17,17 C15,17 14.5,15 12,15 C9.500,15 9,17 7,17 A5,5 0 0 1 7,7 Z M8,10 V14 M6,12 H10 M15.5,11 H15.6 M17.5,13 H17.6</StreamGeometry>
+        <StreamGeometry x:Key="AnimationIcon">M4,9 H20 V19 H4 Z M4,9 L5,5 L21,5 L20,9 M9,5 L8,9 M15,5 L14,9 M10,12 L15,14 L10,16 Z</StreamGeometry>
+    </Application.Resources>
+
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Dark" Accent="#E5B222" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
+
         <Style Selector="TextBlock.title">
-            <Setter Property="FontSize" Value="24" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="25" />
+            <Setter Property="FontWeight" Value="Bold" />
         </Style>
         <Style Selector="TextBlock.dim">
             <Setter Property="Opacity" Value="0.6" />
         </Style>
-        <Style Selector="Border.row">
-            <Setter Property="Background" Value="#242428" />
+        <Style Selector="Path.icon">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Stroke" Value="#A4A4AD" />
+            <Setter Property="StrokeThickness" Value="1.7" />
+            <Setter Property="StrokeLineCap" Value="Round" />
+            <Setter Property="StrokeJoin" Value="Round" />
+        </Style>
+
+        <Style Selector="Button">
             <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="13,7" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <!-- Dark text on the gold -->
+        <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="#1B1608" />
+            <Setter Property="TextElement.FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="#1B1608" />
+        </Style>
+        <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="#1B1608" />
+        </Style>
+
+        <Style Selector="Border.row">
+            <Setter Property="Background" Value="#232328" />
+            <Setter Property="BorderBrush" Value="#2D2D34" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="12" />
             <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
         </Style>
-        <Style Selector="Border.chip">
-            <Setter Property="Background" Value="#35353c" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="8,2" />
-            <Setter Property="VerticalAlignment" Value="Center" />
+        <Style Selector="Border.row:pointerover">
+            <Setter Property="BorderBrush" Value="#4A4A54" />
         </Style>
+
+        <!-- A project -->
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="#232328" />
+            <Setter Property="BorderBrush" Value="#2D2D34" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="RenderTransform" Value="translateY(0px)" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.card:pointerover, Border.card:focus-within">
+            <Setter Property="BorderBrush" Value="#E5B222" />
+            <Setter Property="RenderTransform" Value="translateY(-2px)" />
+        </Style>
+        <Style Selector="Border.card Image.shot">
+            <Setter Property="RenderTransform" Value="scale(1)" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.25" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.card:pointerover Image.shot">
+            <Setter Property="RenderTransform" Value="scale(1.05)" />
+        </Style>
+        <Style Selector="Border.card Button.open">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.card:pointerover Button.open, Border.card:focus-within Button.open">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
         <Style Selector="RadioButton.nav">
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Border Name="back" Background="Transparent" CornerRadius="6" Padding="14,10">
+                    <Border Name="back" Background="Transparent" CornerRadius="8" Padding="12,8">
+                        <ContentPresenter Content="{TemplateBinding Content}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Setter Property="Foreground" Value="#A4A4AD" />
+        </Style>
+        <Style Selector="RadioButton.nav:pointerover /template/ Border#back">
+            <Setter Property="Background" Value="#222226" />
+        </Style>
+        <Style Selector="RadioButton.nav:checked">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="RadioButton.nav:checked /template/ Border#back">
+            <Setter Property="Background" Value="#2B2A27" />
+        </Style>
+        <Style Selector="RadioButton.nav:checked Path.icon">
+            <Setter Property="Stroke" Value="#E5B222" />
+        </Style>
+
+        <!-- The two kinds of project, in New project -->
+        <Style Selector="RadioButton.tile">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="back" Background="#1C1C20" BorderBrush="#34343C" BorderThickness="2" CornerRadius="10" Padding="14,10">
                         <ContentPresenter Content="{TemplateBinding Content}" />
                     </Border>
                 </ControlTemplate>
             </Setter>
         </Style>
-        <Style Selector="RadioButton.nav:pointerover /template/ Border#back">
-            <Setter Property="Background" Value="#2a2a30" />
+        <Style Selector="RadioButton.tile:pointerover /template/ Border#back">
+            <Setter Property="BorderBrush" Value="#55555F" />
         </Style>
-        <Style Selector="RadioButton.nav:checked /template/ Border#back">
-            <Setter Property="Background" Value="#35353c" />
+        <Style Selector="RadioButton.tile:checked /template/ Border#back, RadioButton.tile:focus-visible /template/ Border#back">
+            <Setter Property="BorderBrush" Value="#E5B222" />
+        </Style>
+        <Style Selector="RadioButton.tile:checked Path.icon">
+            <Setter Property="Stroke" Value="#E5B222" />
         </Style>
     </Application.Styles>
 </Application>

@@ -47,6 +47,7 @@ public partial class MainWindow : Window
         Search.TextChanged += (_, _) => ShowProjects();
         AddButton.Click += async (_, _) => await AddProjectAsync();
         NewButton.Click += (_, _) => NewPanel.IsVisible = !NewPanel.IsVisible;
+        FirstProjectButton.Click += (_, _) => { NewPanel.IsVisible = true; NewName.Focus(); };
         CancelNewButton.Click += (_, _) => NewPanel.IsVisible = false;
         BrowseButton.Click += async (_, _) => { if (await PickFolderAsync("Where to create the project") is { } f) NewLocation.Text = f; };
         CreateButton.Click += async (_, _) => await CreateProjectAsync();
@@ -101,7 +102,8 @@ public partial class MainWindow : Window
         var shown = _projects.Where(p => p.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
                                          || p.Path.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
         ProjectList.ItemsSource = shown;
-        NoProjects.IsVisible = shown.Count == 0;
+        NoProjects.IsVisible = _projects.Count == 0;
+        NoMatch.IsVisible = _projects.Count > 0 && shown.Count == 0;
     }
 
     private async Task LoadReleasesAsync()
@@ -113,7 +115,10 @@ public partial class MainWindow : Window
         {
             var releases = await _releases.ListAsync();
             _available = releases.Select(r => new ReleaseRow(r, _installs.Any(i => i.Version == r.Version))).ToList();
-            ReleaseList.ItemsSource = _available;
+            LatestList.ItemsSource = _available.Take(1).ToList();
+            ReleaseList.ItemsSource = _available.Skip(1).ToList();
+            OlderReleases.Header = $"Older versions ({_available.Count - 1})";
+            OlderReleases.IsVisible = _available.Count > 1;
             ReleaseStatus.Text = "No release yet.";
             ReleaseStatus.IsVisible = _available.Count == 0;
             ShowUpdate();
@@ -160,7 +165,7 @@ public partial class MainWindow : Window
 
         var (ready, dotnet) = await DotnetForAsync(editor);
         if (!ready) return;
-        var arguments = EditorInstalls.NewProjectArguments(location, ProjectLibrary.CleanName(name), NewType.SelectedIndex == 1, versionControl);
+        var arguments = EditorInstalls.NewProjectArguments(location, ProjectLibrary.CleanName(name), AnimationTile.IsChecked == true, versionControl);
         EditorInstalls.Start(editor, dotnet, arguments.ToArray());
         NewPanel.IsVisible = false;
         NewName.Text = "";
