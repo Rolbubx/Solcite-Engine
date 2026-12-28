@@ -7,7 +7,7 @@ using SolciteEngine.Utils;
 namespace SolciteEngine.Editor;
 
 /// <summary>
-/// The editor's view of <c>Scripts/*.cs</c>: lists the files, creates new ones from a template, compiles them live
+/// The editor's view of the project's scripts (<see cref="ProjectPaths.ScriptFolders"/>): lists the files, creates new ones from a template, compiles them live
 /// with Roslyn and re-attaches the new versions of the scripts to the objects that use them.
 /// </summary>
 public sealed class ScriptWorkspace : IDisposable
@@ -50,10 +50,10 @@ public sealed class ScriptWorkspace : IDisposable
         try
         {
             Directory.CreateDirectory(_paths.Scripts);
-            _watcher = new FileSystemWatcher(_paths.Scripts, "*.cs")
+            _watcher = new FileSystemWatcher(_paths.IsLegacy ? _paths.Scripts : _paths.Scenes, "*.cs")
             {
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
-                IncludeSubdirectories = false,
+                IncludeSubdirectories = !_paths.IsLegacy,
                 EnableRaisingEvents = true,
             };
             _watcher.Changed += OnFolderChanged;
@@ -95,9 +95,13 @@ public sealed class ScriptWorkspace : IDisposable
     public string ScriptsFolder => _paths?.Scripts ?? "";
 
     public IEnumerable<string> Files =>
-        _paths == null || !Directory.Exists(_paths.Scripts)
+        _paths == null
             ? Enumerable.Empty<string>()
-            : Directory.EnumerateFiles(_paths.Scripts, "*.cs").OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+            : _paths.ScriptFolders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs"))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The folder name of the open scene: new scripts go there. Null puts them with the shared ones.</summary>
+    public Func<string?>? SceneFolder { get; set; }
 
     /// <summary>The script file that declares <c>class &lt;typeName&gt;</c>, or null.</summary>
     public string? FindSourceFile(string typeName)
@@ -145,7 +149,23 @@ public sealed class ScriptWorkspace : IDisposable
 
         LastResult = result;
         if (result.Success) Types = result.ScriptTypes.OrderBy(t => t.Name).ToList();
+        if (result.Success && _paths is { IsLegacy: false } && result.Image is { } image) KeepCompiled(image);
         return result;
+    }
+
+    /// <summary>The compiled scripts, in S_Compiled beside the shared sources (git ignores it).</summary>
+    private void KeepCompiled(byte[] image)
+    {
+        try
+        {
+            string folder = Path.Combine(Path.GetDirectoryName(_paths!.Scripts)!, "S_Compiled");
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "Scripts.dll"), image);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Could not keep the compiled scripts: {e.Message}");
+        }
     }
 
     /// <summary>Creates Scripts/&lt;name&gt;.cs from the template. Returns the new path or null (with a reason).</summary>
@@ -156,10 +176,11 @@ public sealed class ScriptWorkspace : IDisposable
         if (_paths == null) { error = "Project folder not found."; return null; }
         if (name.Length == 0 || char.IsDigit(name[0])) { error = "Use a name that starts with a letter."; return null; }
 
-        string file = Path.Combine(_paths.Scripts, name + ".cs");
-        if (File.Exists(file)) { error = $"{name}.cs already exists."; return null; }
+        string folder = SceneFolder?.Invoke() is { } scene ? _paths.ScriptsOf(scene) : _paths.Scripts;
+        string file = Path.Combine(folder, name + ".cs");
+        if (Files.Any(f => string.Equals(Path.GetFileName(f), name + ".cs", StringComparison.OrdinalIgnoreCase))) { error = $"{name}.cs already exists."; return null; }
 
-        Directory.CreateDirectory(_paths.Scripts);
+        Directory.CreateDirectory(folder);
         File.WriteAllText(file, Template.Replace("{NAME}", name));
         return file;
     }

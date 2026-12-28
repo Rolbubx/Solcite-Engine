@@ -30,6 +30,7 @@ public static class ProjectLoader
             if (!Directory.Exists(project.GeneratedGame) && Directory.Exists(project.GeneratedGame + ".old"))
                 Directory.Move(project.GeneratedGame + ".old", project.GeneratedGame);
 
+            if (!project.IsLegacy) return OpenScenes(window, project);
             if (File.Exists(project.SceneList))
             {
                 Log.Info($"Opening the scenes of '{project.Name}'.");
@@ -50,17 +51,45 @@ public static class ProjectLoader
         }
         if (window.LoadProblem == null) return true;
 
+        Forget(window);
+        return false;
+    }
+
+    private static void Forget(Window window)
+    {
         window.Scenes.Clear();   // the scenes it registered before failing must not be built again by the editor
         window.GameUi.Clear();
-        return false;
+    }
+
+    /// <summary>The encrypted scenes of <c>S_Scene/</c>. Errors are thrown to <see cref="TryBuild"/>'s handler.</summary>
+    private static bool OpenScenes(Window window, ProjectPaths project)
+    {
+        try
+        {
+            if (!File.Exists(project.SceneList))
+            {
+                if (!Directory.EnumerateFiles(project.Scenes, "*" + SceneStore.Extension, SearchOption.AllDirectories).Any()) return false;   // a new project
+                throw new SceneFileException($"'{project.SceneList}' is missing");
+            }
+            if (ProjectKeys.Load(project) == null) throw new SceneFileException("this computer does not have the project's key");
+            Log.Info($"Opening the scenes of '{project.Name}'.");
+            var (game, scene) = SceneStore.Load(project);
+            SceneFile.Load(window, game, scene, SceneStore.ListFile, reportMissing: false);
+            return true;
+        }
+        catch (Exception e)
+        {
+            window.LoadProblem = e.Message;
+            Forget(window);
+            return false;
+        }
     }
 
     /// <summary>A game from before the scene files. Returns what went wrong, or null.</summary>
     private static string? BuildFromCode(Window window, ProjectPaths project)
     {
         var files = new List<string>();
-        if (Directory.Exists(project.Scripts))
-            files.AddRange(Directory.EnumerateFiles(project.Scripts, "*.cs", SearchOption.AllDirectories));
+        files.AddRange(project.ScriptFiles);
         files.AddRange(Directory.EnumerateFiles(project.GeneratedGame, "*.cs", SearchOption.AllDirectories)
             .Where(f => !IsBuildOutput(project.GeneratedGame, f)));
 

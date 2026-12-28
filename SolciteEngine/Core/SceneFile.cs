@@ -65,15 +65,19 @@ public static class SceneFile
         var game = Read(gameFile);
         string folder = gameFile.Replace('\\', '/');
         folder = folder[..(folder.LastIndexOf('/') + 1)];
+        foreach (var scene in Items(game, "scenes"))
+            if (!File.Exists(ModelCache.ResolvePath(folder + Get(scene, "file", ""))))
+                throw new SceneFileException($"The file of the scene '{Get(scene, "name", "")}' is missing ({folder + Get(scene, "file", "")}).");
+        Load(window, game, file => Read(folder + file), gameFile, reportMissing);
+    }
 
+    /// <summary>Like <see cref="LoadGame"/>, for a game list and scenes that are not one file each (the project's <c>S_Scene/</c>).</summary>
+    public static void Load(Window window, JsonObject game, Func<string, JsonObject> read, string gameFile, bool reportMissing = true)
+    {
         var scenes = Items(game, "scenes").Select(s => (Name: Get(s, "name", ""), File: Get(s, "file", ""))).ToList();
         if (scenes.Count == 0) throw new SceneFileException($"'{gameFile}' lists no scene.");
-        foreach (var (name, file) in scenes)
-            if (!File.Exists(ModelCache.ResolvePath(folder + file)))
-                throw new SceneFileException($"The file of the scene '{name}' is missing ({folder + file}).");
-
         if (game["ui"] is JsonObject ui) BuildUi(window.GameUi, ui);
-        foreach (var (name, file) in scenes) window.Scenes.Register(name, scene => Build(scene, Read(folder + file), reportMissing));
+        foreach (var (name, file) in scenes) window.Scenes.Register(name, scene => Build(scene, read(file), reportMissing));
         window.Scenes.LoadNow(scenes[0].Name);
     }
 
@@ -83,13 +87,20 @@ public static class SceneFile
         JsonNode? node;
         try
         {
-            node = JsonNode.Parse(File.ReadAllText(ModelCache.ResolvePath(path)));
+            using var reader = new StreamReader(SecureFile.OpenRead(ModelCache.ResolvePath(path)));
+            node = JsonNode.Parse(reader.ReadToEnd());
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
             throw new SceneFileException($"'{path}' could not be read: {e.Message}", e);
         }
         if (node is not JsonObject root) throw new SceneFileException($"'{path}' is not a scene file.");
+        return Upgrade(root, path);
+    }
+
+    /// <summary>Brings what <paramref name="path"/> holds up to <see cref="FormatVersion"/>.</summary>
+    public static JsonObject Upgrade(JsonObject root, string path)
+    {
         int version = Get(root, "format", 0);
         if (version < 1) throw new SceneFileException($"'{path}' has no format version.");
         if (version > FormatVersion)
@@ -104,6 +115,7 @@ public static class SceneFile
     /// <summary>Fills <paramref name="scene"/> with what <paramref name="data"/> (see <see cref="Read"/>) describes.</summary>
     public static void Build(Scene scene, JsonObject data, bool reportMissing = true)
     {
+        SceneIds.Set(scene, Get(data, "guid", ""));
         scene.CustomCollisions = Get(data, "customCollisions", false);
         scene.Gravity = Get(data, "gravity", scene.Gravity);
         if (data["environment"] is JsonObject environment) BuildEnvironment(scene, environment);
@@ -121,19 +133,26 @@ public static class SceneFile
         {
             var terrain = new Terrain(Get(entry, "width", 0f), Get(entry, "depth", 0f), Get(entry, "resolution", 0));
             if (Get(entry, "data", "") is { Length: > 0 } file) terrain.LoadData(file);
+            SceneIds.Set(terrain, Get(entry, "guid", ""));
             if (entry["object"] is JsonObject o) Apply(terrain.Object, o, numbered, reportMissing);
             scene.Add(terrain);
         }
-        if (data["grass"] is JsonObject grass) scene.Grass = BuildGrass(grass);
+        if (data["grass"] is JsonObject grass) SceneIds.Set(scene.Grass = BuildGrass(grass), Get(grass, "guid", ""));
         foreach (var entry in Items(data, "objects")) scene.Add(BuildObject(entry, numbered, reportMissing));
 
         foreach (var entry in Items(data, "waters"))
         {
             var water = new Water(0f, 0f, 0f, 1f, 1f) { Name = Get(entry, "name", "Water") };
             Apply(water, entry["values"]);
+            SceneIds.Set(water, Get(entry, "guid", ""));
             scene.Add(water);
         }
-        foreach (var entry in Items(data, "fluids")) scene.Add(BuildFluid(entry));
+        foreach (var entry in Items(data, "fluids"))
+        {
+            var fluid = BuildFluid(entry);
+            SceneIds.Set(fluid, Get(entry, "guid", ""));
+            scene.Add(fluid);
+        }
 
         foreach (var entry in Items(data, "pointLights")) scene.PointLights.Add(BuildLight(new PointLight(Vector3.Zero), entry));
         foreach (var entry in Items(data, "spotLights")) scene.SpotLights.Add(BuildLight(new SpotLight(Vector3.Zero, -Vector3.UnitY), entry));
@@ -144,6 +163,7 @@ public static class SceneFile
             var sound = new Sound(Get(entry, "file", "")) { Name = Get(entry, "name", "Sound") };
             sound.Follow = Followed(entry);
             Apply(sound, entry["values"]);
+            SceneIds.Set(sound, Get(entry, "guid", ""));
             scene.Add(sound);
         }
 
@@ -152,6 +172,7 @@ public static class SceneFile
             light.Name = Get(entry, "name", light.Name);
             light.Follow = Followed(entry);
             Apply(light, entry["values"]);
+            SceneIds.Set(light, Get(entry, "guid", ""));
             return light;
         }
 
@@ -256,6 +277,7 @@ public static class SceneFile
     private static void Apply(GameObject obj, JsonObject data, Dictionary<int, GameObject> numbered, bool reportMissing)
     {
         if (data.ContainsKey("id")) numbered[Get(data, "id", 0)] = obj;
+        SceneIds.Set(obj, Get(data, "guid", ""));
         obj.Name = Get(data, "name", obj.Name);
         obj.Tag = Get(data, "tag", "");
         if (data.ContainsKey("prefab")) obj.PrefabName = Get(data, "prefab", "");

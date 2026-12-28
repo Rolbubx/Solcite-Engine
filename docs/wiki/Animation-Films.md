@@ -1,7 +1,7 @@
 # Animation films
 
 An **Animation** project renders a video instead of a game. Pick **Animation** in the launcher's **New project**
-tab. It has one script, `assets/Scripts/Sequenceur.cs`, on an invisible **Sequenceur** object.
+tab. It has one script, `S_Scene/S_Shared/S_Scripts/S_Source/Sequenceur.cs`, on an invisible **Sequenceur** object.
 
 ## Write the film
 

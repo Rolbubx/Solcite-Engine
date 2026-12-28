@@ -175,6 +175,16 @@ public sealed partial class MapEditor
                 g.CloseCurrentPopup();
             }
         }
+        if (Paths is { IsLegacy: false } && g.MenuItem("Copy the project key", icon: IconKind.Copy))
+        {
+            if (ProjectKeys.Load(Paths) is { } key)
+            {
+                _window.ClipboardString = ProjectKeys.ToText(key);
+                Say("The project key is on the clipboard. Keep it somewhere safe: without it the scenes cannot be read. Never put it in the project.");
+            }
+            else Say("This project's key is not on this computer.", error: true);
+            g.CloseCurrentPopup();
+        }
         g.TextWrapped("Scripts switch scenes with Game.LoadScene(\"Name\").", dim: true);
         g.EndPopup();
     }

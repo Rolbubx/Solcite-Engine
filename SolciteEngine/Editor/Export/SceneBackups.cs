@@ -20,11 +20,18 @@ internal static class SceneBackups
     public static string? Make(ProjectPaths paths)
     {
         var files = new List<(string From, string Name)>();
-        foreach (string folder in Data.Select(d => Path.Combine(paths.GeneratedGame, "Assets", d)).Where(Directory.Exists))
+        if (!paths.IsLegacy)
+        {
+            // Encrypted as they are in the project
+            var levels = Directory.EnumerateDirectories(paths.Scenes).SelectMany(SceneStore.LevelFiles);
+            foreach (string file in (File.Exists(paths.SceneList) ? levels.Append(paths.SceneList) : levels))
+                files.Add((file, Path.GetRelativePath(paths.Root, file)));
+        }
+        else foreach (string folder in Data.Select(d => Path.Combine(paths.GeneratedGame, "Assets", d)).Where(Directory.Exists))
             foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
                 files.Add((file, Path.GetRelativePath(paths.GeneratedGame, file)));
         // A game saved before scene files: its levels are in the code (.bak, so that no project compiles it)
-        if (!File.Exists(paths.SceneList) && File.Exists(paths.GeneratedGameFile)) files.Add((paths.GeneratedGameFile, "Game.cs.bak"));
+        if (paths.IsLegacy && !File.Exists(paths.SceneList) && File.Exists(paths.GeneratedGameFile)) files.Add((paths.GeneratedGameFile, "Game.cs.bak"));
         if (files.Count == 0) return null;
 
         string root = Path.Combine(paths.Root, FolderName);

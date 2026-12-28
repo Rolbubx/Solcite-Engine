@@ -14,20 +14,40 @@ Game.Log(Game.SceneName);    // Game.SceneNames lists them all
 The new scene starts fresh at the end of the frame. To test one scene in the built game:
 
 ```bash
-dotnet run --project Project-MyGame/generated-game -- --scene "Level 2"
+dotnet run --project Project-MyGame/S_Engine/BuildSource -- --scene "Level 2"
 ```
 
 ### Scene files
 
-**Save** writes each scene to a JSON file of its own, in `generated-game/Assets/Scenes/`:
+**Save** writes each scene into a folder of `S_Scene/`, with one file per object:
 
 ```
-Main.scene, Level2.scene    one per scene
-game.json                   the order of the scenes, and the game UI
+S_Scene/scenes.json                       the order of the scenes, and the game UI
+S_Scene/S_Main/S_Main.solcite             sun, sky, Volume
+S_Scene/S_Main/S_Actor/S_A_Cube.solcite   one object, with its guid and its parent's
+S_Scene/S_Main/S_Objects/                 one file per light, sound, water or terrain, and their data
+S_Scene/S_Main/S_Scripts/S_Source/        the scripts of this scene
 ```
 
-Each setting has its own line, so git shows what changed. Big data (terrain, grass, water, baked meshes) is in binary
-files in the folders next to `Scenes/`.
+Assets are named by their GUID, so you can move or rename them (with their `.reference` file). An asset taken from
+outside the project is copied into `S_Assets/Imported/`. A file only changes when what it holds changes, so two people
+working on different objects do not get in each other's way in git.
+
+These files are **encrypted** (AES-256), and so are the levels of the game you ship. Git shows which object changed, not
+what changed inside it, and cannot merge two edits of the same object: you keep one of them. Scripts, shaders and assets
+are not encrypted.
+
+### The project key
+
+The key is made with the project and kept on your computer, in the engine's data folder
+(`%LocalAppData%/SolciteEngine/keys` on Windows, `~/.local/share/SolciteEngine/keys` on Linux). It is never in the
+project or in git.
+
+**Keep a copy somewhere safe:** scene menu > **Copy the project key**. On another computer, or for someone else on the
+project, the launcher asks for it when the project is opened. **Without the key the scenes cannot be read, by anyone.**
+
+A shipped game holds a key of its own (not the project's) to read its levels. This stops curious players; someone
+determined can dig it out of the program.
 
 Scenes open even when your scripts do not compile, and nothing is lost when a script changes:
 
@@ -49,14 +69,17 @@ Scenes open even when your scripts do not compile, and nothing is lost when a sc
 ### Backups
 
 Before each Save, the levels of the Save before go to `backups/<date>/` in your project. The last 10 that differ are kept,
-without models and textures, and git ignores them. To go back, close the editor and copy the backup's `Assets/` over
-`generated-game/Assets/`.
+without models and textures, and git ignores them. To go back, close the editor, delete `S_Scene/*/S_Actor` and
+`S_Scene/*/S_Objects`, and copy the backup's `S_Scene/` over yours.
 
 ### Projects from older versions
 
-Older versions saved the levels as C# code in `Game.cs`. Open the project and press **Save** once to turn them into scene
-files. The old code goes to `backups/` as `Game.cs.bak`.
-If the project does not open because a script field was renamed, give the field its old name back, open, Save, then rename it.
+When you open a project with the older folders (`assets/`, `generated-game/`), the launcher offers to convert it. The
+whole project is copied to `backups/before-conversion-<date>/` first (not encrypted: delete it once you are happy), and
+older versions of the editor cannot open the result. What is already in the git history stays readable there.
+
+The oldest versions saved the levels as C# code in `Game.cs`. Open such a project, press **Save** once, then open it
+again to convert it.
 
 ## Saving the player's progress
 

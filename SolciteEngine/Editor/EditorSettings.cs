@@ -3,11 +3,9 @@ using System.Text.Json.Serialization;
 
 namespace SolciteEngine.Editor;
 
-/// <summary>Small preferences of the editor, kept in <c>editor.settings.json</c> in the project's cache folder.</summary>
+/// <summary>Small preferences of the editor, kept in the project (<see cref="ProjectPaths.EditorSettingsFile"/>).</summary>
 public sealed class EditorSettings
 {
-    private const string FileName = "editor.settings.json";
-
     /// <summary>The program that opens scripts: "code" (Visual Studio Code), "rider", "notepad"... or "default".</summary>
     public string ExternalEditor { get; set; } = "code";
 
@@ -38,7 +36,7 @@ public sealed class EditorSettings
         if (paths == null) return new EditorSettings();
         try
         {
-            string file = Path.Combine(paths.Cache, FileName);
+            string file = paths.EditorSettingsFile;
             if (File.Exists(file)) return JsonSerializer.Deserialize<EditorSettings>(File.ReadAllText(file)) ?? new EditorSettings();
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
@@ -53,8 +51,8 @@ public sealed class EditorSettings
         if (paths == null) return;
         try
         {
-            Directory.CreateDirectory(paths.Cache);
-            File.WriteAllText(Path.Combine(paths.Cache, FileName), JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            Directory.CreateDirectory(Path.GetDirectoryName(paths.EditorSettingsFile)!);
+            File.WriteAllText(paths.EditorSettingsFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

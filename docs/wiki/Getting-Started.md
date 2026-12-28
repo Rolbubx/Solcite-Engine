@@ -51,14 +51,21 @@ A project is a folder named `Project-<name>`:
 
 ```
 Project-MyGame/
-  infos.json          marks the folder as a project
-  assets/             everything you make
-    Scripts/          your C# scripts
-    Models/ Textures/ Sounds/ Skybox/ Prefabs/ Shaders/Custom/
-  generated-game/     what Save writes: your game as a small C# project
-  backups/            your levels as they were before the last Saves
-  cache/              asset index and editor settings; safe to delete
+  infos.json            marks the folder as a project
+  S_Assets/             Models/ Textures/ Sounds/ Skybox/ Prefabs/
+  S_Scene/
+    scenes.json         the order of the scenes and the game UI
+    S_Shared/S_Scripts/ scripts of no scene in particular
+    S_Main/             one folder per scene: S_Actor/, S_Objects/, S_Scripts/
+  S_Engine/
+    Shaders/            your shaders
+    BuildSource/        what Save builds: your game as a small C# project (not in git)
+  S_Project_Settings/   editor, version control and build settings
+  backups/              your scenes as they were before the last Saves
+  cache/                asset index and thumbnail; safe to delete
 ```
+
+The scenes are **encrypted**. Keep a copy of the project's key: see [The project key](Scenes-and-Saves.md#the-project-key).
 
 ## Asset identity files
 
@@ -68,7 +75,7 @@ These files are not shipped with your game.
 
 ## Save
 
-**Save** (Ctrl+S) writes your scenes into `generated-game/`, as [scene files](Scenes-and-Saves.md#scene-files). When you open the project again, the editor shows the
+**Save** (Ctrl+S) writes your scenes into `S_Scene/`, as [scene files](Scenes-and-Saves.md#scene-files). When you open the project again, the editor shows the
 map as you left it.
 
 Next: [Your first game](Your-First-Game.md).

@@ -320,6 +320,7 @@ public sealed class Window : GameWindow
                 ModelCache.ProjectRoot = Project.Root;
                 ModelCache.ProjectAssets = Project.Assets;
                 ModelCache.ProjectGameAssets = Path.Combine(Project.GeneratedGame, "Assets");
+                if (!Project.IsLegacy) ProjectKeys.Load(Project);
                 RecentProjects.Add(Project);
                 Project.StampEngineVersion(Utils.Updater.CurrentVersion.ToString());
                 Title = $"SolciteEngine Editor - {Project.Name}";

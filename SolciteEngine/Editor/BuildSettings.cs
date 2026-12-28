@@ -106,6 +106,7 @@ public sealed class BuildSettings
         if (paths == null) return;
         try
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(paths.BuildSettingsFile)!);
             File.WriteAllText(paths.BuildSettingsFile, JsonSerializer.Serialize(this, Json));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

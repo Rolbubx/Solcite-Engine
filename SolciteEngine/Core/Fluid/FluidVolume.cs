@@ -592,7 +592,7 @@ public sealed class FluidVolume
     }
 
     /// <summary>Loads a file written by <see cref="SaveWaterFile"/> (a relative path is relative to the executable).</summary>
-    public void LoadWaterFile(string path) => LoadWater(File.ReadAllBytes(ModelCache.ResolvePath(path)));
+    public void LoadWaterFile(string path) => LoadWater(SecureFile.ReadAllBytes(ModelCache.ResolvePath(path)));
 
     // For every column how many of its spaces have water, then the floor, surface and ceiling of each: as the difference with
     // the one before, which is small or 0 in a lake

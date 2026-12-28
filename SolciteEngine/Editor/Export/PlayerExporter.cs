@@ -164,8 +164,9 @@ public static class PlayerExporter
         bool debug = settings.Kind == BuildKind.Debug;
         var options = new CSharpParseOptions(preprocessorSymbols: new[] { "STANDALONE_GAME", "TRACE", "RELEASE", "NET", "NET8_0", "NETCOREAPP", "NET5_0_OR_GREATER", "NET6_0_OR_GREATER", "NET7_0_OR_GREATER", "NET8_0_OR_GREATER" }.Concat(debug ? new[] { "DEBUG" } : Array.Empty<string>()));
         var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(ScriptCompiler.ImplicitUsings + " global using System.Net.Http;", options, "<implicit usings>", Encoding.UTF8) };
-        var files = Directory.Exists(project.Scripts) ? Directory.EnumerateFiles(project.Scripts, "*.cs", SearchOption.AllDirectories) : Enumerable.Empty<string>();
-        foreach (var file in files.Append(project.GeneratedGameFile)) trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), options, file, Encoding.UTF8));
+        string keys = Path.Combine(project.GeneratedGame, GameExporter.KeyFile);
+        var files = project.ScriptFiles.Append(project.GeneratedGameFile).Concat(File.Exists(keys) ? new[] { keys } : Array.Empty<string>());
+        foreach (var file in files) trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), options, file, Encoding.UTF8));
 
         var references = Directory.EnumerateFiles(player, "*.dll").Where(f => Path.GetFileName(f) != GameDll && IsManaged(f)).Select(f => MetadataReference.CreateFromFile(f));
         var compilation = CSharpCompilation.Create(Path.GetFileNameWithoutExtension(GameDll), trees, references,

@@ -68,4 +68,4 @@ when the mouse cursor is shown or the game is paused. Left and right change a sl
 
 ## A controller is not recognised
 
-Put an SDL `gamecontrollerdb.txt` file in your project's `assets/` folder.
+Put an SDL `gamecontrollerdb.txt` file in your project's `S_Assets/` folder.

@@ -12,7 +12,8 @@ namespace SolciteEngine.Editor;
 public sealed class VersionControl
 {
     /// <summary>The .gitignore of a new project, also written by Init when a project has none.</summary>
-    public const string DefaultIgnore = "cache/\nrenders/\nbuilds/\ngenerated-game/bin/\ngenerated-game/obj/\ngenerated-game.new/\ngenerated-game.old/\n";
+    public const string DefaultIgnore = "cache/\nrenders/\nbuilds/\ngenerated-game/bin/\ngenerated-game/obj/\ngenerated-game.new/\ngenerated-game.old/\n" +
+        "S_Engine/BuildSource/\nS_Engine/BuildSource.new/\nS_Engine/BuildSource.old/\nS_Scene/**/S_Compiled/\n";
 
     private readonly string _root;
     private volatile bool _busy;
@@ -52,6 +53,30 @@ public sealed class VersionControl
         {
             var parts = counts.Output.Split(new[] { '\t', ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 2) { int.TryParse(parts[0], out int a); int.TryParse(parts[1], out int b); Ahead = a; Behind = b; }
+        }
+    }
+
+    /// <summary>
+    /// Notes the repository's remote and branch in <paramref name="file"/> (the project's vcs_info.json), without the
+    /// user name or token an address may carry. Does nothing when the project is not a repository.
+    /// </summary>
+    public void WriteInfo(string file)
+    {
+        try
+        {
+            if (!Directory.Exists(Path.Combine(_root, ".git"))) return;
+            Refresh();
+            string remote = Uri.TryCreate(Remote, UriKind.Absolute, out var url) && url.UserInfo.Length > 0
+                ? new UriBuilder(url) { UserName = "", Password = "" }.Uri.ToString() : Remote;
+            string text = System.Text.Json.JsonSerializer.Serialize(new { remote, branch = Branch },
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n";
+            if (File.Exists(file) && File.ReadAllText(file) == text) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Say($"Could not write {Path.GetFileName(file)}: {e.Message}", true);
         }
     }
 

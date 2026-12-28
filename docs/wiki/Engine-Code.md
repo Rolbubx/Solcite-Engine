@@ -24,7 +24,7 @@ SolciteEngine/
 
 Also at the root: `SolciteHub/`, `SolciteEngineDownloader/`, `installer/`, `packages-src/`, `samples/`, `tests/`.
 
-The engine's own sandbox uses `Scripts/`, `Prefabs/` and `Generated/GeneratedGame/` instead of a project's folders.
+The engine's own sandbox uses `Scripts/`, `Prefabs/` and `Generated/GeneratedGame/` instead of a project's folders, and does not encrypt.
 
 ## Build configurations
 

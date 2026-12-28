@@ -42,7 +42,7 @@ public static class SceneWriter
         AddList(data, "terrains", scene.Terrains, terrain => Terrain(context, terrain));
         if (scene.Grass is { } grass)
         {
-            var entry = new JsonObject { ["values"] = Values(grass, new GrassLayer()) };
+            var entry = new JsonObject { ["guid"] = SceneIds.Of(grass), ["values"] = Values(grass, new GrassLayer()) };
             if (grass.Count > 0) entry["data"] = Data(context, "Grass", "Grass.grass", grass.SaveData);
             data["grass"] = entry;
         }
@@ -51,7 +51,7 @@ public static class SceneWriter
         AddList(data, "waters", scene.Waters, water =>
         {
             context.Waters++;
-            return new JsonObject { ["name"] = water.Name, ["values"] = Values(water, null, nameof(Water.Level)) };
+            return new JsonObject { ["guid"] = SceneIds.Of(water), ["name"] = water.Name, ["values"] = Values(water, null, nameof(Water.Level)) };
         });
         AddList(data, "fluids", scene.Fluids, fluid => Fluid(context, fluid));
 
@@ -117,6 +117,7 @@ public static class SceneWriter
         context.Terrains++;
         var data = new JsonObject
         {
+            ["guid"] = SceneIds.Of(terrain),
             ["width"] = SceneFile.ToNode(terrain.Width),
             ["depth"] = SceneFile.ToNode(terrain.Depth),
             ["resolution"] = terrain.Resolution,
@@ -129,7 +130,7 @@ public static class SceneWriter
     private static JsonObject Fluid(ExportContext context, FluidVolume fluid)
     {
         context.Waters++;
-        var data = new JsonObject { ["name"] = fluid.Name, ["values"] = Values(fluid, null) };
+        var data = new JsonObject { ["guid"] = SceneIds.Of(fluid), ["name"] = fluid.Name, ["values"] = Values(fluid, null) };
         AddList(data, "sources", fluid.Sources, source => Values(source, null));
         // Where the water is when the game starts
         if (fluid.TotalVolume > 0) data["data"] = Data(context, "Water", Identifier(fluid.Name) + ".fluid", fluid.SaveWaterFile);
@@ -138,7 +139,7 @@ public static class SceneWriter
 
     private static JsonObject Light(ExportContext context, Light light)
     {
-        var data = new JsonObject { ["name"] = light.Name };
+        var data = new JsonObject { ["guid"] = SceneIds.Of(light), ["name"] = light.Name };
         AddFollow(context, data, light.Follow);
         data["values"] = Values(light, null);
         return data;
@@ -153,7 +154,7 @@ public static class SceneWriter
             if (context.Assets.ShipFile(file, "Sounds") is { } shipped) file = shipped;
             else context.Warnings.Add($"Sound '{sound.Name}': the file '{sound.File}' was not found, so it cannot be shipped.");
         }
-        var data = new JsonObject { ["name"] = sound.Name, ["file"] = file };
+        var data = new JsonObject { ["guid"] = SceneIds.Of(sound), ["name"] = sound.Name, ["file"] = file };
         AddFollow(context, data, sound.Follow);
         data["values"] = Values(sound, new Sound());
         return data;
@@ -190,7 +191,7 @@ public static class SceneWriter
     private static JsonObject Common(ExportContext context, GameObject obj)
     {
         context.Objects++;
-        var data = new JsonObject { ["name"] = obj.Name };
+        var data = new JsonObject { ["guid"] = SceneIds.Of(obj), ["name"] = obj.Name };
         if (context.Numbers.TryGetValue(obj, out int number)) data["id"] = number;
         if (obj.Tag.Length > 0) data["tag"] = obj.Tag;
         if (obj.PrefabName != null) data["prefab"] = obj.PrefabName;

@@ -509,7 +509,9 @@ public sealed partial class MapEditor
             throw new ArgumentException("name must be a C# identifier (letters, digits, underscore), e.g. \"Spin\".");
 
         Directory.CreateDirectory(Paths.Scripts);
-        string file = Path.Combine(Paths.Scripts, name + ".cs");
+        // A script of that name stays where it is (a scene's folder, or the shared one)
+        string file = Scripts.Files.FirstOrDefault(f => string.Equals(Path.GetFileName(f), name + ".cs", StringComparison.OrdinalIgnoreCase))
+                      ?? Path.Combine(Paths.Scripts, name + ".cs");
         bool existed = File.Exists(file);
         File.WriteAllText(file, content);
         string report = Captured(() => CompileScripts(announceSuccess: true));

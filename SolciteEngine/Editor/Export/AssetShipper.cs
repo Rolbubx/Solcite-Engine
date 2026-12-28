@@ -26,6 +26,9 @@ public sealed class AssetShipper
 
     public List<string> Warnings { get; }
 
+    /// <summary>Which file each shipped path (<c>Assets/Game/...</c>) was copied from. What was written by the Save itself is not here.</summary>
+    public IReadOnlyDictionary<string, string> Sources => _shipped.ToDictionary(p => p.Value, p => p.Key, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>How many files were copied.</summary>
     public int Copied { get; private set; }
 

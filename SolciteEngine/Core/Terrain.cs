@@ -279,7 +279,7 @@ public sealed class Terrain : IDisposable
     public void LoadData(string path)
     {
         string full = ModelCache.ResolvePath(path);
-        using var reader = new BinaryReader(File.OpenRead(full));
+        using var reader = new BinaryReader(SecureFile.OpenRead(full));
         if (new string(reader.ReadChars(DataMagic.Length)) != DataMagic)
             throw new InvalidDataException($"'{path}' is not a terrain data file.");
         int version = reader.ReadInt32();

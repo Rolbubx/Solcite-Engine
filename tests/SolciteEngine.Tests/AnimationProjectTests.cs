@@ -40,7 +40,7 @@ public class AnimationProjectTests : IDisposable
 
         Assert.Equal(ProjectKind.Animation, ProjectPaths.Open(Path.Combine(_root, "Project-Film"), out _)!.Kind);
         Assert.Equal(ProjectKind.Game, ProjectPaths.Open(Path.Combine(_root, "Project-Jeu"), out _)!.Kind);
-        Assert.True(File.Exists(Path.Combine(_root, "Project-Jeu", "assets", "Scripts", "MyScript.cs")));
+        Assert.True(File.Exists(Path.Combine(_root, "Project-Jeu", "S_Scene", "S_Shared", "S_Scripts", "S_Source", "MyScript.cs")));
     }
 
     [Fact]

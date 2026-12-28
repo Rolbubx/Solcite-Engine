@@ -61,6 +61,7 @@ public sealed class ScriptCompiler
         {
             Success = true,
             Assembly = assembly,
+            Image = dll.ToArray(),
             ScriptTypes = types,
             Warnings = warnings,
             Duration = watch.Elapsed,

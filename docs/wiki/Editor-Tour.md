@@ -20,7 +20,7 @@ Build the map, press **Play** to try it, press **Stop** (the scene comes back as
 To run the saved game outside the editor:
 
 ```bash
-dotnet run --project Project-MyGame/generated-game
+dotnet run --project Project-MyGame/S_Engine/BuildSource
 ```
 
 Save also compiles your scripts and tells you about errors.

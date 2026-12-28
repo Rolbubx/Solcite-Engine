@@ -7,9 +7,9 @@ namespace SolciteEngine.Editor;
 /// SolcitePackages: a zip file named <c>SolcitePackage_&lt;name&gt;.zip</c> (or <c>.solcitepackage</c>) that carries scripts,
 /// shaders and assets. Drop it on the editor and its files land in the project's usual folders:
 /// <code>
-/// Scripts/    *.cs            -> assets/Scripts
-/// Shaders/    *.shader        -> assets/Shaders/Custom   (a Shaders/Custom/ prefix is accepted too)
-/// Models/ Textures/ Sounds/ Prefabs/ Skybox/  (sub-folders kept) -> the same folders in assets/
+/// Scripts/    *.cs            -> the project's shared scripts (ProjectPaths.Scripts)
+/// Shaders/    *.shader        -> the project's shaders    (a Shaders/Custom/ prefix is accepted too)
+/// Models/ Textures/ Sounds/ Prefabs/ Skybox/  (sub-folders kept) -> the same folders in the project's assets
 /// </code>
 /// The install is listed in <c>packages/&lt;name&gt;.json</c> at the project root (name, version, files), so installing the same
 /// package again updates it, and a file that belongs to the project or to another package is never overwritten.
@@ -37,7 +37,7 @@ public static class PackageImporter
         public string Version { get; set; } = "";
         public string Description { get; set; } = "";
         public DateTime InstalledUtc { get; set; } = DateTime.UtcNow;
-        /// <summary>Paths relative to the project's <c>assets/</c> folder.</summary>
+        /// <summary>As in <c>Scripts/Name.cs</c>, <c>Shaders/Custom/Name.shader</c>, or relative to the project's assets folder.</summary>
         public List<string> Files { get; set; } = new();
     }
 
@@ -116,7 +116,7 @@ public static class PackageImporter
                 catch (JsonException) { }
             }
 
-            string assets = Path.GetFullPath(paths.Assets);
+            string root = Path.GetFullPath(paths.Root);
             var skipped = new List<string>();
             int ignored = 0;
             bool scripts = false, shaders = false;
@@ -124,16 +124,15 @@ public static class PackageImporter
             foreach (var entry in zip.Entries)
             {
                 if (entry.Name.Length == 0 || entry.FullName.Equals("package.json", StringComparison.OrdinalIgnoreCase)) continue;
-                if (!TryMap(entry.FullName, paths, out string target))
+                if (!TryMap(entry.FullName, paths, out string target, out string relative))
                 {
                     ignored++;
                     continue;
                 }
 
                 string full = Path.GetFullPath(target);
-                string relative = Path.GetRelativePath(assets, full).Replace('\\', '/');
-                // never write outside the project's assets (zip-slip, absolute paths)
-                if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative)) { ignored++; continue; }
+                // never write outside the project (zip-slip, absolute paths)
+                if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)) { ignored++; continue; }
 
                 bool exists = File.Exists(full);
                 if (exists && (owned.Contains(relative) || !previous.Contains(relative)))
@@ -164,15 +163,22 @@ public static class PackageImporter
     }
 
     /// <summary>Maps a zip entry (<c>Scripts/Foo.cs</c>) to its place in the project. False if the entry does not belong in a package.</summary>
-    private static bool TryMap(string entryPath, ProjectPaths paths, out string target)
+    private static bool TryMap(string entryPath, ProjectPaths paths, out string target, out string relative)
     {
-        target = "";
+        target = relative = "";
         var parts = entryPath.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2 || parts.Any(p => p is "." or ".." || p.StartsWith('.') || p.Contains(':'))) return false;
         if (!AllowedExtensions.Contains(Path.GetExtension(parts[^1]))) return false;
 
         string file = parts[^1];
         string[] rest = parts[1..];
+        // Its name in the manifest, which stays the same if the project is converted to the new folders
+        relative = parts[0].ToLowerInvariant() switch
+        {
+            "scripts" => "Scripts/" + file,
+            "shaders" => "Shaders/Custom/" + file,
+            var folder => char.ToUpperInvariant(folder[0]) + folder[1..] + "/" + string.Join('/', rest),
+        };
         switch (parts[0].ToLowerInvariant())
         {
             case "scripts":

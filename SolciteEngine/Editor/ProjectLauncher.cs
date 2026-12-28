@@ -28,6 +28,8 @@ public sealed class ProjectLauncher
     private GitHubSetup? _setup;
     private Task<VersionedProject>? _running;   // a project being created under version control
     private VersionedProject? _unfinished;      // created, but not all of it reached GitHub
+    private ProjectPaths? _locked, _old;        // waiting for its key, or for the answer about converting it
+    private string _key = "";
     private bool _closeWarned;
 
     public ProjectLauncher(Window window)
@@ -84,6 +86,15 @@ public sealed class ProjectLauncher
             g.Heading("SolciteEngine");
             g.TextDim("Open a project or create a new one.");
             g.Spacing(8f);
+
+            if (_locked != null || _old != null)
+            {
+                if (_locked != null) DrawKeyPrompt(g);
+                else DrawConvertPrompt(g);
+                if (_error.Length > 0) g.TextStatus(_error, error: true);
+                g.End();
+                return;
+            }
 
             if (_running != null || _unfinished != null)
             {
@@ -219,9 +230,8 @@ public sealed class ProjectLauncher
             g.TextWrapped("An Animation project opens the editor with a single script, Sequenceur.cs, that moves the camera and the objects over " +
                           "time. Play previews it; Render draws every frame slowly at a higher resolution and gives you an .mp4 (needs ffmpeg).", dim: true);
         else
-            g.TextWrapped("A project is a Project-<name> folder with infos.json, assets (scripts, models, textures, sounds, prefabs, shaders), " +
-                          "cache and the game the editor writes when " +
-                          "you press Save (generated-game).", dim: true);
+            g.TextWrapped("A project is a Project-<name> folder with infos.json, S_Assets (models, textures, sounds, prefabs), S_Scene " +
+                          "(encrypted scenes and their scripts), S_Engine (shaders, what Save builds) and S_Project_Settings.", dim: true);
         g.Spacing(6f);
         g.Checkbox("Version Control", ref _versionControl);
         if (_versionControl)
@@ -320,13 +330,59 @@ public sealed class ProjectLauncher
     private void Choose(ProjectPaths project)
     {
         _error = "";
-        Chosen = project;
+        _locked = _old = null;
+        // Its scenes are encrypted and this computer does not have the key yet
+        if (!project.IsLegacy && ProjectKeys.IdOf(project) != null && ProjectKeys.Load(project) == null) _locked = project;
+        else if (project.IsLegacy && !project.IsEngineSandbox && ProjectConverter.Problem(project) == null) _old = project;
+        else Chosen = project;
+    }
+
+    private void DrawKeyPrompt(Gui.Gui g)
+    {
+        g.TextWrapped($"The scenes of '{_locked!.Name}' are encrypted. Paste the project key to open it: on the computer that has it, " +
+                      "open the project and use scene menu > Copy the project key.");
+        g.Spacing(6f);
+        g.InputText("Key", ref _key, ProjectKeys.Prefix + "...");
+        g.Spacing(6f);
+        if (g.Button("Open", 160f, ButtonStyle.Primary))
+        {
+            if (ProjectKeys.Import(_locked, _key) is { } problem) _error = problem;
+            else
+            {
+                _key = "";
+                Choose(_locked);
+            }
+        }
+        g.SameLine();
+        if (g.Button("Cancel", 120f)) { _locked = null; _error = ""; JoinCommand = null; }
+    }
+
+    private void DrawConvertPrompt(Gui.Gui g)
+    {
+        g.TextWrapped($"'{_old!.Name}' has the folders of an older version. Converting it gives each object its own file in S_Scene/, " +
+                      "encrypted with a key kept on this computer.");
+        g.TextWrapped("The whole project is copied to its backups folder first. Older versions of the editor cannot open a converted project, " +
+                      "and what is already in its git history stays readable there.", dim: true);
+        g.Spacing(6f);
+        if (g.Button("Convert and open", 200f, ButtonStyle.Primary))
+        {
+            if (ProjectConverter.Convert(_old, out string message) is { } converted)
+            {
+                Announcement = message;
+                Choose(converted);
+            }
+            else _error = message;
+        }
+        g.SameLine();
+        if (g.Button("Open as it is", 160f)) { Chosen = _old; _old = null; _error = ""; }
+        g.SameLine();
+        if (g.Button("Cancel", 120f)) { _old = null; _error = ""; JoinCommand = null; }
     }
 
     /// <summary>A folder dropped onto the window opens as a project.</summary>
     public void OnFileDrop(string[] files)
     {
-        if (_running != null || _unfinished != null) return;
+        if (_running != null || _unfinished != null || _locked != null || _old != null) return;
         foreach (var file in files)
         {
             string folder = Directory.Exists(file) ? file : Path.GetDirectoryName(file) ?? file;

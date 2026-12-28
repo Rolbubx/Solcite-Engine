@@ -227,7 +227,7 @@ public sealed class GrassLayer : IDisposable
     /// <summary>Adds the blades of a file written by <see cref="SaveData"/> (a relative path is relative to the executable).</summary>
     public void LoadData(string path)
     {
-        using var reader = new BinaryReader(File.OpenRead(ModelCache.ResolvePath(path)));
+        using var reader = new BinaryReader(SecureFile.OpenRead(ModelCache.ResolvePath(path)));
         if (new string(reader.ReadChars(DataMagic.Length)) != DataMagic)
             throw new InvalidDataException($"'{path}' is not a grass data file.");
         int version = reader.ReadInt32();

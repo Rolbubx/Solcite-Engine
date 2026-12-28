@@ -83,7 +83,7 @@ public sealed partial class MapEditor : IDisposable
         if (Paths != null) window.Renderer.Custom.AddDirectory(Paths.CustomShaders, first: true);
         if (Paths != null) AssetDatabase.Sync(Paths);
         Settings = EditorSettings.Load(Paths);
-        Scripts = new ScriptWorkspace(Paths);
+        Scripts = new ScriptWorkspace(Paths) { SceneFolder = () => "S_" + Export.SceneWriter.Identifier(Scene.Name) };
         Prefabs = new PrefabLibrary(Paths, Scripts);
 
         _gizmo = new TransformGizmo(Scene);
@@ -105,6 +105,8 @@ public sealed partial class MapEditor : IDisposable
             if (_window.LoadProblem != null) SayLoadProblem();
             else if (File.Exists(Paths.GeneratedGameFile) && !File.Exists(Paths.SceneList))
                 Say("This project's levels are in the older format (C# code). Press Save to turn them into scene files; the old version goes to the backups folder.");
+            else if (!Paths.IsLegacy)
+                Say("This project's scenes are encrypted with a key kept on this computer, not in the project. Keep a copy of it: scene menu > Copy the project key.");
         }
 
         Say("Editor ready. Drop .fbx/.gltf/.glb/.obj files onto the window, or drag shapes from the Project panel (bottom). The Hierarchy lists everything in the scene.");
@@ -807,6 +809,7 @@ public sealed partial class MapEditor : IDisposable
         {
             Scene.Volume.CaptureFrom(_window.Renderer.Post);   // the open scene's post-processing as it is now
             var result = new Export.GameExporter(_scenes, Paths, _window.GameUi).Generate();
+            if (!Paths.IsLegacy) new VersionControl(Paths.Root).WriteInfo(Paths.VersionControlFile);
             Say($"Saved: wrote {result.Files.Count} files to {Path.GetRelativePath(Paths.Root, result.Folder)}: " +
                 $"{result.Scenes} scene(s) (the game starts with '{_scenes[0].Name}'), " +
                 $"{result.Objects} object(s), {result.Terrains} terrain(s), {result.Waters} water body(ies), " +

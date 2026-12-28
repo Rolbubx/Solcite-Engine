@@ -3,7 +3,7 @@
 ## The Build window
 
 Press **Build** (next to Save) and confirm. The project is saved, the editor closes and the build window opens in its
-place, with every setting of the build. They are kept in `build.json` in the project (commit that file), and Save uses
+place, with every setting of the build. They are kept in `S_Project_Settings/S_Other/other.json` in the project (commit that file), and Save uses
 them too.
 
 ![The Build window](images/build.png)
@@ -81,11 +81,11 @@ A finished game opens no terminal. To read its log, start it from one and send t
 This needs the .NET 8 SDK and the engine's source code.
 
 ```bash
-dotnet run --project Project-MyGame/generated-game
+dotnet run --project Project-MyGame/S_Engine/BuildSource
 ```
 
 ```bash
-dotnet publish Project-MyGame/generated-game -c Release -r win-x64
+dotnet publish Project-MyGame/S_Engine/BuildSource -c Release -r win-x64
 ```
 
 Without `-r` the build targets your machine only.

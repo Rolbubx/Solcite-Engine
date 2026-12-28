@@ -54,30 +54,78 @@ public sealed class ProjectPaths
     public string? EngineProject => LocateEngineProject();
 
     // ---- layout ---------------------------------------------------------------------------------
-    //   Project-<name>/  infos.json  generated-game/  assets/ (Scripts, Models, Textures, Sounds, Skybox, Prefabs, Shaders/Custom)  cache/
+    //   Project-<name>/  infos.json  cache/
+    //     S_Assets/            Models, Textures, Sounds, Skybox, Prefabs
+    //     S_Scene/             scenes.json, S_Shared/S_Scripts/, S_<Scene>/ (S_Actor, S_Objects, S_Scripts): see SceneStore
+    //     S_Engine/            Shaders, BuildSource (what Save writes: the game as a C# project; rebuilt at will)
+    //     S_Project_Settings/  S_Editor, S_VCS, S_Other
+    // Projects from before (IsLegacy): assets/ (with Scripts and Shaders/Custom), generated-game/, build.json.
     // The engine sandbox is the engine's own folder: Scripts/, Assets/, Prefabs/, Shaders/Custom and Generated/GeneratedGame.
 
-    /// <summary>The Build window's settings (compilation type, splash screen...), kept with the project so they are committed with it.</summary>
-    public string BuildSettingsFile => Path.Combine(Root, BuildSettings.FileName);
+    public const string AssetsFolder = "S_Assets", SceneFolder = "S_Scene", EngineFolder = "S_Engine", SettingsFolder = "S_Project_Settings";
+    public const string SharedScene = "S_Shared";
 
-    /// <summary>Everything the user puts in the project: scripts, models, textures, sounds, prefabs and shaders.</summary>
-    public string Assets => IsEngineSandbox ? Path.Combine(Root, "Assets") : Path.Combine(Root, "assets");
-    public string Scripts => IsEngineSandbox ? Path.Combine(Root, "Scripts") : Path.Combine(Assets, "Scripts");
+    /// <summary>True for a project with the folders of before (and for the sandbox): its scenes are not encrypted.</summary>
+    public bool IsLegacy => IsEngineSandbox || !Directory.Exists(Path.Combine(Root, SceneFolder));
+
+    private string Pick(string old, params string[] current) => IsLegacy ? Path.Combine(Root, old) : Path.Combine(current.Prepend(Root).ToArray());
+
+    /// <summary>The Build window's settings (compilation type, splash screen...), kept with the project so they are committed with it.</summary>
+    public string BuildSettingsFile => Pick(BuildSettings.FileName, SettingsFolder, "S_Other", "other.json");
+
+    public string EditorSettingsFile => IsLegacy ? Path.Combine(Cache, "editor.settings.json") : Path.Combine(Root, SettingsFolder, "S_Editor", "editor_settings.json");
+
+    public string VersionControlFile => Path.Combine(Root, SettingsFolder, "S_VCS", "vcs_info.json");
+
+    /// <summary>Everything the user puts in the project but the scripts: models, textures, sounds, prefabs.</summary>
+    public string Assets => IsEngineSandbox ? Path.Combine(Root, "Assets") : Pick("assets", AssetsFolder);
+
+    /// <summary>The scenes of the project (encrypted) and their scripts.</summary>
+    public string Scenes => Path.Combine(Root, SceneFolder);
+
+    /// <summary>Where a script that belongs to no scene in particular is.</summary>
+    public string Scripts => IsEngineSandbox ? Path.Combine(Root, "Scripts")
+        : Pick(Path.Combine("assets", "Scripts"), SceneFolder, SharedScene, "S_Scripts", "S_Source");
+
+    /// <summary>The scripts folder of a scene, given the name of the scene's folder.</summary>
+    public string ScriptsOf(string sceneFolder) => IsLegacy ? Scripts : Path.Combine(Scenes, sceneFolder, "S_Scripts", "S_Source");
+
+    /// <summary>Every folder that holds scripts: the shared one first, then each scene's.</summary>
+    public IEnumerable<string> ScriptFolders
+    {
+        get
+        {
+            yield return Scripts;
+            if (IsLegacy) yield break;
+            foreach (var scene in Directory.EnumerateDirectories(Scenes).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+            {
+                string folder = ScriptsOf(Path.GetFileName(scene));
+                if (Path.GetFileName(scene) != SharedScene && Directory.Exists(folder)) yield return folder;
+            }
+        }
+    }
+
+    public IEnumerable<string> ScriptFiles => ScriptFolders.Where(Directory.Exists)
+        .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories));
+
     public string Models => Path.Combine(Assets, "Models");
     public string Textures => Path.Combine(Assets, "Textures");
     public string Sounds => Path.Combine(Assets, "Sounds");
     public string Skybox => Path.Combine(Assets, "Skybox");
     public string Prefabs => IsEngineSandbox ? Path.Combine(Root, "Prefabs") : Path.Combine(Assets, "Prefabs");
-    public string CustomShaders => IsEngineSandbox ? Path.Combine(Root, "Shaders", "Custom") : Path.Combine(Assets, "Shaders", "Custom");
+    public string CustomShaders => IsEngineSandbox ? Path.Combine(Root, "Shaders", "Custom")
+        : Pick(Path.Combine("assets", "Shaders", "Custom"), EngineFolder, "Shaders");
 
     /// <summary>The generated game: GeneratedGame.csproj, Game.cs, and in Assets the scenes and every file they use (Save rewrites the whole folder).</summary>
-    public string GeneratedGame => IsEngineSandbox ? Path.Combine(Root, "Generated", "GeneratedGame") : Path.Combine(Root, "generated-game");
-    /// <summary>The list of the game's scenes, next to their files. A game saved before there were scene files has only <see cref="GeneratedGameFile"/>.</summary>
-    public string SceneList => Path.Combine(GeneratedGame, "Assets", Core.SceneFile.Folder, Core.SceneFile.GameFileName);
+    public string GeneratedGame => IsEngineSandbox ? Path.Combine(Root, "Generated", "GeneratedGame") : Pick("generated-game", EngineFolder, "BuildSource");
+
+    /// <summary>The list of the game's scenes. A game saved before there were scene files has only <see cref="GeneratedGameFile"/>.</summary>
+    public string SceneList => IsLegacy ? Path.Combine(GeneratedGame, "Assets", Core.SceneFile.Folder, Core.SceneFile.GameFileName)
+        : Path.Combine(Scenes, SceneStore.ListFile);
 
     public string GeneratedGameFile => Path.Combine(GeneratedGame, "Game.cs");
 
-    /// <summary>Files the editor can rebuild at any time (the asset index, editor settings); safe to delete.</summary>
+    /// <summary>Files the editor can rebuild at any time (the asset index, thumbnail); safe to delete.</summary>
     public string Cache => IsEngineSandbox ? Root : Path.Combine(Root, "cache");
 
     /// <summary>Searches upwards from the executable (and the working directory) for SolciteEngine.csproj. Null if not found.</summary>
@@ -206,8 +254,11 @@ public sealed class ProjectPaths
 
             Directory.CreateDirectory(folder);
             var project = new ProjectPaths(folder, clean, isEngineSandbox: false, kind);
+            Directory.CreateDirectory(project.Scenes);   // first: it is what says which folders the project has
             foreach (var sub in new[] { project.Scripts, project.Models, project.Textures, project.Sounds, project.Skybox, project.Prefabs,
-                                        project.CustomShaders, project.GeneratedGame, project.Cache })
+                                        project.CustomShaders, project.GeneratedGame, project.Cache,
+                                        Path.GetDirectoryName(project.EditorSettingsFile)!, Path.GetDirectoryName(project.VersionControlFile)!,
+                                        Path.GetDirectoryName(project.BuildSettingsFile)! })
                 Directory.CreateDirectory(sub);
 
             File.WriteAllText(Path.Combine(folder, ProjectFileName),
@@ -217,6 +268,7 @@ public sealed class ProjectPaths
             else File.WriteAllText(Path.Combine(project.Scripts, "MyScript.cs"), ScriptTemplate);
             File.WriteAllText(Path.Combine(folder, ".gitignore"), VersionControl.DefaultIgnore);
             AssetDatabase.Sync(project);
+            ProjectKeys.Create(project);
             return project;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -293,13 +345,14 @@ public sealed class ProjectPaths
 
     /// <summary>
     /// The paths the engine stores in a game are always <c>Assets/...</c> and <c>Generated/GeneratedGame/...</c>; a project's
-    /// folders are <c>assets/</c> and <c>generated-game/</c>, so they are translated.
+    /// folders are named differently, so they are translated.
     /// </summary>
     private string Normalize(string relative)
     {
         if (IsEngineSandbox) return relative;
-        if (relative.StartsWith("assets/", StringComparison.Ordinal)) return "Assets/" + relative["assets/".Length..];
-        if (relative.StartsWith("generated-game/", StringComparison.Ordinal)) return "Generated/GeneratedGame/" + relative["generated-game/".Length..];
+        foreach (var (folder, engine) in new[] { ("assets/", "Assets/"), (AssetsFolder + "/", "Assets/"),
+                     ("generated-game/", "Generated/GeneratedGame/"), (EngineFolder + "/BuildSource/", "Generated/GeneratedGame/") })
+            if (relative.StartsWith(folder, StringComparison.Ordinal)) return engine + relative[folder.Length..];
         return relative;
     }
 }

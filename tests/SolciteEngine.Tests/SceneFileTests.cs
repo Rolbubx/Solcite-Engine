@@ -59,6 +59,9 @@ public sealed class SceneFileTests : IDisposable
         return scene;
     }
 
+    /// <summary>A copy is another object, with an identity of its own.</summary>
+    private static string WithoutGuids(string text) => System.Text.RegularExpressions.Regex.Replace(text, "\"guid\": \"[0-9a-f]+\"", "");
+
     private static GameObject Cube(string name = "Cube") => new(Utils.Primitives.Cube(1f)) { Name = name };
 
     private Type Compile(string code, string name = "Door")
@@ -239,7 +242,7 @@ public sealed class SceneFileTests : IDisposable
 
         var scene = Read(text);
         Assert.Equal(text, Write(scene));
-        Assert.Equal(text, Write(With(CloneNamed(scene.Roots[0]))));   // a copy keeps it too
+        Assert.Equal(WithoutGuids(text), WithoutGuids(Write(With(CloneNamed(scene.Roots[0])))));   // a copy keeps it too
 
         Reattach(scene, "public class Door : Script { public float Speed = 1f; public string Sign = \"\"; }");
         Assert.Equal(new[] { "Door", "Rigidbody" }, scene.Roots[0].Scripts.Select(s => s.GetType().Name));
@@ -313,7 +316,8 @@ public sealed class SceneFileTests : IDisposable
         var second = With(Cube("Two"));
         second.Name = "Niveau 2";
         using var ui = new UiCanvas();
-        // A game from before the scene files
+        // A game from before the scene files, in a project from before
+        Directory.Delete(_paths.Scenes, recursive: true);
         Directory.CreateDirectory(_paths.GeneratedGame);
         File.WriteAllText(_paths.GeneratedGameFile, "// old levels");
 

@@ -15,6 +15,9 @@ public sealed class ScriptCompileResult
     /// <summary>The compiled assembly (null when compilation failed).</summary>
     public Assembly? Assembly { get; init; }
 
+    /// <summary>The bytes of that assembly (null when compilation failed).</summary>
+    public byte[]? Image { get; init; }
+
     /// <summary>Every non-abstract <see cref="Script"/> subclass in the assembly.</summary>
     public IReadOnlyList<Type> ScriptTypes { get; init; } = Array.Empty<Type>();
 
