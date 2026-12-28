@@ -232,7 +232,7 @@ jobs:
         run: |
           v="${{ steps.version.outputs.version }}"
           v="${v%%-*}"
-          dotnet build installer/SolciteEngine.Installer.wixproj -c Release -p:EditorDir=${{ github.workspace }}/out/editor -p:ProductVersion=$v -o out/msi
+          dotnet build installer/SolciteEngine.Installer.wixproj -c Release "-p:EditorDir=${{ github.workspace }}/out/editor" "-p:ProductVersion=$v" -o out/msi
 
       - name: Package the MSI installer
         if: matrix.rid == 'win-x64'
