@@ -210,6 +210,10 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 | Feature | Description |
 |---|---|
 | [Solcite debug](docs/wiki/Performance.md#solcite-debug-f3) | **F3** shows the scene, its actors, post effects, memory, scripts and their time, triangles, a frame graph and the last errors; **Shift+F3** copies it all. Editor and Debug builds only. |
+| [Scene files](docs/wiki/Scenes-and-Saves.md#scene-files) | One encrypted file per object, so two people working on different objects don't get in each other's way in git. Keep a copy of the [project key](docs/wiki/Scenes-and-Saves.md#the-project-key): without it the scenes can't be read. |
+| [Version control](docs/wiki/Tools.md#a-new-project-on-github) | Tick **Version Control** on a new project and it is pushed to a private GitHub repository, with Git LFS. |
+| [Build window](docs/wiki/Exporting.md#the-build-window) | **Build** opens a window with every setting: Deploy (no debug keys) or Debug, assets packed or loose, name, icon and splash screen. |
+| [Solcite Crash Report](docs/wiki/Exporting.md#solcite-crash-report) | A finished game that crashes writes a report the player can copy and send you. Nothing is sent automatically. |
 | [Sound](docs/wiki/Scripting.md#sound) | Mixed by OpenAL Soft: volume groups, sound variations, streamed music, Doppler, muffling behind walls, room, cave and underwater zones, binaural 3D for headphones. |
 | [Controllers](#controllers) | Xbox, PlayStation, Switch and other gamepads, up to 4 players, menus included. |
 | [Rumble](#controllers) | Xbox and other controllers with motors now shake from your scripts, not only the DualSense. |
@@ -274,7 +278,8 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 | **AI navigation** | Navmesh baking, A* pathfinding, `NavMeshAgent` |
 | **Assets** | FBX, glTF/GLB, OBJ, DAE, PNG, JPG, WAV, MP3, OGG, shareable packages (particles included) |
 | **Game systems** | C# scripting, HUDs and menus, positional audio, save data |
-| **Debugging** | [Solcite debug overlay](docs/wiki/Performance.md#solcite-debug-f3) (F3), debug window (F2), debug views (F6) |
+| **Debugging** | [Solcite debug overlay](docs/wiki/Performance.md#solcite-debug-f3) (F3), debug window (F2), debug views (F6), [crash reports](docs/wiki/Exporting.md#solcite-crash-report) in finished games |
+| **Projects** | [Encrypted scene files](docs/wiki/Scenes-and-Saves.md#scene-files), one per object, and [version control](docs/wiki/Tools.md#version-control-git) with git |
 
 ## Solcite Hub
 
@@ -288,6 +293,7 @@ Unzip it where you want to keep it and run `SolciteHub`. The first start adds a 
 
 - **Projects:** each with a picture of its last view, its name, folder, type (Game or Animation), engine version and when you
   last opened it. Create one, add an existing folder or drop it on the window, and open it with the version you choose.
+  Tick [Version Control](docs/wiki/Tools.md#a-new-project-on-github) to push a new project to a private GitHub repository.
 - **Installs:** download editor versions from the releases, keep several side by side, pick a default and uninstall the ones
   you no longer want. Only stable versions are in sight: betas, alphas and release candidates are folded under **Beta versions** and the like, and
   **Update** never installs one. A release is one when it is ticked *pre-release* on GitHub, or tagged like `v0.2.0-beta.1`. When a newer release is out, **Update** installs it in place of your newest version. Editors you installed with the MSI or the downloader are found too.
