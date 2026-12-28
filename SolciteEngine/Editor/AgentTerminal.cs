@@ -19,17 +19,23 @@ public sealed class AgentTerminal : ITerminalDelegate, IDisposable
     private readonly BlockingCollection<byte[]> _input = new();       // keyboard -> shell
     private readonly IPtyConnection _pty;
     private readonly PrivateSequenceFilter _filter = new();
+    private readonly WideCharacterPadding _padding = new();
     private volatile bool _ended, _disposed;
 
     private AgentTerminal(IPtyConnection pty, int columns, int rows)
     {
         _pty = pty;
-        Screen = new Terminal(this, new TerminalOptions { Cols = columns, Rows = rows, Scrollback = 5000, TermName = "xterm-256color" });
+        Screen = NewScreen(this, columns, rows);
         new Thread(ReadLoop) { IsBackground = true, Name = "Agent terminal output" }.Start();
         new Thread(WriteLoop) { IsBackground = true, Name = "Agent terminal input" }.Start();
     }
 
     public Terminal Screen { get; }
+
+    // ConvertEol (on unless said otherwise) would send the cursor back to the left on a bare line feed, which Windows'
+    // pseudo-console uses to go straight down: text would land in the wrong columns, over other text
+    internal static Terminal NewScreen(ITerminalDelegate owner, int columns, int rows) =>
+        new(owner, new TerminalOptions { Cols = columns, Rows = rows, Scrollback = 5000, TermName = "xterm-256color", ConvertEol = false });
 
     /// <summary>The shell has ended and everything it printed is on the screen.</summary>
     public bool Exited => _ended && _output.Count == 0;
@@ -62,7 +68,7 @@ public sealed class AgentTerminal : ITerminalDelegate, IDisposable
         int taken = 0;
         while (taken < MaxBytesPerFrame && _output.TryTake(out var bytes))
         {
-            var shown = _filter.Filter(bytes);
+            var shown = _padding.Pad(_filter.Filter(bytes));
             if (shown.Length > 0) Screen.Feed(shown, shown.Length);
             taken += bytes.Length;
         }
@@ -212,5 +218,66 @@ internal sealed class PrivateSequenceFilter
             else shown.Add(b);
         }
         return shown.ToArray();
+    }
+}
+
+/// <summary>
+/// Gives emoji the two columns that programs count for them. The emulator counts one, so everything printed after an
+/// emoji on the same line would be out of place: an invisible filler is added after each, to take the second column.
+/// </summary>
+internal sealed class WideCharacterPadding
+{
+    /// <summary>The character in an emoji's second column: never drawn, never copied.</summary>
+    public const string Filler = "\U0010FFFD";
+
+    // Characters Unicode makes wide that the emulator takes for narrow
+    private static readonly (int First, int Last)[] Wide =
+    {
+        (0x231A, 0x231B), (0x23E9, 0x23EC), (0x23F0, 0x23F0), (0x23F3, 0x23F3), (0x25FD, 0x25FE), (0x2614, 0x2615),
+        (0x2648, 0x2653), (0x267F, 0x267F), (0x2693, 0x2693), (0x26A1, 0x26A1), (0x26AA, 0x26AB), (0x26BD, 0x26BE),
+        (0x26C4, 0x26C5), (0x26CE, 0x26CE), (0x26D4, 0x26D4), (0x26EA, 0x26EA), (0x26F2, 0x26F3), (0x26F5, 0x26F5),
+        (0x26FA, 0x26FA), (0x26FD, 0x26FD), (0x2705, 0x2705), (0x270A, 0x270B), (0x2728, 0x2728), (0x274C, 0x274C),
+        (0x274E, 0x274E), (0x2753, 0x2755), (0x2757, 0x2757), (0x2795, 0x2797), (0x27B0, 0x27B0), (0x27BF, 0x27BF),
+        (0x2B1B, 0x2B1C), (0x2B50, 0x2B50), (0x2B55, 0x2B55), (0x1F004, 0x1F004), (0x1F0CF, 0x1F0CF),
+        (0x1F18E, 0x1F18E), (0x1F191, 0x1F19A), (0x1F201, 0x1F202), (0x1F21A, 0x1F21A),
+        (0x1F22F, 0x1F22F), (0x1F232, 0x1F23A), (0x1F250, 0x1F251), (0x1F300, 0x1F320), (0x1F32D, 0x1F335),
+        (0x1F337, 0x1F37C), (0x1F37E, 0x1F393), (0x1F3A0, 0x1F3CA), (0x1F3CF, 0x1F3D3), (0x1F3E0, 0x1F3F0),
+        (0x1F3F4, 0x1F3F4), (0x1F3F8, 0x1F43E), (0x1F440, 0x1F440), (0x1F442, 0x1F4FC), (0x1F4FF, 0x1F53D),
+        (0x1F54B, 0x1F54E), (0x1F550, 0x1F567), (0x1F57A, 0x1F57A), (0x1F595, 0x1F596), (0x1F5A4, 0x1F5A4),
+        (0x1F5FB, 0x1F64F), (0x1F680, 0x1F6C5), (0x1F6CC, 0x1F6CC), (0x1F6D0, 0x1F6D2), (0x1F6D5, 0x1F6DF),
+        (0x1F6EB, 0x1F6EC), (0x1F6F4, 0x1F6FC), (0x1F7E0, 0x1F7F0), (0x1F90C, 0x1F93A), (0x1F93C, 0x1F945),
+        (0x1F947, 0x1F9FF), (0x1FA70, 0x1FAF8),
+    };
+
+    private static readonly byte[] FillerBytes = System.Text.Encoding.UTF8.GetBytes(Filler);
+    private int _character, _missing;   // the UTF-8 character being read, which two reads may cut in half
+
+    public byte[] Pad(ReadOnlySpan<byte> bytes)
+    {
+        var shown = new List<byte>(bytes.Length);
+        foreach (byte b in bytes)
+        {
+            shown.Add(b);
+            if ((b & 0xC0) == 0x80 && _missing > 0)
+            {
+                _character = _character << 6 | (b & 0x3F);
+                if (--_missing == 0 && IsWide(_character)) shown.AddRange(FillerBytes);
+            }
+            else if (b >= 0xC0)
+            {
+                _missing = b >= 0xF0 ? 3 : b >= 0xE0 ? 2 : 1;
+                _character = b & (0x3F >> _missing);
+            }
+            else _missing = 0;
+        }
+        return shown.ToArray();
+    }
+
+    private static bool IsWide(int character)
+    {
+        if (character < Wide[0].First) return false;
+        foreach (var (first, last) in Wide)
+            if (character <= last) return character >= first;
+        return false;
     }
 }

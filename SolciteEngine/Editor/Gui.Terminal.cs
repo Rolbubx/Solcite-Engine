@@ -140,14 +140,16 @@ public sealed partial class Gui
             {
                 var at = buffer.GetCell(column, row);
                 int flags = at.Attribute >> 18;   // 1 bold, 2 underline, 8 inverse, 16 invisible, 32 dim
-                int width = Math.Max(1, at.Width);
+                if (at.Text == WideCharacterPadding.Filler) { Flush(); continue; }   // drawn with the emoji before it
+                bool emoji = column + 1 < screen.Cols && buffer.GetCell(column + 1, row).Text == WideCharacterPadding.Filler;
+                int width = emoji ? 2 : Math.Max(1, at.Width);
                 var fore = Colour(at.ForegroundColorIndex, TerminalText);
                 var back = Colour(at.BackgroundColorIndex, TerminalBack);
                 if ((flags & 8) != 0) (fore, back) = (back, fore);
                 if ((flags & 32) != 0) fore = fore.WithAlpha(150);
 
                 bool selected = selection && (line, column).CompareTo(from) >= 0 && (line, column).CompareTo(to) < 0;
-                if (selected) FillRect(canvas, new UiRect(x0 + column * cell, y, cell, TerminalLineHeight), 0f, Theme.Selection);
+                if (selected) FillRect(canvas, new UiRect(x0 + column * cell, y, emoji ? cell * 2f : cell, TerminalLineHeight), 0f, Theme.Selection);
                 else if (back != TerminalBack) FillRect(canvas, new UiRect(x0 + column * cell, y, cell * width + 0.5f, TerminalLineHeight), 0f, back);
                 if ((flags & 2) != 0) FillRect(canvas, new UiRect(x0 + column * cell, y + TerminalLineHeight - 2f, cell, 1f), 0f, fore);
 
@@ -198,6 +200,6 @@ public sealed partial class Gui
             text.Append(content.TranslateToString(true, start, end));
             if (line < to.Line) text.Append('\n');
         }
-        return text.ToString();
+        return text.ToString().Replace(WideCharacterPadding.Filler, "");
     }
 }

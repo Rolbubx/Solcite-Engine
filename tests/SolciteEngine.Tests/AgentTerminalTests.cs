@@ -36,6 +36,41 @@ public sealed class AgentTerminalTests
     }
 
     [Fact]
+    public void ABareLineFeedGoesStraightDown()
+    {
+        var screen = AgentTerminal.NewScreen(new NoDelegate(), 20, 5);
+        var bytes = "Ca\nn"u8.ToArray();
+        screen.Feed(bytes, bytes.Length);
+        Assert.Equal("n", screen.Buffer.GetCell(2, 1).Text);
+    }
+
+    [Fact]
+    public void AnEmojiTakesTwoColumns()
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes("\u2705 ok \U0001F680!\u00e9\u276f");
+        // whole, and cut anywhere the reads may cut it
+        for (int cut = 0; cut <= bytes.Length; cut++)
+        {
+            var padding = new WideCharacterPadding();
+            var got = padding.Pad(bytes.AsSpan(0, cut)).Concat(padding.Pad(bytes.AsSpan(cut))).ToArray();
+            var screen = AgentTerminal.NewScreen(new NoDelegate(), 20, 5);
+            screen.Feed(got, got.Length);
+            Assert.Equal(11, screen.Buffer.CursorX);
+        }
+    }
+
+    private sealed class NoDelegate : XtermSharp.Net.ITerminalDelegate
+    {
+        public void Send(byte[] data) { }
+        public void ShowCursor(XtermSharp.Net.Terminal source) { }
+        public void SetTerminalTitle(XtermSharp.Net.Terminal source, string title) { }
+        public void SetTerminalIconTitle(XtermSharp.Net.Terminal source, string title) { }
+        public void SizeChanged(XtermSharp.Net.Terminal source) { }
+        public string WindowCommand(XtermSharp.Net.Terminal source, XtermSharp.Net.WindowManipulationCommand command, int[] args) => "";
+        public bool IsProcessTrusted() => false;
+    }
+
+    [Fact]
     public void AShellRunsAndItsOutputReachesTheScreen()
     {
         using var terminal = AgentTerminal.Start(Path.GetTempPath(), 100, 30);
