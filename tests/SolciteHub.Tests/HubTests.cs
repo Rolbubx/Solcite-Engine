@@ -70,6 +70,23 @@ public sealed class HubTests : IDisposable
     }
 
     [Fact]
+    public void AsksForVersionControlOnlyWhenTicked()
+    {
+        Assert.Equal(new[] { "--new-project", "here", "g" }, EditorInstalls.NewProjectArguments("here", "g", animation: false, versionControl: false));
+        Assert.Equal(new[] { "--new-project", "here", "g", "--animation", "--version-control" },
+            EditorInstalls.NewProjectArguments("here", "g", animation: true, versionControl: true));
+    }
+
+    [Fact]
+    public void KnowsWhichEditorsCanDoVersionControl()
+    {
+        var install = new EditorInstall(MakeProject("editor"), "1.0.0", InstallSource.Located);
+        Assert.False(EditorInstalls.SupportsVersionControl(install));
+        File.WriteAllText(Path.Combine(install.Folder, "editor-features.txt"), "version-control\n");
+        Assert.True(EditorInstalls.SupportsVersionControl(install));
+    }
+
+    [Fact]
     public void RefusesABadNewProject()
     {
         Assert.NotNull(ProjectLibrary.CheckNewProject(_root, "../.."));

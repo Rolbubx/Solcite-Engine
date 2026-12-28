@@ -44,6 +44,9 @@ In **New project**, pick **Game**, give a name and a location, and create it.
 
 ![The "New project" tab](images/new-project-tab.png)
 
+Tick **Version Control** to also push the new project to a private GitHub repository, with Git LFS. It needs git, Git
+LFS and the GitHub CLI: see [Version control](Tools.md#version-control-git).
+
 A project is a folder named `Project-<name>`:
 
 ```

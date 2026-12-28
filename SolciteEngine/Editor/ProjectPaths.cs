@@ -215,7 +215,7 @@ public sealed class ProjectPaths
             File.WriteAllText(Path.Combine(project.Scripts, "_Usings.cs"), UsingsTemplate);
             if (kind == ProjectKind.Animation) File.WriteAllText(Path.Combine(project.Scripts, "Sequenceur.cs"), SequenceurTemplate);
             else File.WriteAllText(Path.Combine(project.Scripts, "MyScript.cs"), ScriptTemplate);
-            File.WriteAllText(Path.Combine(folder, ".gitignore"), "cache/\nrenders/\ngenerated-game/bin/\ngenerated-game/obj/\ngenerated-game.new/\ngenerated-game.old/\n");
+            File.WriteAllText(Path.Combine(folder, ".gitignore"), VersionControl.DefaultIgnore);
             AssetDatabase.Sync(project);
             return project;
         }

@@ -23,7 +23,7 @@
                 </Grid>
 
                 <Border Name="NewPanel" Grid.Row="1" Classes="row" Margin="0,12,0,0" IsVisible="False">
-                    <Grid ColumnDefinitions="90,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+                    <Grid ColumnDefinitions="90,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
                         <TextBlock Text="Name" VerticalAlignment="Center" />
                         <TextBox Name="NewName" Grid.Column="1" Grid.ColumnSpan="2" Watermark="MyGame" />
                         <TextBlock Grid.Row="1" Text="Location" VerticalAlignment="Center" />
@@ -34,7 +34,9 @@
                             <ComboBoxItem Content="Game" />
                             <ComboBoxItem Content="Animation" />
                         </ComboBox>
-                        <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <CheckBox Name="NewVersionControl" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Content="Version Control"
+                                  ToolTip.Tip="git with Git LFS, pushed to a new private GitHub repository named solcite-&lt;project name&gt;. Needs git, Git LFS and the GitHub CLI (gh), signed in." />
+                        <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                             <Button Name="CancelNewButton" Content="Cancel" />
                             <Button Name="CreateButton" Content="Create" Classes="accent" />
                         </StackPanel>

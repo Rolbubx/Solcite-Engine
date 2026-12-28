@@ -263,6 +263,9 @@ public sealed partial class MapEditor : IDisposable
 
     // ---- messages --------------------------------------------------------------------------------
 
+    /// <summary>A line in the console, for what happened before the editor opened.</summary>
+    internal void Announce(string text) => Say(text);
+
     private void Say(string text, bool error = false)
     {
         _output.Add((text, error));

@@ -46,7 +46,7 @@ generated = true;   // the shipped game is the one the editor compiled (an empty
 int mcpPort = 0;   // --mcp [port]: the editor serves its MCP tools on this port (0 = off)
 string? startMenu = null, screenshot = null, startScene = null, projectFolder = null, collab = null, builtGame = null;
 string? newProjectLocation = null, newProjectName = null;
-bool animationProject = false, renderOnStart = false;
+bool animationProject = false, renderOnStart = false, versionControl = false;
 var renderOverrides = new SolciteEngine.Core.RenderOverrides();
 bool sandbox = false, forceLauncher = false, forceSetup = false, update = false, checkUpdate = false;
 float[]? cameraView = null;
@@ -103,6 +103,7 @@ for (int i = 1; i < argv.Length; i++)
     if (argv[i] == "--update") update = true;   // check GitHub for a newer release, install it and restart
     if (argv[i] == "--check-update") checkUpdate = true;   // only report whether a newer release exists
     if (argv[i] == "--new-project" && i + 2 < argv.Length) { newProjectLocation = argv[i + 1]; newProjectName = argv[i + 2]; }   // the editor: create a project (in <location>) and open it
+    if (argv[i] == "--version-control") versionControl = true;   // with --new-project: git, Git LFS and a new private GitHub repository (the launcher shows how it goes)
     if (argv[i] == "--animation") animationProject = true;   // with --new-project: an Animation project (one script, Sequenceur.cs, and a Render button)
     if (argv[i] == "--render") renderOnStart = true;   // the editor: render the Animation project to renders/*.mp4 as soon as it is open, then close
     if (argv[i] == "--render-size" && i + 1 < argv.Length && argv[i + 1].Split('x') is { Length: 2 } wh && int.TryParse(wh[0], out int rw) && int.TryParse(wh[1], out int rh)) { renderOverrides.Width = rw; renderOverrides.Height = rh; }
@@ -127,7 +128,7 @@ if (update && Updater.CheckAndInstall()) return 0;   // the updater script swaps
 if (IsEditor) generated = true;
 #if !GAME
 SolciteEngine.Editor.ProjectPaths? chosenProject = null;
-if (IsEditor && newProjectLocation != null && newProjectName != null)
+if (IsEditor && newProjectLocation != null && newProjectName != null && !versionControl)
 {
     var created = SolciteEngine.Editor.ProjectPaths.Create(newProjectLocation, newProjectName,
         animationProject ? SolciteEngine.Editor.ProjectKind.Animation : SolciteEngine.Editor.ProjectKind.Game, out string createError);
@@ -135,7 +136,9 @@ if (IsEditor && newProjectLocation != null && newProjectName != null)
     projectFolder = created.Root;
 }
 // The editor asks which project to open (or create) first, unless a project or smoke-test option says otherwise.
-bool showLauncher = IsEditor && projectFolder == null && !sandbox && (maxFrames == 0 || forceLauncher);
+// With version control the launcher creates the project: it takes network time, and a failure has to be seen.
+bool createVersioned = IsEditor && versionControl && newProjectLocation != null && newProjectName != null;
+bool showLauncher = createVersioned || (IsEditor && projectFolder == null && !sandbox && (maxFrames == 0 || forceLauncher));
 if (IsEditor && projectFolder != null)
 {
     chosenProject = SolciteEngine.Editor.ProjectPaths.Open(projectFolder, out string projectError);
@@ -147,6 +150,8 @@ if (IsEditor && projectFolder != null)
 using var window = new Window(IsEditor ? "SolciteEngine Editor" : "SolciteEngine", buildHelper ? 860 : 1280, 720, maxFrames) { IsEditor = IsEditor, UncappedFps = noVsync, ScreenshotPath = screenshot, StartMenu = startMenu, McpPort = mcpPort, CollabCommand = collab };
 #if !GAME
 window.ShowLauncher = showLauncher;
+if (createVersioned)
+    window.NewVersionedProject = (newProjectLocation!, newProjectName!, animationProject ? SolciteEngine.Editor.ProjectKind.Animation : SolciteEngine.Editor.ProjectKind.Game);
 window.RenderOnStart = renderOnStart;
 window.RenderOverrides = renderOverrides;
 window.RunSetup = IsEditor && (maxFrames == 0 || forceSetup);   // smoke tests skip it unless --setup is given

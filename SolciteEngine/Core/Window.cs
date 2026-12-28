@@ -80,6 +80,9 @@ public sealed class Window : GameWindow
     /// <summary>Show the project launcher first (editor only); off, the editor opens <see cref="Project"/> (or the engine sandbox) straight away.</summary>
     public bool ShowLauncher { get; set; }
 
+    /// <summary>A project the launcher creates under version control as soon as it shows (<c>--version-control</c>).</summary>
+    public (string Location, string Name, ProjectKind Kind)? NewVersionedProject { get; set; }
+
     /// <summary>The project the editor has open (null until one is chosen).</summary>
     public ProjectPaths? Project { get; set; }
 
@@ -293,6 +296,7 @@ public sealed class Window : GameWindow
         if (IsEditor && ShowLauncher)
         {
             _launcher = new ProjectLauncher(this);   // the editor starts once a project is chosen (StartSession)
+            if (NewVersionedProject is var (location, name, kind)) _launcher.CreateVersioned(location, name, kind);
             return;
         }
         if (IsEditor && ShowBuildHelper && (Project ??= ProjectPaths.Locate()) is { } project)
@@ -341,6 +345,7 @@ public sealed class Window : GameWindow
         // unsaved files in the code editor: the first close only warns
         if (Editor != null && !Editor.ConfirmExit()) e.Cancel = true;
 #if !GAME
+        else if (_launcher != null && !_launcher.ConfirmExit()) e.Cancel = true;
         else if (Editor != null && Offline == null)
         {
             Renderer.Render(Scene, Camera);   // a fresh view without the UI, for the thumbnail
@@ -605,8 +610,10 @@ public sealed class Window : GameWindow
             {
                 Project = _launcher.Chosen;
                 if (_launcher.JoinCommand != null) CollabCommand = _launcher.JoinCommand;
+                string? announcement = _launcher.Announcement;
                 _launcher = null;
                 StartSession();
+                if (announcement != null) Editor?.Announce(announcement);
             }
             return;
         }

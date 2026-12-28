@@ -6,6 +6,27 @@ The **up-arrow** button in the toolbar starts a repository, commits everything, 
 pushes. `cache/` and build folders are ignored. You need `git` on your PATH, signed in. **Save** first: only saved
 work is committed.
 
+### A new project on GitHub
+
+Tick **Version Control** when you create a project (in the editor's **New project** tab or in Solcite Hub; it is off by
+default). The new project is committed and pushed to a new **private** GitHub repository named `solcite-<project name>`.
+Spaces and other characters GitHub refuses become `-`, and accents are dropped: "Mon été" gives `solcite-Mon-ete`.
+The launcher shows the name before you create.
+
+You need, once:
+
+- `git`, with your identity: `git config --global user.name "Your Name"` and `git config --global user.email "you@example.com"`;
+- [Git LFS](https://git-lfs.com);
+- the [GitHub CLI](https://cli.github.com), signed in: `gh auth login`.
+
+All of this is checked first. If something is missing, or the repository already exists, nothing is created. An
+existing repository is never touched. If GitHub or the push fails later, the project and its local repository are kept,
+and the message says which commands finish the job.
+
+Images, models, sounds and videos are stored with [Git LFS](https://git-lfs.com) (the list is in the project's
+`.gitattributes`); scripts, scenes and shaders stay ordinary text. The repository signs in to GitHub with the GitHub
+CLI (a setting of that repository only). GitHub limits LFS storage and bandwidth for each account.
+
 ## Working together
 
 One person presses the **cloud** button to host and gets a project ID and a 4-digit passkey. Up to 8 guests join
@@ -76,7 +97,7 @@ Refused requests: `401` bad token, `403` comes from a web page or wrong host, `4
 |---|---|
 | `--editor` / `--game` | force the mode |
 | `--project <folder>` | open a project |
-| `--new-project <folder> <name> [--animation]` | create a project |
+| `--new-project <folder> <name> [--animation] [--version-control]` | create a project (`--version-control`: with a private GitHub repository) |
 | `--launcher` | show the launcher even with `--frames` |
 | `--sandbox` | open the engine's own folder |
 | `--setup` | run the first-launch setup |

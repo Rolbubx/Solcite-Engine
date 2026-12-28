@@ -127,14 +127,23 @@ public partial class MainWindow : Window
         if (ProjectLibrary.CheckNewProject(location, name) is { } error) { Say(error, error: true); return; }
         if (_editors.Pick(_installs, null) is not { } editor) { Say("Install an editor first (Installs).", error: true); return; }
 
+        bool versionControl = NewVersionControl.IsChecked == true;
+        if (versionControl && !EditorInstalls.SupportsVersionControl(editor))
+        {
+            Say($"SolciteEngine {editor.Version} cannot set up version control. Install a newer version (Installs) and set it as default, or uncheck Version Control.", error: true);
+            return;
+        }
+
         var (ready, dotnet) = await DotnetForAsync(editor);
         if (!ready) return;
-        var arguments = new List<string> { "--new-project", location, ProjectLibrary.CleanName(name) };
-        if (NewType.SelectedIndex == 1) arguments.Add("--animation");
+        var arguments = EditorInstalls.NewProjectArguments(location, ProjectLibrary.CleanName(name), NewType.SelectedIndex == 1, versionControl);
         EditorInstalls.Start(editor, dotnet, arguments.ToArray());
         NewPanel.IsVisible = false;
         NewName.Text = "";
-        Say($"SolciteEngine {editor.Version} is creating the project. It shows up here once opened.");
+        NewVersionControl.IsChecked = false;
+        Say(versionControl
+            ? $"SolciteEngine {editor.Version} is creating the project and its private GitHub repository. Progress and problems show in its window."
+            : $"SolciteEngine {editor.Version} is creating the project. It shows up here once opened.");
     });
 
     private Task OpenAsync(ProjectRow row, EditorInstall? editor = null) => TryAsync(async () =>

@@ -132,6 +132,11 @@
         <None Include="..\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" Link="THIRD-PARTY-NOTICES.txt" />
     </ItemGroup>
 
+    <!-- Tells Solcite Hub that this editor understands the version control option -->
+    <ItemGroup Condition="'$(Configuration)' != 'Game' And '$(EmbedGeneratedGame)' != 'false'">
+        <None Include="editor-features.txt" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <!-- The editor ships with its license -->
     <ItemGroup Condition="'$(Configuration)' != 'Game'">
         <None Include="..\LICENSE;..\PROPRIETARY.md" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />

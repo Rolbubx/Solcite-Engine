@@ -15,6 +15,13 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
 {
     public static string ExecutableName => OperatingSystem.IsWindows() ? "SolciteEngine.exe" : "SolciteEngine";
 
+    /// <summary>Whether this editor understands <c>--version-control</c>: an older one would ignore it without a word.</summary>
+    public static bool SupportsVersionControl(EditorInstall install)
+    {
+        string file = Path.Combine(install.Folder, "editor-features.txt");
+        return File.Exists(file) && File.ReadLines(file).Any(line => line.Trim() == "version-control");
+    }
+
     public static bool IsEditorFolder(string folder) => File.Exists(Path.Combine(folder, ExecutableName));
 
     /// <summary>Every install, the newest version first.</summary>
@@ -85,6 +92,15 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
     /// <summary>Starts the editor with these arguments (after "--editor"), on the .NET in <paramref name="dotnetRoot"/> (null: it needs none).</summary>
     public static void Start(EditorInstall install, string? dotnetRoot, params string[] arguments) =>
         Process.Start(StartInfo(install, dotnetRoot, arguments))?.Dispose();
+
+    /// <summary>The editor's arguments for a new project.</summary>
+    public static List<string> NewProjectArguments(string location, string name, bool animation, bool versionControl)
+    {
+        var arguments = new List<string> { "--new-project", location, name };
+        if (animation) arguments.Add("--animation");
+        if (versionControl) arguments.Add("--version-control");
+        return arguments;
+    }
 
     internal static ProcessStartInfo StartInfo(EditorInstall install, string? dotnetRoot, params string[] arguments)
     {

@@ -1,5 +1,6 @@
 using SolciteEngine.Core;
 using SolciteEngine.Gui;
+using SolciteEngine.Utils;
 
 namespace SolciteEngine.Editor;
 
@@ -22,6 +23,12 @@ public sealed class ProjectLauncher
     private string _newLocation = ProjectPaths.DefaultLocation();
     private string _error = "";
     private int _newKind;   // 0 = Game, 1 = Animation
+    private bool _versionControl;
+
+    private GitHubSetup? _setup;
+    private Task<VersionedProject>? _running;   // a project being created under version control
+    private VersionedProject? _unfinished;      // created, but not all of it reached GitHub
+    private bool _closeWarned;
 
     public ProjectLauncher(Window window)
     {
@@ -29,6 +36,28 @@ public sealed class ProjectLauncher
         if (_recent.Count == 0) _tab = 1;   // nothing to open yet: start on "New project"
         else _selected = _recent[0].Path;
     }
+
+    /// <summary>Creates a project with version control at once, showing how it goes (<c>--new-project ... --version-control</c>).</summary>
+    public void CreateVersioned(string location, string name, ProjectKind kind)
+    {
+        _tab = 1;
+        _newLocation = location;
+        _newName = name;
+        _newKind = kind == ProjectKind.Animation ? 1 : 0;
+        _versionControl = true;
+        StartCreating();
+    }
+
+    /// <summary>False while files are on their way to GitHub: the first attempt to close only warns.</summary>
+    public bool ConfirmExit()
+    {
+        if (_running is not { IsCompleted: false } || _closeWarned) return true;
+        _closeWarned = true;
+        return false;
+    }
+
+    /// <summary>Said in the editor's console once the chosen project is open.</summary>
+    public string? Announcement { get; private set; }
 
     /// <summary>The project to open; set when the user picked or created one.</summary>
     public ProjectPaths? Chosen { get; private set; }
@@ -42,6 +71,7 @@ public sealed class ProjectLauncher
     {
         var g = _window.Ui.Gui;
         var size = _window.Viewport;
+        if (_running is { IsCompleted: true }) FinishCreating();
         const WindowFlags background = WindowFlags.Fixed | WindowFlags.Panel | WindowFlags.NoScroll;
         if (g.Begin("LauncherBackground", new UiRect(0f, 0f, size.Width, size.Height), background)) { }
         g.End();
@@ -55,6 +85,13 @@ public sealed class ProjectLauncher
             g.TextDim("Open a project or create a new one.");
             g.Spacing(8f);
 
+            if (_running != null || _unfinished != null)
+            {
+                DrawVersionControl(g, height);
+                g.End();
+                return;
+            }
+
             _tab = g.TabBar("launchertabs", new[] { "Projects", "New project", "Join project" }, _tab, new[] { IconKind.Folder, IconKind.Plus, IconKind.Cloud });
             g.Spacing(8f);
 
@@ -65,7 +102,13 @@ public sealed class ProjectLauncher
             if (_error.Length > 0)
             {
                 g.Spacing(6f);
-                g.TextStatus(_error, error: true);
+                // What git or gh answered can be long: it scrolls instead of leaving the card
+                if (_error.Length <= 160) g.TextStatus(_error, error: true);
+                else
+                {
+                    if (g.BeginChild("launchererror", 72f)) g.TextStatus(_error, error: true);
+                    g.EndChild();
+                }
             }
         }
         g.End();
@@ -179,14 +222,82 @@ public sealed class ProjectLauncher
             g.TextWrapped("A project is a Project-<name> folder with infos.json, assets (scripts, models, textures, sounds, prefabs, shaders), " +
                           "cache and the game the editor writes when " +
                           "you press Save (generated-game).", dim: true);
-        g.Spacing(10f);
+        g.Spacing(6f);
+        g.Checkbox("Version Control", ref _versionControl);
+        if (_versionControl)
+        {
+            string repository = GitHubSetup.RepositoryName(clean);
+            g.TextWrapped("git with Git LFS, pushed to a new private GitHub repository" + (repository.Length == 0 ? "." : ": " + repository), dim: true);
+        }
+        g.Spacing(6f);
 
         if (g.Button("Create project", 200f, ButtonStyle.Primary))
         {
-            var project = ProjectPaths.Create(_newLocation, _newName, _newKind == 1 ? ProjectKind.Animation : ProjectKind.Game, out string error);
-            if (project != null) Choose(project);
-            else _error = error;
+            if (_versionControl) StartCreating();
+            else
+            {
+                var project = ProjectPaths.Create(_newLocation, _newName, _newKind == 1 ? ProjectKind.Animation : ProjectKind.Game, out string error);
+                if (project != null) Choose(project);
+                else _error = error;
+            }
         }
+    }
+
+    private void StartCreating()
+    {
+        _error = "";
+        _closeWarned = false;
+        var setup = _setup = new GitHubSetup();
+        var (location, name, kind) = (_newLocation, _newName, _newKind == 1 ? ProjectKind.Animation : ProjectKind.Game);
+        _running = Task.Run(() => setup.CreateProject(location, name, kind));   // the network must not freeze the window
+    }
+
+    private void FinishCreating()
+    {
+        var task = _running!;
+        _running = null;
+        var result = task.IsCompletedSuccessfully ? task.Result
+            : new VersionedProject(null, "Version control failed: " + task.Exception?.GetBaseException().Message);
+
+        if (result.Project == null)
+        {
+            _error = result.Error;   // nothing was created: back to the form
+            Log.Warn(result.Error);
+        }
+        else if (result.Error.Length == 0)
+        {
+            Announcement = $"Version control: the project is in the private GitHub repository {result.Repository}";
+            Choose(result.Project);
+        }
+        else
+        {
+            _unfinished = result;
+            RecentProjects.Add(result.Project);   // it stays listed even if the window is closed now
+            Log.Warn(result.Error);
+        }
+    }
+
+    private void DrawVersionControl(Gui.Gui g, float cardHeight)
+    {
+        if (_unfinished is not { Project: { } project })
+        {
+            g.TextWrapped(_setup!.Status);
+            g.TextWrapped(_closeWarned ? "Still working. Close the window again to quit anyway." : "This can take a while. The editor opens when it is done.", dim: true);
+            return;
+        }
+
+        if (g.BeginChild("versioncontrolerror", MathF.Max(120f, cardHeight - 160f)))
+            g.TextStatus(_unfinished.Error, error: true);
+        g.EndChild();
+        g.Spacing(6f);
+        if (g.Button("Open the project", 200f, ButtonStyle.Primary))
+        {
+            Announcement = _unfinished.Error;
+            _unfinished = null;
+            Choose(project);
+        }
+        g.SameLine();
+        if (g.Button("Copy the message", 180f)) _window.ClipboardString = _unfinished?.Error ?? Announcement;
     }
 
     private void OpenFolder(string folder)
@@ -215,6 +326,7 @@ public sealed class ProjectLauncher
     /// <summary>A folder dropped onto the window opens as a project.</summary>
     public void OnFileDrop(string[] files)
     {
+        if (_running != null || _unfinished != null) return;
         foreach (var file in files)
         {
             string folder = Directory.Exists(file) ? file : Path.GetDirectoryName(file) ?? file;

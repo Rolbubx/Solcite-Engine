@@ -11,8 +11,8 @@ namespace SolciteEngine.Editor;
 /// </summary>
 public sealed class VersionControl
 {
-    /// <summary>Written by Init when the project has no .gitignore yet.</summary>
-    public const string DefaultIgnore = "cache/\nbuilds/\ngenerated-game/bin/\ngenerated-game/obj/\ngenerated-game.new/\ngenerated-game.old/\n";
+    /// <summary>The .gitignore of a new project, also written by Init when a project has none.</summary>
+    public const string DefaultIgnore = "cache/\nrenders/\nbuilds/\ngenerated-game/bin/\ngenerated-game/obj/\ngenerated-game.new/\ngenerated-game.old/\n";
 
     private readonly string _root;
     private volatile bool _busy;
@@ -120,27 +120,43 @@ public sealed class VersionControl
 
     private static string Last(string output) => output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Trim() ?? "";
 
-    private (int Code, string Output) Run(params string[] args)
+    private (int Code, string Output) Run(params string[] args) => RunProcess("git", _root, TimeSpan.FromMinutes(2), args);
+
+    /// <summary>
+    /// Runs a program with its arguments as a list (no shell) and no input to wait on. Code -1: it was not found, or it
+    /// took longer than <paramref name="timeout"/> and was stopped. A null value in <paramref name="environment"/> removes the variable.
+    /// </summary>
+    internal static (int Code, string Output) RunProcess(string program, string folder, TimeSpan timeout, IReadOnlyList<string> args,
+                                                        IReadOnlyDictionary<string, string?>? environment = null)
     {
         try
         {
-            var info = new ProcessStartInfo("git")
+            var info = new ProcessStartInfo(program)
             {
-                WorkingDirectory = _root, UseShellExecute = false, CreateNoWindow = true,
+                WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
                 RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             };
             foreach (var a in args) info.ArgumentList.Add(a);
             info.Environment["GIT_TERMINAL_PROMPT"] = "0";   // fail with a message instead of waiting for a password nobody can type
+            foreach (var (name, value) in environment ?? new Dictionary<string, string?>())
+                if (value == null) info.Environment.Remove(name); else info.Environment[name] = value;
 
             using var process = Process.Start(info)!;
+            process.StandardInput.Close();
+            var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
-            string output = process.StandardOutput.ReadToEnd();
-            if (!process.WaitForExit(120_000)) { try { process.Kill(true); } catch (InvalidOperationException) { } return (-1, "git timed out."); }
-            return (process.ExitCode, output + error.Result);
+            if (!process.WaitForExit((int)timeout.TotalMilliseconds))
+            {
+                try { process.Kill(true); } catch (InvalidOperationException) { }
+                return (-1, $"{program} timed out.");
+            }
+            // A helper left running (a credential or SSH agent) can keep the pipes open: don't wait on it for ever
+            Task.WaitAll(new Task[] { output, error }, TimeSpan.FromSeconds(10));
+            return (process.ExitCode, (output.IsCompletedSuccessfully ? output.Result : "") + (error.IsCompletedSuccessfully ? error.Result : ""));
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            return (-1, "git was not found on the PATH.");
+            return (-1, $"{program} was not found on the PATH.");
         }
     }
 }
