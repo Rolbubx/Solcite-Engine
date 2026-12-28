@@ -230,4 +230,17 @@ public sealed class EncryptedProjectTests : IDisposable
         Assert.Single(Directory.GetDirectories(Path.Combine(root, "backups")));
         Assert.Contains("S_Engine/BuildSource/", File.ReadAllText(Path.Combine(root, ".gitignore")));
     }
+
+    [Fact]
+    public void TheLauncherAsksAboutAProjectToConvertOrWithoutItsKey()
+    {
+        Assert.False(ProjectLauncher.HasQuestion(_paths));
+        string root = Path.Combine(_root, "Project-Before");
+        Directory.CreateDirectory(Path.Combine(root, "assets"));
+        File.WriteAllText(Path.Combine(root, "infos.json"), "{}");
+        Assert.True(ProjectLauncher.HasQuestion(ProjectPaths.Open(root, out _)!));
+        // The key of another computer
+        File.WriteAllText(Path.Combine(_paths.Root, "infos.json"), "{\"KeyId\": \"0123456789abcdef\"}");
+        Assert.True(ProjectLauncher.HasQuestion(_paths));
+    }
 }

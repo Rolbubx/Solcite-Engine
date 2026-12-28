@@ -50,6 +50,26 @@ public sealed class ProjectLauncher
         StartCreating();
     }
 
+    /// <summary>
+    /// True when a project cannot simply be opened: its key is not on this computer, or it has the folders of an older
+    /// version and can be converted. The launcher asks, also for a project given with <c>--project</c> (Solcite Hub).
+    /// </summary>
+    public static bool HasQuestion(ProjectPaths project) => NeedsKey(project) || CanConvert(project);
+
+    private static bool NeedsKey(ProjectPaths project) =>
+        !project.IsLegacy && ProjectKeys.IdOf(project) != null && ProjectKeys.Load(project) == null;
+
+    private static bool CanConvert(ProjectPaths project) =>
+        project.IsLegacy && !project.IsEngineSandbox && ProjectConverter.Problem(project) == null;
+
+    /// <summary>Asks what <see cref="HasQuestion"/> is about, then opens the project.</summary>
+    public void Ask(ProjectPaths project)
+    {
+        _tab = 0;
+        _selected = project.Root;
+        Choose(project);
+    }
+
     /// <summary>False while files are on their way to GitHub: the first attempt to close only warns.</summary>
     public bool ConfirmExit()
     {
@@ -331,9 +351,8 @@ public sealed class ProjectLauncher
     {
         _error = "";
         _locked = _old = null;
-        // Its scenes are encrypted and this computer does not have the key yet
-        if (!project.IsLegacy && ProjectKeys.IdOf(project) != null && ProjectKeys.Load(project) == null) _locked = project;
-        else if (project.IsLegacy && !project.IsEngineSandbox && ProjectConverter.Problem(project) == null) _old = project;
+        if (NeedsKey(project)) _locked = project;
+        else if (CanConvert(project)) _old = project;
         else Chosen = project;
     }
 
