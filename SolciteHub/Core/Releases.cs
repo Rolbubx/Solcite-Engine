@@ -3,8 +3,12 @@ using System.Text.Json;
 
 namespace SolciteHub.Core;
 
-/// <summary>A release published on GitHub. <paramref name="DownloadUrl"/> is null when it has no editor package for this platform.</summary>
-public sealed record EditorRelease(string Version, string? DownloadUrl, long Size, DateTime PublishedUtc, string SourceUrl);
+/// <summary>
+/// A release published on GitHub. <paramref name="DownloadUrl"/> is null when it has no editor package for this platform,
+/// <paramref name="HubUrl"/> when it has no Hub.
+/// </summary>
+public sealed record EditorRelease(string Version, string? DownloadUrl, long Size, DateTime PublishedUtc, string SourceUrl,
+    string? HubUrl = null, long HubSize = 0);
 
 /// <summary>Lists the editor releases and installs one into the Hub's Editors folder.</summary>
 public sealed class Releases(HubPaths paths)
@@ -20,7 +24,7 @@ public sealed class Releases(HubPaths paths)
         return Parse(await response.Content.ReadAsStringAsync(), Dotnet.Platform);
     }
 
-    /// <summary>The releases, the newest version first, with their editor zip for this platform if there is one.</summary>
+    /// <summary>The releases, the newest version first, with their editor and Hub zips for this platform if there are any.</summary>
     public static List<EditorRelease> Parse(string json, string platform)
     {
         var releases = new List<EditorRelease>();
@@ -30,18 +34,24 @@ public sealed class Releases(HubPaths paths)
             if (release.GetProperty("draft").GetBoolean()) continue;
             string tag = release.GetProperty("tag_name").GetString() ?? "", version = tag.TrimStart('v');
             if (!IsSafeVersion(version)) continue;
-            string? url = null;
-            long size = 0;
+            string? url = null, hubUrl = null;
+            long size = 0, hubSize = 0;
             foreach (var asset in release.GetProperty("assets").EnumerateArray())
             {
                 string name = (asset.GetProperty("name").GetString() ?? "").ToLowerInvariant();
-                if (!name.EndsWith(".zip") || !name.Contains("editor") || !name.Contains(platform)) continue;
-                url = asset.GetProperty("browser_download_url").GetString();
-                size = asset.GetProperty("size").GetInt64();
-                break;
+                if (name == $"solcitehub-{platform}.zip")
+                {
+                    hubUrl = asset.GetProperty("browser_download_url").GetString();
+                    hubSize = asset.GetProperty("size").GetInt64();
+                }
+                else if (url == null && name.EndsWith(".zip") && name.Contains("editor") && name.Contains(platform))
+                {
+                    url = asset.GetProperty("browser_download_url").GetString();
+                    size = asset.GetProperty("size").GetInt64();
+                }
             }
             releases.Add(new EditorRelease(version, url, size, release.GetProperty("published_at").GetDateTime(),
-                $"https://github.com/{Repository}/archive/refs/tags/{tag}.zip"));
+                $"https://github.com/{Repository}/archive/refs/tags/{tag}.zip", hubUrl, hubSize));
         }
         return releases.OrderByDescending(r => EditorInstalls.ParseVersion(r.Version)).ToList();
     }

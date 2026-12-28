@@ -5,11 +5,17 @@
         Background="#1b1b1e" DragDrop.AllowDrop="True">
     <Grid ColumnDefinitions="200,*">
         <Border Background="#151517" Padding="12">
+            <DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Spacing="6">
+                <Button Name="HubUpdateButton" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
+                <TextBlock Name="HubVersion" Classes="dim" FontSize="12" HorizontalAlignment="Center" />
+            </StackPanel>
             <StackPanel Spacing="4">
                 <TextBlock Text="Solcite Hub" FontSize="18" FontWeight="Bold" Margin="14,8,0,20" />
                 <RadioButton Name="ProjectsTab" Classes="nav" GroupName="nav" Content="Projects" IsChecked="True" HorizontalAlignment="Stretch" />
                 <RadioButton Name="InstallsTab" Classes="nav" GroupName="nav" Content="Installs" HorizontalAlignment="Stretch" />
             </StackPanel>
+            </DockPanel>
         </Border>
 
         <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="24,20,24,12">

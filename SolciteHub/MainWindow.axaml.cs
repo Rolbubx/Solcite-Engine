@@ -18,6 +18,9 @@ public partial class MainWindow : Window
     private readonly Releases _releases;
     private readonly SourceBuilder _builder;
     private readonly Dotnet _dotnet;
+    private readonly SelfUpdate _selfUpdate;
+    private EditorRelease? _hubUpdate;
+    private bool _updatingHub;
 
     private List<ProjectRow> _projects = new();
     private List<EditorInstall> _installs = new();
@@ -36,6 +39,10 @@ public partial class MainWindow : Window
         _releases = new Releases(paths);
         _builder = new SourceBuilder(paths, _releases);
         _dotnet = new Dotnet(paths);
+        _selfUpdate = new SelfUpdate(paths);
+        _selfUpdate.CleanUp();
+        HubVersion.Text = $"Version {SelfUpdate.CurrentVersion}";
+        HubUpdateButton.Click += async (_, _) => await UpdateHubAsync();
 
         Search.TextChanged += (_, _) => ShowProjects();
         AddButton.Click += async (_, _) => await AddProjectAsync();
@@ -110,6 +117,7 @@ public partial class MainWindow : Window
             ReleaseStatus.Text = "No release yet.";
             ReleaseStatus.IsVisible = _available.Count == 0;
             ShowUpdate();
+            ShowHubUpdate(SelfUpdate.IsPackaged ? SelfUpdate.Newer(SelfUpdate.CurrentVersion, releases) : null);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException)
         {
@@ -360,6 +368,49 @@ public partial class MainWindow : Window
         }
         base.OnClosing(e);
     }
+
+    // ---- the Hub itself -------------------------------------------------------------------------
+
+    internal void ShowHubUpdate(EditorRelease? update)
+    {
+        if (_updatingHub) return;
+        _hubUpdate = update;
+        HubUpdateButton.IsVisible = update != null;
+        if (update == null) return;
+        HubUpdateButton.Content = $"Update Hub to {update.Version}";
+        ToolTip.SetTip(HubUpdateButton, $"Downloads Solcite Hub {update.Version}, then restarts the Hub");
+    }
+
+    internal void UpdateFailed(string error) => Say($"Could not update the Hub (close its other windows and try again): {error}", error: true);
+
+    private bool Installing => _installingDotnet || _available.Any(r => r.Busy);
+
+    /// <summary>Downloads the newer Hub, starts it and closes this one: it takes this one's place and opens again.</summary>
+    private Task UpdateHubAsync() => TryAsync(async () =>
+    {
+        if (_hubUpdate is not { } release || Environment.ProcessPath is not { } program) return;
+        if (Installing) { Say("Wait for the install to finish first.", error: true); return; }
+
+        SelfUpdate.CheckWritable(program);
+        _updatingHub = true;
+        HubUpdateButton.IsEnabled = false;
+        try
+        {
+            HubUpdateButton.Content = "Downloading...";
+            string unpacked = await _selfUpdate.DownloadAsync(release,
+                new Progress<double>(p => { if (_updatingHub) HubUpdateButton.Content = $"Downloading {p:P0}"; }));
+            // One may have started during the download: closing now would cut it off
+            if (Installing) { Say("Wait for the install to finish, then update the Hub.", error: true); return; }
+            Process.Start(SelfUpdate.ApplyStartInfo(unpacked, program, Environment.ProcessId))?.Dispose();
+            Close();
+        }
+        finally
+        {
+            _updatingHub = false;
+            HubUpdateButton.IsEnabled = true;
+            ShowHubUpdate(_hubUpdate);
+        }
+    });
 
     // ---- .NET -----------------------------------------------------------------------------------
 
