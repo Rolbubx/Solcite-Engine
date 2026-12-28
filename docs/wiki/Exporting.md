@@ -36,7 +36,8 @@ and the .NET runtime. The game runs without .NET on the player's machine.
 - It builds for **Windows x64** and **Linux x64**, from either system. macOS needs the engine's source code.
 - The first build for a platform downloads its player (about 50 MB) into the editor's `Player/` folder. After that,
   building works offline. A new version of the editor downloads its own.
-- The compilation type is not used: your scripts are compiled by .NET when the game starts, the engine already is.
+- **Compilation type** is shown, but only `ReadyToRun` can be built: the player's engine is already compiled, and .NET compiles
+  your scripts when the game starts. `Native AOT` and `Standard` need the engine's source code, and **Build game** says so.
 - A Linux game built on Windows must be made executable before it is started: `chmod +x MyGame`.
 
 ### From the engine's source code

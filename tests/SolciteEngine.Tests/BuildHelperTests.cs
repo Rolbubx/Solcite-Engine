@@ -35,6 +35,16 @@ public sealed class BuildHelperTests : IDisposable
     }
 
     [Fact]
+    public void TheInstalledEditorOnlyBuildsReadyToRun()
+    {
+        foreach (var type in Enum.GetValues<CompilationType>())
+        {
+            Assert.Null(GameBuilder.Refusal(hasSources: true, type));
+            Assert.Equal(type == CompilationType.ReadyToRun, GameBuilder.Refusal(hasSources: false, type) == null);
+        }
+    }
+
+    [Fact]
     public void ChangedSettingsReachTheSavedGame()
     {
         SaveGame();

@@ -23,6 +23,7 @@ public sealed class BuildHelper : IDisposable
         "Keeps F2 (debug window), F5 (reload shaders) and F6 (debug views). Errors give line numbers, and scripts can use #if DEBUG. Built in a folder of its own, ending in -debug.",
     };
     private static readonly string[] CompilationNames = { "ReadyToRun (trimmed single file)", "Native AOT (machine code)", "Standard (.NET required)" };
+    private static readonly string[] PlayerCompilationNames = { "ReadyToRun (ready-made player)", "Native AOT (needs the engine's source code)", "Standard (needs the engine's source code)" };
     private static readonly string[] CompilationHelp =
     {
         "A trimmed, precompiled single-file exe. Runs without .NET installed. The IL stays inside, so it can be decompiled.",
@@ -86,6 +87,11 @@ public sealed class BuildHelper : IDisposable
     private void StartBuild()
     {
         _settings.Save(_project);
+        if (GameBuilder.Refusal(_builder.HasSources, _settings.Compilation) is { } refusal)
+        {
+            End(refusal, error: true);
+            return;
+        }
         _cancelled = false;
         _message = "";
         _preparing = Task.Run(() => GameExporter.ApplyBuildSettings(_project));   // a pack can take a while
@@ -219,15 +225,23 @@ public sealed class BuildHelper : IDisposable
         }
 
         if (!_builder.HasSources)
-        {
-            g.TextWrapped("The game is made from a ready-made player and runs without .NET installed. The first build for a platform downloads its player (about 50 MB). Native AOT and macOS need the engine's source code.", dim: true);
-            return;
-        }
+            g.TextWrapped("The game is made from a ready-made player. The first build for a platform downloads its player (about 50 MB). macOS needs the engine's source code.", dim: true);
         int type = (int)_settings.Compilation;
-        if (g.Combo("Compilation type", ref type, CompilationNames))
+        if (g.Combo("Compilation type", ref type, _builder.HasSources ? CompilationNames : PlayerCompilationNames))
         {
             _settings.Compilation = (CompilationType)type;
             changed = true;
+            _message = "";   // a refusal of the earlier choice no longer holds
+        }
+        if (GameBuilder.Refusal(_builder.HasSources, _settings.Compilation) is { } refusal)
+        {
+            g.TextStatus(refusal, true);
+            return;
+        }
+        if (!_builder.HasSources)
+        {
+            g.TextWrapped("The game runs without .NET installed: the engine in the player is already compiled, and .NET compiles your scripts when the game starts.", dim: true);
+            return;
         }
         g.TextWrapped(_settings.Compilation == CompilationType.ReadyToRun && !_settings.IsOptimized
             ? "A single-file exe that runs without .NET installed. Not optimized, so it is neither trimmed nor precompiled."

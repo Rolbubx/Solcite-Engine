@@ -70,6 +70,10 @@ public sealed class GameBuilder
     /// <summary>With the engine's sources a game is built by <c>dotnet publish</c>; the installed editor has none and exports with a player.</summary>
     public bool HasSources { get; } = ProjectPaths.Locate() != null;
 
+    /// <summary>Why this editor cannot build with <paramref name="type"/>, or null. A ready-made player is ReadyToRun only.</summary>
+    public static string? Refusal(bool hasSources, CompilationType type) => hasSources || type == CompilationType.ReadyToRun ? null
+        : $"{(type == CompilationType.NativeAot ? "Native AOT" : "Standard")} needs the engine's source code: the installed editor cannot build it. Pick ReadyToRun.";
+
     /// <summary>Builds the project's saved game into <c>builds/</c> in the project. Returns why it could not start, or null.</summary>
     public string? Build(ProjectPaths project, BuildSettings settings)
     {
