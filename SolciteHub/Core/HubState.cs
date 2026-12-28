@@ -56,6 +56,9 @@ public sealed class HubState
 
     public string? DefaultInstall { get; set; }
 
+    /// <summary>The news banner the user closed (<see cref="News.Id"/>).</summary>
+    public string? ClosedNews { get; set; }
+
     public static HubState Load(HubPaths paths)
     {
         try

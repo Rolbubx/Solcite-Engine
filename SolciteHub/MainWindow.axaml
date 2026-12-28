@@ -68,7 +68,7 @@
 
         <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="24,20,24,12">
             <!-- Projects -->
-            <Grid Name="ProjectsPage" RowDefinitions="Auto,Auto,*" IsVisible="{Binding #ProjectsTab.IsChecked}">
+            <Grid Name="ProjectsPage" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding #ProjectsTab.IsChecked}">
                 <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                     <TextBlock Classes="title" Text="Projects" VerticalAlignment="Center" />
                     <TextBox Name="Search" Grid.Column="1" Width="220" Watermark="Search" VerticalContentAlignment="Center">
@@ -117,7 +117,42 @@
                     </Grid>
                 </Border>
 
-                <Grid Grid.Row="2" Margin="0,16,0,0">
+                <!-- What's new (Hub-What-New.md). Makes room for the New project form -->
+                <Panel Grid.Row="2" IsVisible="{Binding !#NewPanel.IsVisible}">
+                    <Border Name="NewsBanner" Height="168" Margin="0,16,0,0" CornerRadius="12" ClipToBounds="True" IsVisible="False"
+                            Background="#232328" BorderBrush="#2D2D34" BorderThickness="1">
+                        <Panel>
+                            <Image Name="NewsPicture" Stretch="UniformToFill" />
+                            <!-- So that the text reads on any picture -->
+                            <Border>
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                                        <GradientStop Offset="0" Color="#F2141417" />
+                                        <GradientStop Offset="0.55" Color="#C8141417" />
+                                        <GradientStop Offset="1" Color="#10141417" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                            <DockPanel Margin="18,12,150,12">
+                                <TextBlock DockPanel.Dock="Top" Text="WHAT'S NEW" Foreground="#E5B222" FontSize="11" FontWeight="Bold" />
+                                <TextBlock Name="NewsTitle" DockPanel.Dock="Top" FontSize="19" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,1,0,5" />
+                                <Button Name="NewsLink" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Padding="12,4" FontSize="12" Margin="0,4,0,0" />
+                                <ItemsControl Name="NewsLines">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontSize="12" Opacity="0.85" TextTrimming="CharacterEllipsis" Margin="0,0,0,1" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DockPanel>
+                            <Button Name="CloseNewsButton" Content="✕" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
+                                    Background="#C00C0C0E" Padding="9,4" FontSize="12" ToolTip.Tip="Hide until the next news"
+                                    AutomationProperties.Name="Close the news" />
+                        </Panel>
+                    </Border>
+                </Panel>
+
+                <Grid Grid.Row="3" Margin="0,16,0,0">
                     <TextBlock Name="NoMatch" Classes="dim" Text="No project matches your search." HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <ScrollViewer Padding="0,2,14,0">
                         <ItemsControl Name="ProjectList">

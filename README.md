@@ -287,6 +287,7 @@ Unzip it and run `SolciteHub`.
 - **Installs:** download editor versions from the releases, keep several side by side, pick a default and uninstall the ones
   you no longer want. When a newer release is out, **Update** installs it in place of your newest version. Editors you installed with the MSI or the downloader are found too.
 - **Updates itself:** when a release has a newer Hub, **Update Hub** (bottom left) downloads it and restarts the Hub.
+- **What's new:** a banner shows the news of [Hub-What-New.md](Hub-What-New.md), read from the main branch.
 - **Build from source:** or let the Hub download the source code of a version and compile it on your computer. This also works
   for versions without a ready-made package for your system.
 - **.NET included:** when .NET is missing (the runtime to open an editor, the SDK to compile one), the Hub offers to install it

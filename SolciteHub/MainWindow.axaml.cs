@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using SolciteHub.Core;
@@ -21,6 +22,7 @@ public partial class MainWindow : Window
     private readonly SelfUpdate _selfUpdate;
     private EditorRelease? _hubUpdate;
     private bool _updatingHub;
+    private News? _news;
 
     private List<ProjectRow> _projects = new();
     private List<EditorInstall> _installs = new();
@@ -53,8 +55,10 @@ public partial class MainWindow : Window
         CreateButton.Click += async (_, _) => await CreateProjectAsync();
         HideLogButton.Click += (_, _) => LogPanel.IsVisible = false;
         LocateButton.Click += async (_, _) => await LocateInstallAsync();
-        RefreshButton.Click += async (_, _) => { Reload(); await LoadReleasesAsync(); };
+        RefreshButton.Click += async (_, _) => { Reload(); await Task.WhenAll(LoadReleasesAsync(), LoadNewsAsync()); };
         UpdateButton.Click += async (_, _) => await UpdateAsync();
+        NewsLink.Click += (_, _) => OpenNewsLink();
+        CloseNewsButton.Click += (_, _) => CloseNews();
         AddHandler(DragDrop.DropEvent, OnDrop);
 
         string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
@@ -65,6 +69,7 @@ public partial class MainWindow : Window
         // Back from the editor: new pictures, versions and projects
         Activated += (_, _) => Reload();
         Opened += async (_, _) => await LoadReleasesAsync();
+        Opened += async (_, _) => await LoadNewsAsync();
     }
 
     // ---- lists ----------------------------------------------------------------------------------
@@ -129,6 +134,53 @@ public partial class MainWindow : Window
             ReleaseStatus.Text = $"Could not get the releases: {e.Message}";
         }
     }
+
+    // ---- what's new -----------------------------------------------------------------------------
+
+    /// <summary>The banner is a bonus: offline, or without the file, the Hub just has none.</summary>
+    private async Task LoadNewsAsync()
+    {
+        News? news;
+        try { news = await WhatsNew.FetchAsync(); }
+        catch (Exception e) when (IsExpected(e)) { return; }
+        ShowNews(news);
+        if (news?.Picture == null || !NewsBanner.IsVisible) return;
+        try { ShowNewsPicture(news, await WhatsNew.FetchPictureAsync(news.Picture)); }
+        catch (Exception e) when (IsExpected(e)) { }
+    }
+
+    internal void ShowNews(News? news)
+    {
+        if (news?.Id != _news?.Id) NewsPicture.Source = null;
+        _news = news;
+        NewsBanner.IsVisible = news != null && news.Id != _state.ClosedNews;
+        if (news == null) return;
+        NewsTitle.Text = news.Title;
+        NewsLines.ItemsSource = news.Lines;
+        NewsLink.IsVisible = news.Link != null;
+        NewsLink.Content = news.LinkText;
+        ToolTip.SetTip(NewsLink, news.Link?.ToString());
+    }
+
+    internal void ShowNewsPicture(News news, byte[] data)
+    {
+        if (news.Id != _news?.Id) return;   // newer news arrived while this one was downloading
+        // A damaged or unknown format throws all sorts of things: the banner stays without its picture
+        try { NewsPicture.Source = Bitmap.DecodeToWidth(new MemoryStream(data), 1600); }
+        catch (Exception) { }
+    }
+
+    private void OpenNewsLink() => Try(() =>
+    {
+        if (_news?.Link is { } link) Process.Start(new ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+    });
+
+    private void CloseNews() => Try(() =>
+    {
+        NewsBanner.IsVisible = false;
+        _state.ClosedNews = _news?.Id;
+        _state.Save(_paths);
+    });
 
     // ---- projects -------------------------------------------------------------------------------
 
