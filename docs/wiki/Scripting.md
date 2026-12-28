@@ -62,6 +62,10 @@ blocks by name rather than keeping their addresses in global variables.
 **API.** `sol_rotate_x / y / z`, `sol_translate`, `sol_get_position`, `sol_set_position`, `sol_log`, `sol_warn`,
 `sol_error`.
 
+**Older versions.** Every time a `.c` or `.h` file changes, the editor keeps a copy in the project's `backups/C`
+folder (the last 100 per file). With the file open, **Versions** puts one back in the editor: save to keep it, or Undo.
+When a changed C script is reloaded, unsaved scene edits are saved first (with Auto-save on).
+
 **Good to know.**
 
 - The editor compiles with [Zig](https://ziglang.org) (`SOLCITE_ZIG`, or one on the PATH), else with Visual Studio

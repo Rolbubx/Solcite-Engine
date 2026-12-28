@@ -208,6 +208,7 @@ public sealed class ScriptWorkspace : IDisposable
     public ScriptCompileResult Compile()
     {
         var files = Files.ToList();
+        KeepCFiles();
         ScriptCompileResult result;
         try
         {
@@ -222,6 +223,15 @@ public sealed class ScriptWorkspace : IDisposable
         if (result.Success) Types = result.ScriptTypes.OrderBy(t => t.Name).ToList();
         if (result.Success && _paths is { IsLegacy: false } && result.Image is { } image) KeepCompiled(image);
         return result;
+    }
+
+    /// <summary>A version of every C file as it is now, before anything is done with it (<see cref="CBackups"/>).</summary>
+    internal void KeepCFiles()
+    {
+        if (_paths == null) return;
+        foreach (var folder in _paths.ScriptFolders.Where(Directory.Exists))
+            foreach (var file in Directory.EnumerateFiles(folder).Where(CBackups.Covers))
+                CBackups.Keep(_paths, file);
     }
 
     /// <summary>The C files first, each into its library, then the C# ones with a class per C file.</summary>
@@ -287,6 +297,7 @@ public sealed class ScriptWorkspace : IDisposable
 
         Directory.CreateDirectory(folder);
         File.WriteAllText(file, (extension == ".c" ? CTemplate : Template).Replace("{NAME}", name));
+        CBackups.Keep(_paths, file);
         return file;
     }
 

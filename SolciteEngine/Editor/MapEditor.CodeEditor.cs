@@ -85,7 +85,9 @@ public sealed partial class MapEditor
     {
         try
         {
+            CBackups.Keep(Paths, document.Path);   // what another program may have written since the last version
             File.WriteAllText(document.Path, document.Buffer.Text, new System.Text.UTF8Encoding(document.Bom));
+            CBackups.Keep(Paths, document.Path);
             document.Written = File.GetLastWriteTimeUtc(document.Path);
             document.Buffer.MarkSaved();
             document.ChangedOnDisk = false;
@@ -195,6 +197,7 @@ public sealed partial class MapEditor
             g.SameLine();
             if (g.Button("External##code", 72f)) OpenExternally(document.Path);
             g.Tooltip($"Open this file in {DescribeEditor()} (Settings > Script editor).");
+            if (CBackups.Covers(document.Path)) DrawVersions(document);
             if (document.ChangedOnDisk)
             {
                 g.SameLine();
@@ -226,6 +229,36 @@ public sealed partial class MapEditor
             if (close) CloseDocument(document);
         }
         g.End();
+    }
+
+    /// <summary>The older versions of a C file: choosing one puts its text in the editor, for Undo to take back.</summary>
+    private void DrawVersions(CodeDocument document)
+    {
+        var g = G;
+        g.SameLine();
+        if (g.Button("Versions##code", 80f)) g.TogglePopup("##cversions", g.LastItemRect);
+        g.Tooltip("Older versions of this file, one per change (kept in the project's backups folder).");
+        if (!g.BeginPopup("##cversions", 260f, 340f)) return;
+        var versions = CBackups.Versions(Paths, document.Path);
+        if (versions.Count == 0) g.TextWrapped("No older version yet.", dim: true);
+        foreach (var (time, file) in versions)
+            if (g.MenuItem($"{time:yyyy-MM-dd HH:mm:ss}##{file}")) RestoreVersion(document, file);
+        g.EndPopup();
+    }
+
+    private void RestoreVersion(CodeDocument document, string version)
+    {
+        try
+        {
+            string text = File.ReadAllText(version);
+            document.Buffer.SelectAll();
+            document.Buffer.Insert(text);
+            Say($"{document.Name}: this is an older version. Save file (Ctrl+S) to keep it, or Undo to go back.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Say($"Cannot read that version: {e.Message}", error: true);
+        }
     }
 
     // ---- autocomplete ----------------------------------------------------------------------------

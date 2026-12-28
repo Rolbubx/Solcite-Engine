@@ -282,3 +282,51 @@ public sealed class CParameterAndMemoryTests : IDisposable
         Assert.Null(memory.Overruns());
     }
 }
+
+public sealed class CBackupsTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "solcite-c-" + Guid.NewGuid().ToString("N"));
+    private readonly ProjectPaths _project;
+
+    public CBackupsTests() => _project = ProjectPaths.Create(_root, "C", out _)!;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    [Fact]
+    public void EveryChangeOfACFileKeepsAVersion()
+    {
+        Directory.CreateDirectory(_project.Scripts);
+        string file = Path.Combine(_project.Scripts, "A.c");
+        foreach (var text in new[] { "int one;", "int one;", "int two;", "int one;" })
+        {
+            File.WriteAllText(file, text);
+            CBackups.Keep(_project, file);
+        }
+        Assert.Equal(new[] { "int one;", "int two;", "int one;" }, CBackups.Versions(_project, file).Select(v => File.ReadAllText(v.File)));
+
+        for (int i = 0; i < CBackups.Kept + 5; i++)
+        {
+            File.WriteAllText(file, $"int v{i};");
+            CBackups.Keep(_project, file);
+        }
+        var versions = CBackups.Versions(_project, file);
+        Assert.Equal(CBackups.Kept, versions.Count);
+        Assert.Equal($"int v{CBackups.Kept + 4};", File.ReadAllText(versions[0].File));
+    }
+
+    [Fact]
+    public void CompilingKeepsTheCFilesEvenBrokenOnesAndNotTheOthers()
+    {
+        Directory.CreateDirectory(_project.Scripts);
+        string broken = Path.Combine(_project.Scripts, "Broken.c"), header = Path.Combine(_project.Scripts, "common.h");
+        string other = Path.Combine(_project.Scripts, "B.cs");
+        File.WriteAllText(broken, "SOL_PARAMS( float");
+        File.WriteAllText(header, "#define N 1");
+        File.WriteAllText(other, "class B { }");
+        using var workspace = new ScriptWorkspace(_project);
+        Assert.False(workspace.Compile().Success);
+        Assert.Single(CBackups.Versions(_project, broken));
+        Assert.Single(CBackups.Versions(_project, header));
+        Assert.Empty(CBackups.Versions(_project, other));
+    }
+}

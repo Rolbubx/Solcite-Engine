@@ -27,6 +27,15 @@ public sealed partial class MapEditor
         // a project in the older format is converted by a Save of the user's own, not behind their back
         !(File.Exists(Paths.GeneratedGameFile) && !File.Exists(Paths.SceneList));
 
+    /// <summary>
+    /// Saves the scenes before changed C code is loaded, when they have unsaved edits: that code can close the editor.
+    /// </summary>
+    private void SaveScenesBeforeC()
+    {
+        CommitHistory();
+        if (_autoSave.Edited && Scripts.Files.Any(ScriptWorkspace.IsC) && CanAutoSave() && !WriteGame(automatic: true)) _autoSave.Failed();
+    }
+
     private void AutoSave()
     {
         bool ok = true;

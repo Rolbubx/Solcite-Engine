@@ -168,7 +168,11 @@ public sealed partial class MapEditor
                 if (g.IconTextButton(IconKind.Plus, "New script", 0f, ButtonStyle.Primary)) CreateScript();
                 g.Tooltip("A C# script. End the name with .c for a script in C.");
                 g.SameLine();
-                if (g.IconTextButton(IconKind.Refresh, "Recompile")) CompileScripts(announceSuccess: true);
+                if (g.IconTextButton(IconKind.Refresh, "Recompile"))
+                {
+                    SaveScenesBeforeC();
+                    CompileScripts(announceSuccess: true);
+                }
                 g.SameLine();
                 if (g.IconButton(IconKind.Folder, "openproject")) OpenInEditor(Paths.Scripts);
                 g.Tooltip($"Open project in editor ({DescribeEditor()})");

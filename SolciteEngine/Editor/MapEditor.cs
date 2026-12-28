@@ -901,6 +901,7 @@ public sealed partial class MapEditor : IDisposable
 
         _recompilePending = false;
         Say("A script file changed: recompiling...");
+        SaveScenesBeforeC();
         CompileScripts(announceSuccess: true);
     }
 
