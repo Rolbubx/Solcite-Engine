@@ -129,3 +129,156 @@ public sealed class CScriptTests : IDisposable
         Assert.True(clock.Tick(2f, busy: false, unsavedFiles: false, minutes: 5));
     }
 }
+
+/// <summary><c>SOL_PARAMS</c> and <c>SOL_MEM</c>.</summary>
+public sealed class CParameterAndMemoryTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "solcite-c-" + Guid.NewGuid().ToString("N"));
+    private readonly ProjectPaths _project;
+
+    public CParameterAndMemoryTests() => _project = ProjectPaths.Create(_root, "C", out _)!;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Windows keeps a loaded library */ }
+    }
+
+    private Type Compile(ScriptWorkspace workspace, string name, string text)
+    {
+        Directory.CreateDirectory(_project.Scripts);
+        File.WriteAllText(Path.Combine(_project.Scripts, name + ".c"), text);
+        var result = workspace.Compile();
+        Assert.True(result.Success, string.Join('\n', result.Errors));
+        return Assert.Single(workspace.Types, t => t.Name == name);
+    }
+
+    private static GameObject Box() => new(Primitives.Cube(1f), OpenTK.Mathematics.Vector3.Zero);
+
+    [Fact]
+    public void TheParametersBlockBecomesPlainCWithItsLinesKept()
+    {
+        var (code, parameters, errors) = CSource.Read("/p/A.c", """
+            // SOL_PARAMS( in a comment is not one
+            SOL_PARAMS(
+                float speed = 5.0f, turn;   // a ')' here; changes nothing
+                SOL_PRIV sol_vec3 home = { 1, 2, 3 };
+            )
+            int shared;
+            """);
+        Assert.Empty(errors);
+        Assert.Equal(new[] { new CParameter("float", "speed", false), new CParameter("float", "turn", false), new CParameter("sol_vec3", "home", true) }, parameters);
+        var lines = code.Split('\n');
+        Assert.StartsWith("#line 1 ", lines[0]);
+        Assert.Equal("int shared;", lines[6]);
+        Assert.Contains("sol_vec3 home = { 1, 2, 3 };", lines[4]);
+        Assert.DoesNotContain("SOL_PRIV", lines[4]);
+    }
+
+    [Theory]
+    [InlineData("SOL_PARAMS(\n double d;\n)", "A.c(2,1): a parameter is written")]
+    [InlineData("SOL_PARAMS(\n float a[3];\n)", "arrays and pointers")]
+    [InlineData("SOL_PARAMS(\n float Enabled;\n)", "a name the engine uses")]
+    [InlineData("SOL_PARAMS(\n float a\n)", "a ';' is missing")]
+    [InlineData("SOL_PARAMS( float a;", "never closed")]
+    public void AWrongParameterSaysWhereAndWhy(string text, string expected) =>
+        Assert.Contains(expected, Assert.Single(CSource.Read("A.c", text).Errors));
+
+    [CCompilerFact]
+    public void EachObjectHasItsOwnParameters()
+    {
+        using var workspace = new ScriptWorkspace(_project);
+        var type = Compile(workspace, "Mover", """
+            #define START 2
+            SOL_PARAMS(
+                float speed = START * 2.5f;
+                int steps = 3;
+                bool back = false;
+                sol_vec3 way = { 1.0f, 0.0f, 0.0f };
+                SOL_PRIV float travelled;
+            )
+            void SOL_ON_UPDATE(float dt)
+            {
+                travelled += speed * dt;
+                if (back) way.x = -1.0f;
+                sol_set_position(SOL_SELF, way.x * travelled, (float)steps, 0.0f);
+                steps++;
+            }
+            """);
+        var first = Box();
+        var second = Box();
+        var one = first.AddScript(type);
+        var two = second.AddScript(type);
+        Assert.Equal(new[] { "back", "speed", "steps", "way" }, ParameterAccess.Describe(one).Select(p => p.Name).Where(n => n != "Enabled"));
+        Assert.Equal(5f, ParameterAccess.Get(one, "speed"));
+        Assert.True(ParameterAccess.TrySet(two, "speed", 1f));
+        Assert.True(ParameterAccess.TrySet(two, "back", true));
+
+        for (int i = 0; i < 2; i++) { first.Update(1f); second.Update(1f); }
+
+        Assert.Equal(new OpenTK.Mathematics.Vector3(10f, 4f, 0f), first.Position);
+        Assert.Equal(new OpenTK.Mathematics.Vector3(-2f, 4f, 0f), second.Position);
+        Assert.Equal(5, ParameterAccess.Get(one, "steps"));
+        Assert.Equal(new OpenTK.Mathematics.Vector3(-1f, 0f, 0f), ParameterAccess.Get(two, "way"));
+    }
+
+    [CCompilerFact]
+    public void MemoryIsPerObjectNamedAndBounded()
+    {
+        using var workspace = new ScriptWorkspace(_project);
+        var type = Compile(workspace, "Keeper", """
+            SOL_MIN_REQ_MEM(SOL_KB(100))
+            SOL_PARAMS( int count; int size; int used; int refused; )
+
+            void SOL_ON_LOAD()
+            {
+                int* kept = SOL_MEM_ALLOC(sizeof(int), 4, "kept");
+                *kept = 0;
+                size = (int)SOL_MEM.size;
+                refused = SOL_MEM_ALLOC(SOL_KB(200), 0, "huge") == NULL;
+                SOL_MEM_ALLOC(64, 0, "gone");
+                SOL_MEM_FREE("gone");
+            }
+
+            void SOL_ON_UPDATE(float dt)
+            {
+                int* kept = SOL_MEM_ALLOC(sizeof(int), 4, "kept");   // the same block again
+                count = ++*kept;
+                used = (int)SOL_MEM.used;
+                if (count == 2) ((char*)SOL_MEM_GET("kept"))[8] = 1;   // one byte too far
+            }
+            """);
+        var first = Box();
+        var second = Box();
+        var one = first.AddScript(type);
+        var two = second.AddScript(type);
+        long before = Log.LastId;
+        first.Update(1f);
+        first.Update(1f);
+        second.Update(1f);
+
+        Assert.Equal(2, ParameterAccess.Get(one, "count"));
+        Assert.Equal(1, ParameterAccess.Get(two, "count"));
+        Assert.Equal(100 * 1024, ParameterAccess.Get(one, "size"));
+        Assert.Equal(8, ParameterAccess.Get(one, "used"));
+        Assert.Equal(1, ParameterAccess.Get(one, "refused"));
+        var errors = Log.Recent(50, before, Log.Severity("ERROR")).Select(e => e.Message).ToList();
+        Assert.Contains(errors, e => e.Contains("no room for \"huge\""));
+        Assert.Single(errors, e => e.Contains("past the end of its block \"kept\""));
+    }
+
+    [Fact]
+    public void ASmallRequestGetsTheEngineMinimumAndFreedRoomIsUsedAgain()
+    {
+        using var memory = new CMemory(10);
+        Assert.Equal(CMemory.Minimum, memory.Size);
+        nint a = memory.Allocate("a", 100, out _), b = memory.Allocate("b", 100, out _);
+        Assert.True(a != 0 && b > a);
+        Assert.True(memory.Free("a"));
+        Assert.Equal(a, memory.Allocate("c", 50, out _));
+        Assert.Equal(150, memory.Used);
+        Assert.Equal(0, memory.Allocate("b", 200, out var problem));
+        Assert.Contains("already has 100 bytes", problem);
+        Assert.Null(memory.Overruns());
+    }
+}

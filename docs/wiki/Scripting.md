@@ -23,21 +23,50 @@ Self.AddScript(new Buoyancy { Density = 0.3f });
 
 ## Scripts in C
 
-A file ending in `.c` is a script too: type `Door.c` in **New script**, then add it like any other. This first version
-has two hooks and a small API, declared in `solcite.h` (the editor includes it for you):
+A file ending in `.c` is a script too: type `Door.c` in **New script**, then add it like any other. `solcite.h`
+declares the API (the editor includes it for you).
 
 ```c
-void SOL_ON_LOAD(void) { sol_log("ready"); }                       // once, like OnStart
+SOL_MIN_REQ_MEM(SOL_MB(1))             // the memory each object gets (at least 64 KB)
 
-void SOL_ON_UPDATE(float dt) { sol_rotate_y(SOL_SELF, 45.0f * dt); } // every frame
+SOL_PARAMS(
+    float speed = 45.0f;               // in the Inspector, saved with the scene
+    int   count = 16;
+    SOL_PRIV float timer = 0.0f;       // hidden, still one per object
+)
+
+typedef struct { float x, y, z; } Point;
+
+void SOL_ON_LOAD(void)                 // once, like OnStart
+{
+    SOL_MEM_ALLOC(sizeof(Point) * count, 0, "points");
+}
+
+void SOL_ON_UPDATE(float dt)           // every frame
+{
+    Point* points = SOL_MEM_GET("points");
+    timer += dt;
+    sol_rotate_y(SOL_SELF, speed * dt);
+}
 ```
 
-`sol_rotate_x / y / z`, `sol_translate`, `sol_get_position`, `sol_set_position`, `sol_log`, `sol_warn`, `sol_error`.
+**Parameters.** `float`, `int`, `bool`, `sol_vec2`, `sol_vec3`, `sol_vec4` and `sol_color`. Each object has its own
+values. A global variable outside `SOL_PARAMS` is plain C: one for all the objects.
 
-- A global variable is shared by every object that has the script. Parameters in the Inspector are not there yet.
+**Memory.** `SOL_MEM_ALLOC(size, plus, name)` gives `size + plus` bytes full of zeros; the same name gives the same
+block again. `SOL_MEM_GET(name)` finds it, `SOL_MEM_FREE(name)` gives it back, and `SOL_MEM.size` and `SOL_MEM.used`
+say how full it is. With no room left you get `NULL` and the Console says why. It also says when a script wrote just
+past a block. Each object has its own memory, freed with it, and empty again after Play or a recompile: ask for your
+blocks by name rather than keeping their addresses in global variables.
+
+**API.** `sol_rotate_x / y / z`, `sol_translate`, `sol_get_position`, `sol_set_position`, `sol_log`, `sol_warn`,
+`sol_error`.
+
+**Good to know.**
+
 - The editor compiles with [Zig](https://ziglang.org) (`SOLCITE_ZIG`, or one on the PATH), else with Visual Studio
   ("Desktop development with C++"). With neither, it downloads Zig the first time (about 80 MB).
-- A memory error in C (a bad pointer, an array overrun) closes the editor or the game.
+- A memory error in C (a bad pointer, a large overrun) closes the editor or the game.
 - C scripts run in the editor only: a built game does not have them yet.
 
 ## Auto-save

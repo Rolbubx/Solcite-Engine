@@ -15,10 +15,38 @@
 #endif
 
 typedef int32_t sol_object;
+typedef struct { float x, y; } sol_vec2;
 typedef struct { float x, y, z; } sol_vec3;
+typedef struct { float x, y, z, w; } sol_vec4;
+typedef struct { float r, g, b, a; } sol_color;
 
 // The object the script is on.
 #define SOL_SELF ((sol_object)0)
+
+// ---- parameters ----
+
+// SOL_PARAMS( float speed = 5.0f; SOL_PRIV float timer = 0.0f; )
+// Each object has its own values; they show in the Inspector and are saved, except the SOL_PRIV ones.
+// The engine reads the block before compiling, so these two are only here for other tools (an IDE, clangd).
+#define SOL_PARAMS(...) __VA_ARGS__
+#define SOL_PRIV
+
+// ---- memory ----
+
+#define SOL_KB(n) ((uint64_t)(n) * 1024u)
+#define SOL_MB(n) ((uint64_t)(n) * 1024u * 1024u)
+
+// SOL_MIN_REQ_MEM(SOL_MB(1)) at the top of the file: the bytes of SOL_MEM each object gets (at least 64 KB).
+#define SOL_MIN_REQ_MEM(bytes) SOL_EXPORT const uint64_t sol__required_memory = (bytes);
+
+// The object's memory: where it is, its size, and how much of it is allocated.
+typedef struct { uint8_t* data; uint64_t size; uint64_t used; } sol_memory;
+extern sol_memory SOL_MEM;
+
+// size + plus bytes under a name, full of zeros. The same name gives the same block again. NULL when there is no room.
+#define SOL_MEM_ALLOC(size, plus, name) sol__api->mem_alloc((name), (int64_t)(size) + (int64_t)(plus))
+#define SOL_MEM_GET(name) sol__api->mem_get(name)
+#define SOL_MEM_FREE(name) sol__api->mem_free(name)
 
 // ---- the hooks your script can define (all optional) ----
 
@@ -35,6 +63,9 @@ typedef struct {
     void (*translate)(sol_object object, float x, float y, float z);
     void (*get_position)(sol_object object, sol_vec3* position);
     void (*set_position)(sol_object object, float x, float y, float z);
+    void* (*mem_alloc)(const char* name, int64_t size);
+    void* (*mem_get)(const char* name);
+    void (*mem_free)(const char* name);
 } sol__api_table;
 
 extern const sol__api_table* sol__api;

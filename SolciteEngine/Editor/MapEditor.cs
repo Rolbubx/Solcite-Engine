@@ -815,12 +815,13 @@ public sealed partial class MapEditor : IDisposable
     /// <summary>The writing part of Save: the scenes and the game. An auto-save says it in one line.</summary>
     private bool WriteGame(bool automatic)
     {
+        if (Paths == null) return false;
         try
         {
             Scene.Volume.CaptureFrom(_window.Renderer.Post);   // the open scene's post-processing as it is now
             var result = new Export.GameExporter(_scenes, Paths, _window.GameUi).Generate();
             _autoSave.Saved();
-            if (!Paths!.IsLegacy) new VersionControl(Paths.Root).WriteInfo(Paths.VersionControlFile);
+            if (!Paths.IsLegacy) new VersionControl(Paths.Root).WriteInfo(Paths.VersionControlFile);
             if (automatic)
             {
                 Say("Auto-saved.");

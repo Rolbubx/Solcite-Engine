@@ -9,7 +9,10 @@ using System.Text.RegularExpressions;
 namespace SolciteEngine.Editor;
 
 /// <summary>The result of compiling one C script: the library, or the errors. Neither while there is no compiler yet.</summary>
-public sealed record CBuild(string Library, IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings);
+public sealed record CBuild(string Library, IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings)
+{
+    public IReadOnlyList<CParameter> Parameters { get; init; } = Array.Empty<CParameter>();
+}
 
 /// <summary>
 /// Compiles the C scripts (<c>*.c</c>) into native libraries. It uses Zig as a C compiler (SOLCITE_ZIG, the copy the
@@ -55,6 +58,24 @@ public sealed partial class CCompiler
     public CBuild Compile(string source, string folder)
     {
         string name = Path.GetFileNameWithoutExtension(source);
+        string prepared;
+        List<CParameter> parameters;
+        try
+        {
+            List<string> problems;
+            (prepared, parameters, problems) = CSource.Read(source, File.ReadAllText(source));
+            if (problems.Count > 0) return new CBuild("", problems, Array.Empty<string>());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new CBuild("", new[] { $"{name}.c(1,1): could not be read: {e.Message}" }, Array.Empty<string>());
+        }
+        return Build(source, prepared, folder) with { Parameters = parameters };
+    }
+
+    private CBuild Build(string source, string text, string folder)
+    {
+        string name = Path.GetFileNameWithoutExtension(source);
         if (_find() is not { } tool)
         {
             StartDownload();
@@ -73,18 +94,23 @@ public sealed partial class CCompiler
             WriteIfChanged(header, Resource("solcite.h"));
             WriteIfChanged(runtime, Resource("solcite_runtime.c"));
 
-            var inputs = new[] { source, header, runtime }.Concat(Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(source))!, "*.h"));
+            string scripts = Path.GetDirectoryName(Path.GetFullPath(source))!;
+            var inputs = new[] { header, runtime }.Concat(Directory.EnumerateFiles(scripts, "*.h"));
             var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             hash.AppendData(Encoding.UTF8.GetBytes(tool.Path));
+            hash.AppendData(Encoding.UTF8.GetBytes(text));
             foreach (var input in inputs) hash.AppendData(File.ReadAllBytes(input));
             string extension = OperatingSystem.IsWindows() ? ".dll" : OperatingSystem.IsMacOS() ? ".dylib" : ".so";
             string library = Path.GetFullPath(Path.Combine(folder, $"{name}-{Convert.ToHexString(hash.GetHashAndReset())[..16]}{extension}"));
             if (File.Exists(library)) return new CBuild(library, Array.Empty<string>(), Array.Empty<string>());
 
+            string prepared = Path.GetFullPath(Path.Combine(folder, "src", name + ".c"));
+            Directory.CreateDirectory(Path.GetDirectoryName(prepared)!);
+            File.WriteAllText(prepared, text);
             string building = library + ".new" + extension;
             var command = tool.IsVisualStudio
-                ? VisualStudioCommand(tool.Path, Path.GetFullPath(source), runtime, include, building, Path.Combine(folder, "obj", name))
-                : ZigCommand(tool.Path, Path.GetFullPath(source), runtime, include, building, folder);
+                ? VisualStudioCommand(tool.Path, prepared, runtime, include, scripts, building, Path.Combine(folder, "obj", name))
+                : ZigCommand(tool.Path, prepared, runtime, include, scripts, building, folder);
             var (code, output) = Run(command);
             var diagnostics = Diagnostics(output).ToList();
             var errors = diagnostics.Where(d => d.IsError).Select(d => d.Text).ToList();
@@ -103,22 +129,22 @@ public sealed partial class CCompiler
         }
     }
 
-    private static ProcessStartInfo ZigCommand(string zig, string source, string runtime, string include, string output, string folder)
+    private static ProcessStartInfo ZigCommand(string zig, string source, string runtime, string include, string scripts, string output, string folder)
     {
         var info = new ProcessStartInfo(zig);
-        foreach (var argument in new[] { "cc", "-shared", "-O2", "-std=c11", "-fno-sanitize=undefined", "-I" + include, "-include", "solcite.h", source, runtime, "-o", output })
+        foreach (var argument in new[] { "cc", "-shared", "-O2", "-std=c11", "-fno-sanitize=undefined", "-I" + include, "-I" + scripts, "-include", "solcite.h", source, runtime, "-o", output })
             info.ArgumentList.Add(argument);
         if (!OperatingSystem.IsWindows()) { info.ArgumentList.Add("-fPIC"); info.ArgumentList.Add("-lm"); }
         info.Environment["ZIG_LOCAL_CACHE_DIR"] = Path.GetFullPath(Path.Combine(folder, "zig-cache"));
         return info;
     }
 
-    internal static ProcessStartInfo VisualStudioCommand(string vcvars, string source, string runtime, string include, string output, string objects)
+    internal static ProcessStartInfo VisualStudioCommand(string vcvars, string source, string runtime, string include, string scripts, string output, string objects)
     {
         Directory.CreateDirectory(objects);
         // /Fo and /Fe keep every file Visual Studio writes out of the project's scripts folder
         return new ProcessStartInfo("cmd.exe",
-            $"/d /s /c \"call \"{vcvars}\" >nul && cl /nologo /utf-8 /std:c11 /O2 /MT /LD /I\"{include}\" /FIsolcite.h " +
+            $"/d /s /c \"call \"{vcvars}\" >nul && cl /nologo /utf-8 /std:c11 /O2 /MT /LD /I\"{include}\" /I\"{scripts}\" /FIsolcite.h " +
             $"\"{source}\" \"{runtime}\" /Fo\"{objects.TrimEnd('\\', '/')}/\" /Fe\"{output}\" /link /IMPLIB:\"{Path.Combine(objects, "script.lib")}\"\"");
     }
 

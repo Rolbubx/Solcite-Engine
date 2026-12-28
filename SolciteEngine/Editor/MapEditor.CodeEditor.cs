@@ -347,7 +347,7 @@ public sealed partial class MapEditor
             if (file.Equals(document.Path, StringComparison.OrdinalIgnoreCase)) continue;
             var open = _documents.FirstOrDefault(d => d.Path.Equals(file, StringComparison.OrdinalIgnoreCase));
             // a C script is a class of its name to the C# ones
-            try { others.Add((Path.GetFileName(file), ScriptWorkspace.IsC(file) ? ScriptWorkspace.CStub(file, "") : open?.Buffer.Text ?? File.ReadAllText(file))); }
+            try { others.Add((Path.GetFileName(file), ScriptWorkspace.IsC(file) ? ScriptWorkspace.CStub(file, "", CSource.Read(file, open?.Buffer.Text ?? File.ReadAllText(file)).Parameters) : open?.Buffer.Text ?? File.ReadAllText(file))); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         string name = document.Name;

@@ -33,6 +33,10 @@ public sealed class ScriptWorkspace : IDisposable
     private const string CTemplate = """
         // Runs on every object it is added to. The API is the sol_... functions of solcite.h.
 
+        SOL_PARAMS(
+            float speed = 45.0f;   // in the Inspector: degrees per second
+        )
+
         void SOL_ON_LOAD(void)
         {
             sol_log("{NAME} loaded");
@@ -40,7 +44,7 @@ public sealed class ScriptWorkspace : IDisposable
 
         void SOL_ON_UPDATE(float dt)
         {
-            sol_rotate_y(SOL_SELF, 45.0f * dt); // degrees
+            sol_rotate_y(SOL_SELF, speed * dt);
         }
 
         """;
@@ -133,10 +137,34 @@ public sealed class ScriptWorkspace : IDisposable
 
     internal static bool IsC(string file) => file.EndsWith(".c", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The class that stands for the C script <paramref name="file"/> in the compiled scripts.</summary>
-    internal static string CStub(string file, string library) =>
-        $"public sealed class {Path.GetFileNameWithoutExtension(file)} : SolciteEngine.Scripting.CScript " +
-        $"{{ protected override string Library => @\"{library.Replace("\"", "\"\"")}\"; }}";
+    /// <summary>
+    /// The class that stands for the C script <paramref name="file"/> in the compiled scripts: a field per parameter, so
+    /// that the Inspector, the scenes and the prefabs take it like a C# script.
+    /// </summary>
+    internal static string CStub(string file, string library, IReadOnlyList<CParameter>? parameters = null)
+    {
+        parameters ??= Array.Empty<CParameter>();
+        var code = new System.Text.StringBuilder();
+        string name = Path.GetFileNameWithoutExtension(file);
+        code.AppendLine($"public sealed class @{name} : SolciteEngine.Scripting.CScript\n{{");
+        code.AppendLine($"    protected override string Library => @\"{library.Replace("\"", "\"\"")}\";");
+        foreach (var p in parameters)
+        {
+            string type = p.Type switch
+            {
+                "sol_vec2" => "OpenTK.Mathematics.Vector2",
+                "sol_vec3" => "OpenTK.Mathematics.Vector3",
+                "sol_vec4" => "OpenTK.Mathematics.Vector4",
+                "sol_color" => "OpenTK.Mathematics.Color4",
+                _ => p.Type,
+            };
+            code.AppendLine($"    {(p.Private ? "private" : "public")} {type} @{p.Name};");
+        }
+        code.AppendLine($"    public @{name}() => Defaults();");
+        code.AppendLine("    protected override void Exchange(SolciteEngine.Scripting.CParameters parameters)\n    {");
+        foreach (var p in parameters) code.AppendLine($"        parameters.Value(ref @{p.Name});");
+        return code.AppendLine("    }\n}").ToString();
+    }
 
     /// <summary>The folder name of the open scene: new scripts go there. Null puts them with the shared ones.</summary>
     public Func<string?>? SceneFolder { get; set; }
@@ -214,7 +242,7 @@ public sealed class ScriptWorkspace : IDisposable
             errors.AddRange(build.Errors);
             warnings.AddRange(build.Warnings);
             _waitingForCompiler |= build.Library.Length == 0 && build.Errors.Count == 0 && CCompiler.Download is { IsCompleted: false };
-            sources.Add((file, CStub(file, build.Library)));
+            sources.Add((file, CStub(file, build.Library, build.Parameters)));
         }
         if (errors.Count > 0) return new ScriptCompileResult { Success = false, Errors = errors, Warnings = warnings };
 
