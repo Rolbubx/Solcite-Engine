@@ -80,6 +80,7 @@ public sealed partial class Renderer
             GL.BufferData(BufferTarget.ArrayBuffer, count * ParticleFloats * sizeof(float), _particleData, BufferUsageHint.StreamDraw);
             GL.DrawArraysInstanced(PrimitiveType.TriangleStrip, 0, 4, count);
             ParticlesDrawn += count;
+            SceneryTriangles += count * 2;
             DrawCalls++;
         }
 

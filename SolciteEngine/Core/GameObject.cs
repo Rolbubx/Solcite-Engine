@@ -576,6 +576,7 @@ public sealed class GameObject
             {
                 if (IsDestroyed) return;
                 if (!script.Enabled || !script.Started) continue;
+                long started = ScriptTimes.Start();
                 try
                 {
                     script.OnFixedUpdate(fixedDeltaTime);
@@ -586,6 +587,7 @@ public sealed class GameObject
                     Log.Error($"Script {script.GetType().Name} on '{Name}' failed and was disabled: {e.Message}");
                     Console.Error.WriteLine(e.StackTrace);   // where, for the log and the crash report
                 }
+                finally { ScriptTimes.Stop(script, started); }
             }
         }
         if (_children.Count == 0) return;
@@ -603,6 +605,7 @@ public sealed class GameObject
         {
             if (IsDestroyed) return;
             if (!script.Enabled || !script.Started) continue;
+            long started = ScriptTimes.Start();
             try
             {
                 script.OnLateUpdate(deltaTime);
@@ -613,6 +616,7 @@ public sealed class GameObject
                 Log.Error($"Script {script.GetType().Name} on '{Name}' failed and was disabled: {e.Message}");
                 Console.Error.WriteLine(e.StackTrace);   // where, for the log and the crash report
             }
+            finally { ScriptTimes.Stop(script, started); }
         }
         _pose?.Update();
 
@@ -627,6 +631,7 @@ public sealed class GameObject
         {
             if (IsDestroyed) return;
             if (!script.Enabled) continue;
+            long started = ScriptTimes.Start();
             try
             {
                 if (!script.Started)
@@ -642,6 +647,7 @@ public sealed class GameObject
                 Log.Error($"Script {script.GetType().Name} on '{Name}' failed and was disabled: {e.Message}");
                 Console.Error.WriteLine(e.StackTrace);   // where, for the log and the crash report
             }
+            finally { ScriptTimes.Stop(script, started); }
         }
     }
 

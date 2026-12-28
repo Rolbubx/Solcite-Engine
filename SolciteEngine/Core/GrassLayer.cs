@@ -244,8 +244,12 @@ public sealed class GrassLayer : IDisposable
     /// Draws the chunks that are in view and within <see cref="MaxDistance"/>; the shader (grass.vert/.frag) must be
     /// bound with its uniforms set. Returns the number of draw calls.
     /// </summary>
+    /// <summary>Triangles of the blades the last <see cref="Draw"/> sent.</summary>
+    internal int TrianglesDrawn { get; private set; }
+
     internal int Draw(Frustum frustum, Vector3 eye)
     {
+        TrianglesDrawn = 0;
         if (!Enabled || _chunks.Count == 0) return 0;
         EnsureBladeMesh();
         int draws = 0;
@@ -262,6 +266,7 @@ public sealed class GrassLayer : IDisposable
             Upload(chunk);
             GL.BindVertexArray(chunk.Vao);
             GL.DrawElementsInstanced(PrimitiveType.Triangles, _indexCount, DrawElementsType.UnsignedInt, IntPtr.Zero, chunk.Blades.Count);
+            TrianglesDrawn += _indexCount / 3 * chunk.Blades.Count;
             draws++;
         }
         GL.BindVertexArray(0);

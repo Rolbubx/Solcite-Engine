@@ -2,6 +2,14 @@
 
 Press **F2** to see what is drawn and what it costs (in a built game: Debug builds only). The engine does all of this by itself.
 
+## Solcite debug (F3)
+
+An overlay at the top right of the picture, in the editor and in Debug builds (never in a Deploy build). **F3** goes from
+compact (frame rate and frame time) to full to off. Full shows a graph of the last 180 frames, the scene, its actors,
+the post effects switched on, memory, the scripts with their time per frame (OnStart, OnUpdate, OnFixedUpdate and
+OnLateUpdate), the triangles on camera (flowing water is not counted) and the last warnings and errors. **Copy report**
+or **Shift+F3** puts it all on the clipboard as text.
+
 ## Resolution
 
 When the graphics card cannot hold 60 fps, the scene is drawn smaller (down to 60 %) and scaled back up. The UI

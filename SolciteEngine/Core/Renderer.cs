@@ -295,6 +295,9 @@ public sealed partial class Renderer : IDisposable
     /// <summary>Triangles of the main view's objects this frame, after level of detail.</summary>
     public int TrianglesDrawn { get; private set; }
 
+    /// <summary>Triangles of the main view's grass, water and particles this frame (not in <see cref="TrianglesDrawn"/>).</summary>
+    public int SceneryTriangles { get; private set; }
+
     /// <summary>Mesh copies of the main view that went through instanced draw calls this frame.</summary>
     public int ObjectsInstanced { get; private set; }
 
@@ -561,6 +564,7 @@ public sealed partial class Renderer : IDisposable
         DrawCalls = 0;
         ObjectsInstanced = 0;
         TrianglesDrawn = 0;
+        SceneryTriangles = 0;
 
         Lit.Use();
         _detailShown = _detailMade;
@@ -828,7 +832,7 @@ public sealed partial class Renderer : IDisposable
         var pyramid = _occlusion.Build(_sceneBuffer, camera);
         Lit.Use();
         culler.BeginLate(pyramid);
-        var counted = (ObjectsDrawn, DrawCalls, ObjectsInstanced, TrianglesDrawn);   // all counted the first time
+        var counted = (ObjectsDrawn, DrawCalls, ObjectsInstanced, TrianglesDrawn, SceneryTriangles);   // all counted the first time
         foreach (var obj in _opaque)
         {
             // Custom shaders were not tested; hidden objects are skipped as before, or the two passes would differ
@@ -837,7 +841,7 @@ public sealed partial class Renderer : IDisposable
             DrawOrBatch(obj, camera);
         }
         DrawBatches();
-        (ObjectsDrawn, DrawCalls, ObjectsInstanced, TrianglesDrawn) = counted;
+        (ObjectsDrawn, DrawCalls, ObjectsInstanced, TrianglesDrawn, SceneryTriangles) = counted;
         if (culler.Software != null) ShadeSoftware(culler, scene, camera, shadows);
         culler.EndOcclusion();
     }
@@ -1054,6 +1058,7 @@ public sealed partial class Renderer : IDisposable
                 shader.SetVector2("uCellSize", new Vector2(node.Size / water.GridCells));
                 shader.SetVector2("uMorph", water.MorphRange(node));
                 water.Grid.Draw();
+                SceneryTriangles += water.Grid.TriangleCount(0);
                 DrawCalls++;
             }
         }
@@ -1129,6 +1134,7 @@ public sealed partial class Renderer : IDisposable
 
         GL.Disable(EnableCap.CullFace);   // blades are seen from both sides
         DrawCalls += grass.Draw(new Frustum(camera.ViewMatrix * camera.ProjectionMatrix), camera.Position);
+        SceneryTriangles += grass.TrianglesDrawn;
         Lit.Use();
     }
 

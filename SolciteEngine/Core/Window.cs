@@ -13,7 +13,7 @@ namespace SolciteEngine.Core;
 
 /// <summary>
 /// Application window: owns the scene, camera, renderer and UI, and runs the update/render loop.
-/// F1 toggles mouse capture, F5 reloads shaders. Hold right mouse to look around.
+/// F1 toggles mouse capture, F3 shows the debug overlay, F5 reloads shaders. Hold right mouse to look around.
 /// </summary>
 public sealed class Window : GameWindow
 {
@@ -69,6 +69,7 @@ public sealed class Window : GameWindow
     public bool IsLooking => _lookHeld;
 
     public DebugUI DebugUI { get; private set; } = null!;
+    internal DebugOverlay DebugOverlay { get; private set; } = null!;
 
     /// <summary>Turns the window into the map editor (set before Run; see IsEditor in Program.cs).</summary>
     public bool IsEditor { get; set; }
@@ -173,6 +174,7 @@ public sealed class Window : GameWindow
 
         Ui = new UiHost(this);
         DebugUI = new DebugUI(this);
+        DebugOverlay = new DebugOverlay(this);
         GameUi.QuitRequested += Close;
         Viewport = new UiRect(0f, 0f, ClientSize.X, ClientSize.Y);
 
@@ -210,7 +212,7 @@ public sealed class Window : GameWindow
     /// <summary>The editor builds the game (like the build window) as soon as it is open, then closes: <c>--build-game</c>.</summary>
     public bool BuildGameAndExit { get; set; }
 
-    /// <summary>The debug window (F2), the shader reload (F5) and the debug views (F6). A game built for players (Deploy) turns them off.</summary>
+    /// <summary>The debug window (F2), the debug overlay (F3), the shader reload (F5) and the debug views (F6). A game built for players (Deploy) turns them off.</summary>
     public bool DebugTools { get; set; } = true;
 
     /// <summary>Unpack the asset pack in the background while the game runs (Build window: "Unpack in the background").</summary>
@@ -632,6 +634,7 @@ public sealed class Window : GameWindow
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         if (Editor != null) Editor.Draw(dt);
         else DebugUI.Draw(dt);
+        if (Editor == null || !Editor.CodeMode) DebugOverlay.Draw(dt);
         // A script in front of the 3D view covers it, so the game UI is not drawn (or clickable) over the code (issue #3).
         if (Editor == null || !Editor.CodeMode)
             GameUi.Draw(Ui.Gui, Viewport, interactive: Editor == null || Editor.Playing);
@@ -863,6 +866,10 @@ public sealed class Window : GameWindow
                 break;
             case Keys.F2 when DebugTools:
                 DebugUI.Visible = !DebugUI.Visible;
+                break;
+            case Keys.F3 when DebugTools:   // the [Solcite debug] overlay; with Shift, copy it
+                if (e.Shift) DebugOverlay.Copy();
+                else DebugOverlay.Cycle();
                 break;
             case Keys.F5 when DebugTools:
                 ReloadShaders();

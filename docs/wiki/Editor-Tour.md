@@ -36,6 +36,7 @@ Save also compiles your scripts and tells you about errors.
 | Left click | select |
 | **F** or double-click in the Hierarchy | focus on the selection |
 | **F2** | show or hide the debug window (in a built game: Debug builds only) |
+| **F3** | the [Solcite debug overlay](Performance.md#solcite-debug-f3): compact, full, off; **Shift+F3** copies it (same) |
 | **F5** | reload shaders (same) |
 | **Esc** | deselect (in a game it does not quit: scripts can use it, for a pause menu for example) |
 

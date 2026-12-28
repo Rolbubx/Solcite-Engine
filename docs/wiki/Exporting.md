@@ -10,7 +10,7 @@ them too.
 
 | Setting | Choices |
 |---|---|
-| Build type | `Deploy` (for players, default): no debug keys; `Debug` (for testing): keeps **F2**, **F5** and **F6**, line numbers in errors, `#if DEBUG` in scripts |
+| Build type | `Deploy` (for players, default): no debug keys; `Debug` (for testing): keeps **F2**, **F3**, **F5** and **F6**, line numbers in errors, `#if DEBUG` in scripts |
 | Optimize the code | on for Deploy and off for Debug, unless you choose otherwise. Off builds quicker and runs slower |
 | Compilation type (from the source code only) | `ReadyToRun` (one trimmed exe, default); `Native AOT` (machine code, needs C++ build tools); `Standard` (plain .NET, the player needs the .NET 8 runtime) |
 | Assets | `Loose files` (default); `Compressed pack, fast` or `smallest` (one `Assets.pak`) |
