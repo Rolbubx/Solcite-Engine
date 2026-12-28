@@ -58,8 +58,7 @@ public sealed partial class MapEditor
         _historyDirty = false;
         _idleFrames = 0;
         if (!UndoAvailable) return;
-        SceneHistory.Commit();
-        UiHistory.Commit();
+        if (SceneHistory.Commit() | UiHistory.Commit()) _autoSave.MarkEdited();
     }
 
     /// <summary>The present becomes the starting point of the next step (nothing to undo between the two).</summary>
@@ -96,6 +95,7 @@ public sealed partial class MapEditor
             Say(redo ? "Nothing to redo." : "Nothing to undo.");
             return;
         }
+        _autoSave.MarkEdited();
         DropStaleSelection();
         Say(redo ? "Redone." : "Undone.");
     }

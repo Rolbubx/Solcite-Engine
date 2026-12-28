@@ -11,7 +11,7 @@ namespace SolciteEngine.Editor.Export;
 internal static class SceneBackups
 {
     public const string FolderName = "backups";
-    public const int Kept = 10;
+    public const int Kept = 20;   // auto-saves make them too
     private const string DateFormat = "yyyy-MM-dd HH-mm-ss";
 
     private static readonly string[] Data = { SceneFile.Folder, "Terrains", "Grass", "Water", "Meshes" };

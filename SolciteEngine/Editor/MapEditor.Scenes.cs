@@ -92,6 +92,7 @@ public sealed partial class MapEditor
         });
         _scenes.Add(scene);
         OpenScene(scene);
+        _autoSave.MarkEdited();
         Say($"Created the scene '{scene.Name}'. Rename it in the scene menu; scripts open it with Game.LoadScene(\"{scene.Name}\").");
     }
 
@@ -106,6 +107,7 @@ public sealed partial class MapEditor
         }
         Say($"Renamed the scene '{scene.Name}' to '{name}'.");
         scene.Name = name;
+        _autoSave.MarkEdited();
     }
 
     private void DeleteScene(Scene scene)
@@ -120,6 +122,7 @@ public sealed partial class MapEditor
         _scenes.Remove(scene);
         if (_sceneHistory.Remove(scene, out var history)) history.Clear();
         scene.Dispose();
+        _autoSave.MarkEdited();
         Say($"Deleted the scene '{scene.Name}' (it is gone from the game at the next Save).");
     }
 
@@ -128,6 +131,7 @@ public sealed partial class MapEditor
     {
         _scenes.Remove(scene);
         _scenes.Insert(0, scene);
+        _autoSave.MarkEdited();
         Say($"The game now starts with '{scene.Name}'.");
     }
 

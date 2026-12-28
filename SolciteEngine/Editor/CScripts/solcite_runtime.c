@@ -1,0 +1,6 @@
+// Built into every C script: receives the engine's API when the library is loaded.
+#include "solcite.h"
+
+const sol__api_table* sol__api;
+
+SOL_EXPORT void sol__bind(const sol__api_table* api) { sol__api = api; }

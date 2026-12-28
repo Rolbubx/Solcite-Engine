@@ -357,6 +357,11 @@ public sealed partial class MapEditor
         g.TextWrapped("The program that opens scripts: code (Visual Studio Code), rider, notepad... or default for the system's own choice.", dim: true);
         bool autoCompile = Settings.AutoCompile;
         if (g.Checkbox("Auto-compile on save", ref autoCompile)) Settings.AutoCompile = autoCompile;
+        bool autoSave = Settings.AutoSave;
+        if (g.Checkbox("Auto-save", ref autoSave)) Settings.AutoSave = autoSave;
+        g.Tooltip("Saves the project by itself, and before Play. Earlier saves are in the backups folder.");
+        if (Settings.AutoSave)
+            g.Drag("Every (minutes)", Settings.AutoSaveMinutes, 0.1f, v => Settings.AutoSaveMinutes = (int)MathF.Round(v), 1f, 60f);
         bool lightMode = Settings.LightMode;
         if (g.Checkbox("Light mode", ref lightMode)) Settings.LightMode = lightMode;
 

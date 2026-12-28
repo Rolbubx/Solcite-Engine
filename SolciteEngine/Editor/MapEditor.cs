@@ -629,6 +629,7 @@ public sealed partial class MapEditor : IDisposable
         PumpMcp();
         TickCollab(deltaTime);
         TickHistory();
+        TickAutoSave(deltaTime);
 
         bool captured = _window.CursorState == CursorState.Grabbed;
         bool leftDown = _window.MouseState.IsButtonDown(MouseButton.Left);
@@ -710,6 +711,7 @@ public sealed partial class MapEditor : IDisposable
         if (_activeDocument != null) Show(null);   // the Agents tab stays: the agent is often the one who plays
         LeaveColliderEditing();
         CommitHistory();
+        if ((_autoSave.Edited || HasUnsavedFiles) && CanAutoSave()) AutoSave();   // a C script can take the editor down with it
         _snapshot.Clear();
         _existedAtPlay.Clear();
         _playedScenes.Clear();
@@ -805,11 +807,26 @@ public sealed partial class MapEditor : IDisposable
             return false;
         }
 
+        if (!WriteGame(automatic: false)) return false;
+        if (Scripts.Files.Any(ScriptWorkspace.IsC)) Say("C scripts only run in the editor for now: a built game does not have them yet.", error: true);
+        return true;
+    }
+
+    /// <summary>The writing part of Save: the scenes and the game. An auto-save says it in one line.</summary>
+    private bool WriteGame(bool automatic)
+    {
         try
         {
             Scene.Volume.CaptureFrom(_window.Renderer.Post);   // the open scene's post-processing as it is now
             var result = new Export.GameExporter(_scenes, Paths, _window.GameUi).Generate();
-            if (!Paths.IsLegacy) new VersionControl(Paths.Root).WriteInfo(Paths.VersionControlFile);
+            _autoSave.Saved();
+            if (!Paths!.IsLegacy) new VersionControl(Paths.Root).WriteInfo(Paths.VersionControlFile);
+            if (automatic)
+            {
+                Say("Auto-saved.");
+                _window.ThumbnailRequested = true;
+                return true;
+            }
             Say($"Saved: wrote {result.Files.Count} files to {Path.GetRelativePath(Paths.Root, result.Folder)}: " +
                 $"{result.Scenes} scene(s) (the game starts with '{_scenes[0].Name}'), " +
                 $"{result.Objects} object(s), {result.Terrains} terrain(s), {result.Waters} water body(ies), " +

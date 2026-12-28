@@ -30,14 +30,34 @@ public sealed class ScriptWorkspace : IDisposable
         }
         """;
 
+    private const string CTemplate = """
+        // Runs on every object it is added to. The API is the sol_... functions of solcite.h.
+
+        void SOL_ON_LOAD(void)
+        {
+            sol_log("{NAME} loaded");
+        }
+
+        void SOL_ON_UPDATE(float dt)
+        {
+            sol_rotate_y(SOL_SELF, 45.0f * dt); // degrees
+        }
+
+        """;
+
     private readonly ScriptCompiler _compiler = new();
+    private readonly CCompiler _cCompiler;
+    private bool _waitingForCompiler;
     private readonly ProjectPaths? _paths;
 
     private FileSystemWatcher? _watcher;
     private long _changedAtTicks;
 
-    public ScriptWorkspace(ProjectPaths? paths)
+    public ScriptWorkspace(ProjectPaths? paths) : this(paths, new CCompiler()) { }
+
+    internal ScriptWorkspace(ProjectPaths? paths, CCompiler cCompiler)
     {
+        _cCompiler = cCompiler;
         _paths = paths;
         StartWatching();
     }
@@ -56,6 +76,8 @@ public sealed class ScriptWorkspace : IDisposable
                 IncludeSubdirectories = !_paths.IsLegacy,
                 EnableRaisingEvents = true,
             };
+            _watcher.Filters.Add("*.c");
+            _watcher.Filters.Add("*.h");
             _watcher.Changed += OnFolderChanged;
             _watcher.Created += OnFolderChanged;
             _watcher.Deleted += OnFolderChanged;
@@ -76,6 +98,12 @@ public sealed class ScriptWorkspace : IDisposable
     /// </summary>
     public bool ConsumeChange(TimeSpan quiet)
     {
+        // The C compiler has arrived (or could not be downloaded): compile the C scripts with it, or say why not
+        if (_waitingForCompiler && CCompiler.Download is not { IsCompleted: false })
+        {
+            _waitingForCompiler = false;
+            return true;
+        }
         long changed = Interlocked.Read(ref _changedAtTicks);
         if (changed == 0 || DateTime.UtcNow.Ticks - changed < quiet.Ticks) return false;
         return Interlocked.CompareExchange(ref _changedAtTicks, 0, changed) == changed;
@@ -97,8 +125,18 @@ public sealed class ScriptWorkspace : IDisposable
     public IEnumerable<string> Files =>
         _paths == null
             ? Enumerable.Empty<string>()
-            : _paths.ScriptFolders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs"))
+            : _paths.ScriptFolders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs").Concat(CFilesIn(folder)))
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+
+    // "*.c" alone would also give ".cs" files on Windows, where a pattern matches longer extensions
+    private static IEnumerable<string> CFilesIn(string folder) => Directory.EnumerateFiles(folder, "*.c").Where(IsC);
+
+    internal static bool IsC(string file) => file.EndsWith(".c", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The class that stands for the C script <paramref name="file"/> in the compiled scripts.</summary>
+    internal static string CStub(string file, string library) =>
+        $"public sealed class {Path.GetFileNameWithoutExtension(file)} : SolciteEngine.Scripting.CScript " +
+        $"{{ protected override string Library => @\"{library.Replace("\"", "\"\"")}\"; }}";
 
     /// <summary>The folder name of the open scene: new scripts go there. Null puts them with the shared ones.</summary>
     public Func<string?>? SceneFolder { get; set; }
@@ -108,6 +146,11 @@ public sealed class ScriptWorkspace : IDisposable
     {
         foreach (var file in Files)
         {
+            if (IsC(file))
+            {
+                if (Path.GetFileNameWithoutExtension(file) == typeName) return file;
+                continue;
+            }
             try
             {
                 if (System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(file), $@"\bclass\s+{System.Text.RegularExpressions.Regex.Escape(typeName)}\b"))
@@ -140,7 +183,7 @@ public sealed class ScriptWorkspace : IDisposable
         ScriptCompileResult result;
         try
         {
-            result = _compiler.Compile(files);
+            result = CompileAll(files);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -151,6 +194,36 @@ public sealed class ScriptWorkspace : IDisposable
         if (result.Success) Types = result.ScriptTypes.OrderBy(t => t.Name).ToList();
         if (result.Success && _paths is { IsLegacy: false } && result.Image is { } image) KeepCompiled(image);
         return result;
+    }
+
+    /// <summary>The C files first, each into its library, then the C# ones with a class per C file.</summary>
+    private ScriptCompileResult CompileAll(List<string> files)
+    {
+        var sources = files.Where(f => !IsC(f)).Select(f => (Name: f, Text: File.ReadAllText(f))).ToList();
+        var errors = new List<string>();
+        var warnings = new List<string>();
+        foreach (var file in files.Where(IsC))
+        {
+            string name = Path.GetFileNameWithoutExtension(file);
+            if (!Microsoft.CodeAnalysis.CSharp.SyntaxFacts.IsValidIdentifier(name))
+            {
+                errors.Add($"{Path.GetFileName(file)}(1,1): the file's name is the script's name: use letters, digits and _ only, not starting with a digit.");
+                continue;
+            }
+            var build = _cCompiler.Compile(file, Path.Combine(_paths!.Cache, "c-scripts"));
+            errors.AddRange(build.Errors);
+            warnings.AddRange(build.Warnings);
+            _waitingForCompiler |= build.Library.Length == 0 && build.Errors.Count == 0 && CCompiler.Download is { IsCompleted: false };
+            sources.Add((file, CStub(file, build.Library)));
+        }
+        if (errors.Count > 0) return new ScriptCompileResult { Success = false, Errors = errors, Warnings = warnings };
+
+        var result = _compiler.Compile(sources);
+        return warnings.Count == 0 ? result : new ScriptCompileResult
+        {
+            Success = result.Success, Assembly = result.Assembly, Image = result.Image, ScriptTypes = result.ScriptTypes,
+            Errors = result.Errors, Warnings = warnings.Concat(result.Warnings).ToList(), Duration = result.Duration,
+        };
     }
 
     /// <summary>The compiled scripts, in S_Compiled beside the shared sources (git ignores it).</summary>
@@ -172,16 +245,20 @@ public sealed class ScriptWorkspace : IDisposable
     public string? CreateScript(string name, out string error)
     {
         error = "";
+        string extension = ".cs";
+        if (IsC(name.Trim())) { extension = ".c"; name = name.Trim()[..^2]; }
         name = new string(name.Where(char.IsLetterOrDigit).ToArray());
         if (_paths == null) { error = "Project folder not found."; return null; }
         if (name.Length == 0 || char.IsDigit(name[0])) { error = "Use a name that starts with a letter."; return null; }
 
         string folder = SceneFolder?.Invoke() is { } scene ? _paths.ScriptsOf(scene) : _paths.Scripts;
-        string file = Path.Combine(folder, name + ".cs");
-        if (Files.Any(f => string.Equals(Path.GetFileName(f), name + ".cs", StringComparison.OrdinalIgnoreCase))) { error = $"{name}.cs already exists."; return null; }
+        string file = Path.Combine(folder, name + extension);
+        // One class per name, whatever the language
+        if (Files.FirstOrDefault(f => string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase)) is { } taken)
+        { error = $"{Path.GetFileName(taken)} already exists."; return null; }
 
         Directory.CreateDirectory(folder);
-        File.WriteAllText(file, Template.Replace("{NAME}", name));
+        File.WriteAllText(file, (extension == ".c" ? CTemplate : Template).Replace("{NAME}", name));
         return file;
     }
 

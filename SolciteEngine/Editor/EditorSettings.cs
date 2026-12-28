@@ -15,6 +15,11 @@ public sealed class EditorSettings
     /// <summary>Recompile the scripts automatically when a file in Scripts/ is saved.</summary>
     public bool AutoCompile { get; set; } = true;
 
+    /// <summary>Save the project by itself every <see cref="AutoSaveMinutes"/> minutes, and before Play.</summary>
+    public bool AutoSave { get; set; } = true;
+
+    public int AutoSaveMinutes { get; set; } = 5;
+
     /// <summary>Use the light colour theme for the editor's interface.</summary>
     public bool LightMode { get; set; }
 

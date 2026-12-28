@@ -1,0 +1,62 @@
+// The C side of Solcite's scripts. The editor includes it in every .c script by itself:
+// an #include "solcite.h" of your own is allowed but not needed.
+#ifndef SOLCITE_H
+#define SOLCITE_H
+
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#if defined(_WIN32)
+#define SOL_EXPORT __declspec(dllexport)
+#else
+#define SOL_EXPORT __attribute__((visibility("default")))
+#endif
+
+typedef int32_t sol_object;
+typedef struct { float x, y, z; } sol_vec3;
+
+// The object the script is on.
+#define SOL_SELF ((sol_object)0)
+
+// ---- the hooks your script can define (all optional) ----
+
+// Once, right before the first update (OnStart in C#).
+SOL_EXPORT void SOL_ON_LOAD(void);
+// Every frame while the scene runs; dt is in seconds (OnUpdate in C#).
+SOL_EXPORT void SOL_ON_UPDATE(float dt);
+
+// ---- the engine's API ----
+
+typedef struct {
+    void (*log)(int32_t level, const char* text);
+    void (*rotate)(sol_object object, float x, float y, float z);
+    void (*translate)(sol_object object, float x, float y, float z);
+    void (*get_position)(sol_object object, sol_vec3* position);
+    void (*set_position)(sol_object object, float x, float y, float z);
+} sol__api_table;
+
+extern const sol__api_table* sol__api;
+
+// Turns around the object's own axes, in degrees (Self.RotateX/Y/Z in C#).
+static inline void sol_rotate_x(sol_object o, float degrees) { sol__api->rotate(o, degrees, 0.0f, 0.0f); }
+static inline void sol_rotate_y(sol_object o, float degrees) { sol__api->rotate(o, 0.0f, degrees, 0.0f); }
+static inline void sol_rotate_z(sol_object o, float degrees) { sol__api->rotate(o, 0.0f, 0.0f, degrees); }
+
+static inline void sol_translate(sol_object o, float x, float y, float z) { sol__api->translate(o, x, y, z); }
+static inline sol_vec3 sol_get_position(sol_object o) { sol_vec3 p = { 0.0f, 0.0f, 0.0f }; sol__api->get_position(o, &p); return p; }
+static inline void sol_set_position(sol_object o, float x, float y, float z) { sol__api->set_position(o, x, y, z); }
+
+// The console, with printf's formats: sol_log("speed = %.2f", speed);
+static inline void sol__write(int32_t level, const char* format, va_list arguments)
+{
+    char text[1024];
+    vsnprintf(text, sizeof text, format, arguments);
+    sol__api->log(level, text);
+}
+static inline void sol_log(const char* format, ...) { va_list a; va_start(a, format); sol__write(0, format, a); va_end(a); }
+static inline void sol_warn(const char* format, ...) { va_list a; va_start(a, format); sol__write(1, format, a); va_end(a); }
+static inline void sol_error(const char* format, ...) { va_list a; va_start(a, format); sol__write(2, format, a); va_end(a); }
+
+#endif

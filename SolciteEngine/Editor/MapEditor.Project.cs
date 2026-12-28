@@ -166,6 +166,7 @@ public sealed partial class MapEditor
                 g.InputTextBare("##newscript", ref _newScriptName, "Name", 150f);
                 g.SameLine();
                 if (g.IconTextButton(IconKind.Plus, "New script", 0f, ButtonStyle.Primary)) CreateScript();
+                g.Tooltip("A C# script. End the name with .c for a script in C.");
                 g.SameLine();
                 if (g.IconTextButton(IconKind.Refresh, "Recompile")) CompileScripts(announceSuccess: true);
                 g.SameLine();
@@ -233,7 +234,7 @@ public sealed partial class MapEditor
 
     private static string TileTooltip(PaletteItem item) => item.Kind switch
     {
-        "script" => $"{item.Name}.cs\nDouble-click to edit. Drag onto an object (in the scene or the Hierarchy) to attach it.",
+        "script" => $"{Path.GetFileName(item.Path)}\nDouble-click to edit. Drag onto an object (in the scene or the Hierarchy) to attach it.",
         "shader" => $"{item.Name}.shader\nDouble-click to edit. Pick it for an object in the Inspector > Shader.",
         "screenshader" => $"{item.Name}.shader (screen shader)\nDrag it into the view to add it to this scene's Volume. Double-click to edit.",
         "skyshader" => $"{item.Name}.shader (sky shader)\nDrag it into the view to use it for this scene's sky. Double-click to edit.",

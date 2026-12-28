@@ -21,6 +21,30 @@ Self.AddScript(new Buoyancy { Density = 0.3f });
 
 ![A script's settings in the Inspector](images/script.png)
 
+## Scripts in C
+
+A file ending in `.c` is a script too: type `Door.c` in **New script**, then add it like any other. This first version
+has two hooks and a small API, declared in `solcite.h` (the editor includes it for you):
+
+```c
+void SOL_ON_LOAD(void) { sol_log("ready"); }                       // once, like OnStart
+
+void SOL_ON_UPDATE(float dt) { sol_rotate_y(SOL_SELF, 45.0f * dt); } // every frame
+```
+
+`sol_rotate_x / y / z`, `sol_translate`, `sol_get_position`, `sol_set_position`, `sol_log`, `sol_warn`, `sol_error`.
+
+- A global variable is shared by every object that has the script. Parameters in the Inspector are not there yet.
+- The editor compiles with [Zig](https://ziglang.org) (`SOLCITE_ZIG`, or one on the PATH), else with Visual Studio
+  ("Desktop development with C++"). With neither, it downloads Zig the first time (about 80 MB).
+- A memory error in C (a bad pointer, an array overrun) closes the editor or the game.
+- C scripts run in the editor only: a built game does not have them yet.
+
+## Auto-save
+
+The editor saves the project every 5 minutes when something changed, and before Play. The interval and the switch are
+in **Editor settings**; earlier saves stay in the project's `backups` folder.
+
 ## When your code runs
 
 | Method | Called |

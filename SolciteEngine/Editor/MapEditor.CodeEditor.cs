@@ -25,6 +25,7 @@ public sealed partial class MapEditor
 
         public string Name => System.IO.Path.GetFileName(Path);
         public bool IsShader => Path.EndsWith(ShaderLibrary.Extension, StringComparison.OrdinalIgnoreCase);
+        public bool IsC => ScriptWorkspace.IsC(Path) || Path.EndsWith(".h", StringComparison.OrdinalIgnoreCase);
     }
 
     private readonly List<CodeDocument> _documents = new();
@@ -36,7 +37,7 @@ public sealed partial class MapEditor
     public bool CodeMode => _activeDocument != null || _agentsFront;
 
     private static bool IsCodeFile(string path) =>
-        path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(ShaderLibrary.Extension, StringComparison.OrdinalIgnoreCase);
+        path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || ScriptWorkspace.IsC(path) || path.EndsWith(".h", StringComparison.OrdinalIgnoreCase) || path.EndsWith(ShaderLibrary.Extension, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Opens a file in a tab (or brings its tab forward). False if it cannot be read.</summary>
     private bool OpenDocument(string path)
@@ -48,7 +49,7 @@ public sealed partial class MapEditor
             document = new CodeDocument { Path = path };
             if (!ReadDocument(document)) return false;
             _documents.Add(document);
-            if (!document.IsShader) _completion.WarmUp();
+            if (!document.IsShader && !document.IsC) _completion.WarmUp();
         }
         Show(document);
         return true;
@@ -337,6 +338,7 @@ public sealed partial class MapEditor
         string text = string.Join("\n", buffer.Lines);
         int position = OffsetOf(buffer, buffer.Caret);
         if (document.IsShader) return Task.FromResult(CodeCompletion.Shader(text, position));
+        if (document.IsC) return Task.FromResult(Suggestions.None);   // no completion for C yet
 
         // the other scripts, as they are in their tabs or else on disk
         var others = new List<(string, string)>();
@@ -344,7 +346,8 @@ public sealed partial class MapEditor
         {
             if (file.Equals(document.Path, StringComparison.OrdinalIgnoreCase)) continue;
             var open = _documents.FirstOrDefault(d => d.Path.Equals(file, StringComparison.OrdinalIgnoreCase));
-            try { others.Add((Path.GetFileName(file), open?.Buffer.Text ?? File.ReadAllText(file))); }
+            // a C script is a class of its name to the C# ones
+            try { others.Add((Path.GetFileName(file), ScriptWorkspace.IsC(file) ? ScriptWorkspace.CStub(file, "") : open?.Buffer.Text ?? File.ReadAllText(file))); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         string name = document.Name;
