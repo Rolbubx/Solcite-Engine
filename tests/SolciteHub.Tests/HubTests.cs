@@ -87,6 +87,49 @@ public sealed class HubTests : IDisposable
     }
 
     [Fact]
+    public void OffersAnUpdateOnlyForANewerPackage()
+    {
+        var installs = new List<EditorInstall> { new("a", "0.1.0.9", InstallSource.Hub) };
+        static EditorRelease Release(string version, string? url = "u") => new(version, url, 1, DateTime.UtcNow, "s");
+
+        Assert.Equal("0.1.0.11", EditorInstalls.Update(installs, new[] { Release("0.1.0.10"), Release("0.1.0.11"), Release("0.1.0.12", null) })?.Version);
+        Assert.Null(EditorInstalls.Update(installs, new[] { Release("0.1.0.9") }));
+        Assert.Null(EditorInstalls.Update(new List<EditorInstall>(), new[] { Release("0.1.0.10") }));
+    }
+
+    [Fact]
+    public void ReplacesTheNewestInstallOnlyIfTheHubInstalledIt()
+    {
+        var older = new EditorInstall("older", "1.0", InstallSource.Hub);
+        var located = new EditorInstall("mine", "2.0", InstallSource.Located);
+        var hub = new EditorInstall("hub", "2.0", InstallSource.Hub);
+
+        Assert.Equal(hub, EditorInstalls.Replaced(new[] { located, hub, older }));
+        Assert.Null(EditorInstalls.Replaced(new[] { located, older }));
+    }
+
+    [Fact]
+    public void ReplacingTheDefaultInstallMovesTheDefault()
+    {
+        EditorInstall Make(string version)
+        {
+            string folder = Path.Combine(_paths.Editors, version);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, EditorInstalls.ExecutableName), "");
+            return new EditorInstall(folder, version, InstallSource.Hub);
+        }
+        var old = Make("1.0");
+        var replacement = Make("1.1");
+        var editors = new EditorInstalls(_paths, _state);
+        editors.SetDefault(old);
+
+        editors.Replace(old, replacement);
+
+        Assert.True(editors.IsDefault(replacement));
+        Assert.Equal(replacement.Folder, Assert.Single(Directory.GetDirectories(_paths.Editors)));
+    }
+
+    [Fact]
     public void RefusesABadNewProject()
     {
         Assert.NotNull(ProjectLibrary.CheckNewProject(_root, "../.."));

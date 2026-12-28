@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         HideLogButton.Click += (_, _) => LogPanel.IsVisible = false;
         LocateButton.Click += async (_, _) => await LocateInstallAsync();
         RefreshButton.Click += async (_, _) => { Reload(); await LoadReleasesAsync(); };
+        UpdateButton.Click += async (_, _) => await UpdateAsync();
         AddHandler(DragDrop.DropEvent, OnDrop);
 
         string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
@@ -71,7 +72,21 @@ public partial class MainWindow : Window
             .Select(p => new ProjectRow(p, ProjectRow.LoadThumbnail(p.ThumbnailFile), _installs.Count > 0))
             .ToList();
         ShowProjects();
+        ShowUpdate();
     });
+
+    /// <summary>The Update button: there when a release is newer than every install.</summary>
+    private void ShowUpdate()
+    {
+        var update = EditorInstalls.Update(_installs, _available.Select(r => r.Release));
+        // Not during an install: it would start a second one
+        UpdateButton.IsVisible = update != null && !_available.Any(r => r.Busy);
+        if (update == null) return;
+        UpdateButton.Content = $"Update to {update.Version}";
+        ToolTip.SetTip(UpdateButton, EditorInstalls.Replaced(_installs) is { } old
+            ? $"Installs SolciteEngine {update.Version}, then deletes {old.Version} from this computer"
+            : $"Installs SolciteEngine {update.Version}. {_installs[0].Version} stays: the Hub did not install it");
+    }
 
     private void ShowProjects()
     {
@@ -94,6 +109,7 @@ public partial class MainWindow : Window
             ReleaseList.ItemsSource = _available;
             ReleaseStatus.Text = "No release yet.";
             ReleaseStatus.IsVisible = _available.Count == 0;
+            ShowUpdate();
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException)
         {
@@ -238,15 +254,48 @@ public partial class MainWindow : Window
         if ((sender as Control)?.DataContext is ReleaseRow { Busy: true } row) row.Work?.Cancel();
     }
 
-    private async Task InstallAsync(ReleaseRow row, Func<ReleaseRow, CancellationToken, Task> install)
+    /// <summary>Installs the latest release in place of the newest install.</summary>
+    private Task UpdateAsync() => TryAsync(async () =>
+    {
+        if (_available.Any(r => r.Busy)) { Say("Wait for the other install to finish first.", error: true); return; }
+        Reload();   // what is installed may have changed since the button was shown
+        if (EditorInstalls.Update(_installs, _available.Select(r => r.Release)) is not { } release) return;
+        var old = EditorInstalls.Replaced(_installs);
+        string kept = _installs[0].Version;
+
+        if (!await InstallAsync(_available.First(r => r.Release == release), DownloadEditorAsync)) return;
+        if (_installs.FirstOrDefault(i => i.Source == InstallSource.Hub && i.Version == release.Version) is not { } installed) return;
+        if (old == null)
+        {
+            Say($"SolciteEngine {release.Version} is installed. {kept} is still there: the Hub did not install it.");
+            return;
+        }
+
+        try
+        {
+            _editors.Replace(old, installed);
+            Say($"Updated from SolciteEngine {old.Version} to {release.Version}.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Say($"SolciteEngine {release.Version} is installed, but {old.Version} could not be deleted (close it, then uninstall it): {e.Message}", error: true);
+        }
+        Reload();
+    });
+
+    /// <summary>Whether the install succeeded.</summary>
+    private async Task<bool> InstallAsync(ReleaseRow row, Func<ReleaseRow, CancellationToken, Task> install)
     {
         using var work = new CancellationTokenSource();
         row.Work = work;
+        ShowUpdate();
         Say(null);
+        bool done = false;
         try
         {
             await install(row, work.Token);
             Say($"SolciteEngine {row.Release.Version} is installed.");
+            done = true;
         }
         catch (OperationCanceledException) when (work.IsCancellationRequested)
         {
@@ -258,6 +307,7 @@ public partial class MainWindow : Window
         }
         row.Work = null;
         Reload();
+        return done;
     }
 
     private async Task DownloadEditorAsync(ReleaseRow row, CancellationToken cancel)

@@ -79,10 +79,11 @@
 
             <!-- Installs -->
             <Grid Name="InstallsPage" RowDefinitions="Auto,*,Auto" IsVisible="{Binding #InstallsTab.IsChecked}">
-                <Grid ColumnDefinitions="*,Auto,Auto">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                     <TextBlock Classes="title" Text="Installs" VerticalAlignment="Center" />
-                    <Button Name="LocateButton" Grid.Column="1" Content="Locate a folder..." />
-                    <Button Name="RefreshButton" Grid.Column="2" Content="Refresh" Margin="8,0,0,0" />
+                    <Button Name="UpdateButton" Grid.Column="1" Classes="accent" Margin="0,0,8,0" IsVisible="False" />
+                    <Button Name="LocateButton" Grid.Column="2" Content="Locate a folder..." />
+                    <Button Name="RefreshButton" Grid.Column="3" Content="Refresh" Margin="8,0,0,0" />
                 </Grid>
                 <ScrollViewer Grid.Row="1" Margin="0,16,0,0" Padding="0,0,14,0">
                     <StackPanel>

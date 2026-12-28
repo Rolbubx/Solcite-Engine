@@ -63,6 +63,25 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
 
     public bool IsDefault(EditorInstall install) => HubPaths.PathComparer.Equals(state.DefaultInstall, install.Folder);
 
+    /// <summary>The release an update would install: the latest one with a package, when it is newer than every install. Null otherwise.</summary>
+    public static EditorRelease? Update(IReadOnlyList<EditorInstall> installs, IEnumerable<EditorRelease> releases) =>
+        installs.Count > 0 && releases.Where(r => r.DownloadUrl != null).MaxBy(r => ParseVersion(r.Version)) is { } latest
+        && ParseVersion(latest.Version) > ParseVersion(installs[0].Version) ? latest : null;
+
+    /// <summary>
+    /// The install an update replaces: the newest one, if the Hub installed it. Null otherwise: the others are not the Hub's to delete.
+    /// <paramref name="installs"/> is the newest first, as <see cref="Find"/> gives them.
+    /// </summary>
+    public static EditorInstall? Replaced(IReadOnlyList<EditorInstall> installs) =>
+        installs.FirstOrDefault(i => i.Source == InstallSource.Hub && i.Version == installs[0].Version);
+
+    /// <summary>Deletes <paramref name="old"/>, after handing its place as the default to <paramref name="replacement"/>.</summary>
+    public void Replace(EditorInstall old, EditorInstall replacement)
+    {
+        if (IsDefault(old)) SetDefault(replacement);
+        Remove(old);
+    }
+
     /// <summary>Deletes a version the Hub installed; a located folder is only forgotten. Other installs are left alone.</summary>
     public void Remove(EditorInstall install)
     {
@@ -71,7 +90,11 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
             string parent = Path.GetDirectoryName(Path.GetFullPath(install.Folder)) ?? "";
             if (!HubPaths.PathComparer.Equals(parent, Path.GetFullPath(paths.Editors)))
                 throw new InvalidOperationException("That folder is not one the Hub installed.");
-            Directory.Delete(install.Folder, recursive: true);
+            // Moved aside first: Windows refuses to move an editor that is running, so it is never left half deleted
+            string aside = Path.Combine(parent, $".{Path.GetFileName(install.Folder)}.removed-{Guid.NewGuid():N}");
+            Directory.Move(install.Folder, aside);
+            try { Directory.Delete(aside, recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // hidden: no longer an install
         }
         else if (install.Source == InstallSource.Located)
         {

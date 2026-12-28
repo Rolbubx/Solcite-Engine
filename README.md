@@ -285,7 +285,7 @@ Unzip it and run `SolciteHub`.
 - **Projects:** each with a picture of its last view, its name, folder, type (Game or Animation), engine version and when you
   last opened it. Create one, add an existing folder or drop it on the window, and open it with the version you choose.
 - **Installs:** download editor versions from the releases, keep several side by side, pick a default and uninstall the ones
-  you no longer want. Editors you installed with the MSI or the downloader are found too.
+  you no longer want. When a newer release is out, **Update** installs it in place of your newest version. Editors you installed with the MSI or the downloader are found too.
 - **Build from source:** or let the Hub download the source code of a version and compile it on your computer. This also works
   for versions without a ready-made package for your system.
 - **.NET included:** when .NET is missing (the runtime to open an editor, the SDK to compile one), the Hub offers to install it
