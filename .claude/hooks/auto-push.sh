@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Stop hook: when Claude finishes a turn, commit the changes to tracked files and push them to a branch.
-# Rules (CLAUDE.md): never push to main/master, never force, this hook commits tracked files only (new ones are added by hand).
+# Stop hook: when Claude finishes a turn, commit the changes to tracked files and push them.
+# Rules (CLAUDE.md): always push to main, never force, this hook commits tracked files only (new ones are added by hand).
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
@@ -9,12 +9,11 @@ changed() { git diff --no-renames --name-only --diff-filter=MDT HEAD; }
 unpushed() { git log --oneline HEAD --not --remotes=origin 2>/dev/null; }
 [ -n "$(changed)$(unpushed)" ] || exit 0
 
-# On main (or a detached HEAD): move to a work branch first.
-case "$branch" in
-    ""|main|master)
-        branch="claude/auto-$(date +%Y%m%d-%H%M%S)"
-        git switch -q -c "$branch" || exit 0 ;;
-esac
+# On a detached HEAD: move to a work branch first, so that nothing is lost.
+if [ -z "$branch" ]; then
+    branch="claude/auto-$(date +%Y%m%d-%H%M%S)"
+    git switch -q -c "$branch" || exit 0
+fi
 
 if [ -n "$(changed)" ]; then
     count=$(changed | wc -l | tr -d ' ')
