@@ -258,6 +258,33 @@ public sealed class SceneFileTests : IDisposable
     }
 
     [Fact]
+    public void SoundSettingsVariationsAndZonesComeBack()
+    {
+        var box = Cube("Cave");
+        var zone = SoundZone.Make(box);
+        zone.Place = SoundEnvironment.Cave;
+        zone.Amount = 0.7f;
+        var scene = With(box);
+        var steps = new Sound("Assets/Sounds/step.wav")
+        {
+            Bus = SoundBus.Ambience, Priority = 3, PitchVariation = 0.1f, VolumeVariation = 0.2f,
+            Spatial = true, Falloff = SoundFalloff.Smooth, Doppler = 1f, Occlusion = true,
+        };
+        steps.Variations.Add("Assets/Sounds/step2.wav");
+        scene.Add(steps);
+
+        var copy = Read(Write(scene));
+
+        var sound = Assert.Single(copy.Sounds);
+        Assert.Equal((SoundBus.Ambience, 3, 0.1f, 0.2f), (sound.Bus, sound.Priority, sound.PitchVariation, sound.VolumeVariation));
+        Assert.Equal((SoundFalloff.Smooth, 1f, true), (sound.Falloff, sound.Doppler, sound.Occlusion));
+        Assert.Equal(new[] { "Assets/Sounds/step2.wav" }, sound.Variations);
+        var back = copy.Find("Cave")!;
+        Assert.False(back.Visible);
+        Assert.Equal((SoundEnvironment.Cave, 0.7f), (back.GetScript<SoundZone>()!.Place, back.GetScript<SoundZone>()!.Amount));
+    }
+
+    [Fact]
     public void AMissingModelIsKept()
     {
         const string text = """{ "format": 1, "objects": [ { "name": "Tree", "mesh": { "model": "Assets/Models/tree.glb" } } ] }""";

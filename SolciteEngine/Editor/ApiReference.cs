@@ -62,7 +62,7 @@ public sealed class ApiReference
         ["Light"] = "Lights", ["PointLight"] = "Lights", ["SpotLight"] = "Lights", ["Sun"] = "Lights",
         ["ReflectionProbe"] = "Lights", ["IrradianceVolume"] = "Lights",
 
-        ["Sound"] = "Audio", ["AudioClip"] = "Audio",
+        ["Sound"] = "Audio", ["AudioClip"] = "Audio", ["SoundZone"] = "Audio", ["SoundBus"] = "Audio", ["SoundFalloff"] = "Audio", ["SoundEnvironment"] = "Audio",
 
         ["UiCanvas"] = "UI", ["UiElement"] = "UI", ["UiKind"] = "UI", ["UiShape"] = "UI", ["UiAnchor"] = "UI", ["UiProp"] = "UI",
         ["CornerProp"] = "UI", ["GradientProp"] = "UI", ["Frame"] = "UI", ["TextLabel"] = "UI", ["TextButton"] = "UI",

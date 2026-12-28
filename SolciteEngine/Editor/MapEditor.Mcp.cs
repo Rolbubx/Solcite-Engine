@@ -23,7 +23,7 @@ public sealed partial class MapEditor
 
     private List<string>? _capture;   // while set, Say() also lands here (what a tool reports back)
 
-    private static readonly string[] ShapeNames = { "Cube", "Sphere", "Plane", "Cylinder", "Cone", "Capsule", "Torus", "Puddle", "Decal", "Fire", "Smoke", "Sparks", "Fountain", "Snow" };
+    private static readonly string[] ShapeNames = { "Cube", "Sphere", "Plane", "Cylinder", "Cone", "Capsule", "Torus", "Puddle", "Decal", "SoundZone", "Fire", "Smoke", "Sparks", "Fountain", "Snow" };
 
     /// <summary>Runs the MCP calls that are waiting. Each one is a step of its own, apart from what was done by hand before it.</summary>
     public void PumpMcp()
@@ -137,7 +137,7 @@ public sealed partial class MapEditor
             $"Adds an object to the open scene. type: {string.Join(", ", ShapeNames)}, PointLight or SpotLight.",
             Schema(new JsonObject
             {
-                ["type"] = Str("Cube, Sphere, Plane, Cylinder, Cone, Capsule, Torus, Puddle, Decal (an image projected onto the surfaces in its box; properties may also set its Texture, NormalMap, Color, Opacity...), Fire, Smoke, Sparks, Fountain, Snow (particle emitters; change them with set_properties on their ParticleSystem), PointLight or SpotLight"),
+                ["type"] = Str("Cube, Sphere, Plane, Cylinder, Cone, Capsule, Torus, Puddle, Decal (an image projected onto the surfaces in its box; properties may also set its Texture, NormalMap, Color, Opacity...), SoundZone (an unseen box that echoes or muffles sounds while the camera is in it; its SoundZone component has Place, Amount and Fade), Fire, Smoke, Sparks, Fountain, Snow (particle emitters; change them with set_properties on their ParticleSystem), PointLight or SpotLight"),
                 ["name"] = Str("Name of the object (made unique if taken)"),
                 ["properties"] = new JsonObject
                 {
@@ -581,13 +581,14 @@ public sealed partial class MapEditor
             "Capsule" => Utils.Primitives.Capsule(0.35f, 1.5f, 24),
             "Torus" => Utils.Primitives.Torus(0.6f, 0.2f, 40, 20),
             "Puddle" => Utils.Primitives.Cylinder(1f, 0.1f, 32),
-            "Decal" => Utils.Primitives.Cube(1f),
+            "Decal" or "SoundZone" => Utils.Primitives.Cube(1f),
             "Fire" or "Smoke" or "Sparks" or "Fountain" or "Snow" => Utils.Primitives.Cube(0.25f),
             _ => throw new ArgumentException($"Unknown type '{type}'. Use {string.Join(", ", ShapeNames)}, PointLight or SpotLight."),
         };
         var obj = new GameObject(mesh, Vector3.Zero) { Name = ModelImporter.UniqueName(Scene, name) };
         if (type.Equals("Puddle", StringComparison.OrdinalIgnoreCase)) MakePuddle(obj);
         if (type.Equals("Decal", StringComparison.OrdinalIgnoreCase)) MakeDecal(obj);
+        if (type.Equals("SoundZone", StringComparison.OrdinalIgnoreCase)) MakeSoundZone(obj);
         if (Enum.TryParse<Scripting.ParticlePreset>(type, ignoreCase: true, out var preset) && !int.TryParse(type, out _)) Scripting.ParticleSystem.Setup(obj, preset);
         try
         {

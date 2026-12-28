@@ -210,6 +210,7 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 | Feature | Description |
 |---|---|
 | [Solcite debug](docs/wiki/Performance.md#solcite-debug-f3) | **F3** shows the scene, its actors, post effects, memory, scripts and their time, triangles, a frame graph and the last errors; **Shift+F3** copies it all. Editor and Debug builds only. |
+| [Sound](docs/wiki/Scripting.md#sound) | Mixed by OpenAL Soft: volume groups, sound variations, streamed music, Doppler, muffling behind walls, room, cave and underwater zones, binaural 3D for headphones. |
 | [Controllers](#controllers) | Xbox, PlayStation, Switch and other gamepads, up to 4 players, menus included. |
 | [Rumble](#controllers) | Xbox and other controllers with motors now shake from your scripts, not only the DualSense. |
 | [Adaptive triggers](#dualsense-adaptive-triggers) | A DualSense's triggers resist, click or shake as your scripts say. |
@@ -401,7 +402,7 @@ The [wiki](docs/wiki/Home.md) covers [projects](docs/wiki/Getting-Started.md#cre
 [building and shipping](docs/wiki/Exporting.md#the-build-window),
 [collaboration](docs/wiki/Tools.md#working-together), [command line](docs/wiki/Tools.md#command-line) and more. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-<sub>Built on [OpenTK](https://opentk.net/), [Silk.NET.Assimp](https://github.com/dotnet/Silk.NET), [BepuPhysics](https://github.com/bepu/bepuphysics2), [SkiaSharp](https://github.com/mono/SkiaSharp), [SDL3](https://www.libsdl.org/) ([SDL3-CS](https://github.com/ppy/SDL3-CS)), [StbImageSharp](https://github.com/StbSharp/StbImageSharp), [NLayer](https://github.com/naudio/NLayer), [NVorbis](https://github.com/NVorbis/NVorbis), [meshoptimizer](https://github.com/zeux/meshoptimizer), [BCnEncoder.NET](https://github.com/Nominom/BCnEncoder.NET) and Roslyn. Fonts Inter and JetBrains Mono keep their own [licenses](SolciteEngine/Assets/Fonts/).</sub>
+<sub>Built on [OpenTK](https://opentk.net/), [Silk.NET.Assimp](https://github.com/dotnet/Silk.NET), [BepuPhysics](https://github.com/bepu/bepuphysics2), [SkiaSharp](https://github.com/mono/SkiaSharp), [SDL3](https://www.libsdl.org/) ([SDL3-CS](https://github.com/ppy/SDL3-CS)), [OpenAL Soft](https://openal-soft.org/), [StbImageSharp](https://github.com/StbSharp/StbImageSharp), [NLayer](https://github.com/naudio/NLayer), [NVorbis](https://github.com/NVorbis/NVorbis), [meshoptimizer](https://github.com/zeux/meshoptimizer), [BCnEncoder.NET](https://github.com/Nominom/BCnEncoder.NET) and Roslyn. Fonts Inter and JetBrains Mono keep their own [licenses](SolciteEngine/Assets/Fonts/).</sub>
 
 ## License
 

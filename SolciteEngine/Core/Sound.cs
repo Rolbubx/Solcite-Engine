@@ -22,17 +22,22 @@ namespace SolciteEngine.Core;
 public sealed class Sound : IDisposable
 {
     private string _file = "";
-    private AudioClip? _clip;
-    private bool _clipTried;
+    private SoundData? _data;
+    private bool _dataTried;
+    private Vector3 _lastPosition;
+    private bool _moved;
+    private float _sinceRay = 1f;
     private float _px, _py, _pz;
     private bool _autoStarted;
 
     // Mixer state (touched by the audio thread; see AudioEngine)
-    internal double Cursor;                 // position in the clip, in frames
+    internal double Cursor;                 // position in the file, in seconds
+    internal int Serial;                    // changes on play, stop and seek
     internal volatile bool Active;          // being mixed (playing or paused)
     internal volatile bool IsPausedFlag;
-    internal float GainLeft, GainRight;     // smoothed gains from the previous buffer
-    internal bool GainsReady;
+    internal float VolumeFactor = 1f, PitchFactor = 1f;   // this play's random variation
+    internal Vector3 Velocity;              // for the Doppler effect
+    internal volatile bool Blocked;         // something solid stands between it and the listener
     internal float FadeGain = 1f, FadeTarget = 1f, FadeRate;
     internal bool StopAfterFade;
     internal bool Transient;                // a one-shot made by PlayOnce: removed when it ends
@@ -53,8 +58,8 @@ public sealed class Sound : IDisposable
             bool wasPlaying = IsPlaying;
             if (Active) Stop();
             _file = value ?? "";
-            _clip = null;
-            _clipTried = false;
+            _data = null;
+            _dataTried = false;
             if (wasPlaying) Play();
         }
     }
@@ -67,6 +72,28 @@ public sealed class Sound : IDisposable
 
     /// <summary>Speed and pitch, 1 = normal, 2 = twice as fast and an octave higher.</summary>
     public float Pitch { get; set; } = 1f;
+
+    /// <summary>Which volume it follows (<see cref="SetBusVolume"/>).</summary>
+    public SoundBus Bus { get; set; }
+
+    /// <summary>
+    /// When more than 64 sounds play, the ones with the highest priority are heard, then the loudest; the others go on
+    /// silently and come back when there is room.
+    /// </summary>
+    public int Priority { get; set; }
+
+    /// <summary>
+    /// Other files for the same sound (footsteps, impacts): each <see cref="Play()"/> picks one of <see cref="File"/>
+    /// and these at random, never the same twice in a row.
+    /// </summary>
+    /// <example><code>step.Variations.Add("Assets/Sounds/step2.wav");</code></example>
+    public List<string> Variations { get; } = new();
+
+    /// <summary>Each play is faster or slower by up to this much at random (0.1 = ±10 %).</summary>
+    public float PitchVariation { get; set; }
+
+    /// <summary>Each play is quieter by up to this much at random (0.2 = down to 80 %).</summary>
+    public float VolumeVariation { get; set; }
 
     /// <summary>Starts over when it reaches the end.</summary>
     public bool Loop { get; set; }
@@ -90,6 +117,15 @@ public sealed class Sound : IDisposable
     /// <summary>Beyond this distance a spatial sound can no longer be heard.</summary>
     public float MaxDistance { get; set; } = 40f;
 
+    /// <summary>How a spatial sound gets quieter from <see cref="MinDistance"/> to <see cref="MaxDistance"/>.</summary>
+    public SoundFalloff Falloff { get; set; }
+
+    /// <summary>The pitch change of a spatial sound and the player moving past each other: 0 = none, 1 = as in real life.</summary>
+    public float Doppler { get; set; }
+
+    /// <summary>A spatial sound is muffled when something solid (a collider) stands between it and the camera.</summary>
+    public bool Occlusion { get; set; }
+
     /// <summary>A spatial sound that sticks to this object (it moves with it every frame). <see cref="AttachTo"/> sets it.</summary>
     public GameObject? Follow { get; set; }
 
@@ -109,22 +145,37 @@ public sealed class Sound : IDisposable
     public bool IsPaused => Active && IsPausedFlag;
 
     /// <summary>Length of the file in seconds (0 if it could not be loaded).</summary>
-    public float Length => Clip?.Duration ?? 0f;
+    public float Length => (float)(Data?.Duration ?? 0.0);
 
     /// <summary>How far into the file the sound is, in seconds.</summary>
-    public float Time => (float)(Cursor / AudioClip.SampleRate);
+    public float Time => (float)Cursor;
 
-    internal AudioClip? Clip
+    /// <summary>The file this play uses (one of <see cref="Variations"/>), loaded or ready to be streamed; null if unreadable.</summary>
+    internal SoundData? Data
     {
         get
         {
-            if (_clip == null && !_clipTried)
+            if (_data == null && !_dataTried)
             {
-                _clipTried = true;
-                _clip = AudioClip.Load(_file);
+                _dataTried = true;
+                _data = SoundData.Load(_file);
             }
-            return _clip;
+            return _data;
         }
+    }
+
+    private void Choose()
+    {
+        VolumeFactor = 1f - Random.Shared.NextSingle() * Math.Clamp(VolumeVariation, 0f, 1f);
+        PitchFactor = 1f + (Random.Shared.NextSingle() * 2f - 1f) * Math.Clamp(PitchVariation, 0f, 0.9f);
+        if (Variations.Count == 0) return;
+
+        var files = Variations.Prepend(_file).Where(f => !string.IsNullOrWhiteSpace(f)).ToList();
+        var others = files.Where(f => SoundData.Load(f) != _data).ToList();
+        if (others.Count == 0) others = files;
+        if (others.Count == 0) return;
+        _data = SoundData.Load(others[Random.Shared.Next(others.Count)]);
+        _dataTried = true;
     }
 
     // ---- control ---------------------------------------------------------------------------------
@@ -141,12 +192,14 @@ public sealed class Sound : IDisposable
     {
         if (!Enabled) return;
         if (Active && IsPausedFlag) { Resume(); return; }
-        if (Clip == null) return;
+        Choose();
+        if (Data == null) return;
         Cursor = 0;
         FadeGain = FadeTarget = 1f;
         FadeRate = 0f;
         StopAfterFade = false;
-        GainsReady = false;
+        Blocked = false;
+        _sinceRay = 1f;   // look for a wall right away
         AudioEngine.Start(this);
     }
 
@@ -188,15 +241,13 @@ public sealed class Sound : IDisposable
     /// <summary>Jumps to a time in the file.</summary>
     public void Seek(float seconds)
     {
-        var clip = Clip;
-        if (clip == null) return;
-        Cursor = Math.Clamp(seconds, 0f, clip.Duration) * AudioClip.SampleRate;
+        if (Data is { } data) AudioEngine.Seek(this, Math.Clamp(seconds, 0.0, data.Duration));
     }
 
     /// <summary>Plays a file once, fire and forget (no object to keep). <paramref name="at"/> makes it a 3D sound.</summary>
-    public static Sound? PlayOnce(string file, float volume = 1f, Vector3? at = null, float pitch = 1f)
+    public static Sound? PlayOnce(string file, float volume = 1f, Vector3? at = null, float pitch = 1f, SoundBus bus = SoundBus.Effects)
     {
-        var sound = new Sound(file) { Volume = volume, Pitch = pitch, Transient = true, Name = System.IO.Path.GetFileNameWithoutExtension(file) };
+        var sound = new Sound(file) { Volume = volume, Pitch = pitch, Bus = bus, Transient = true, Name = System.IO.Path.GetFileNameWithoutExtension(file) };
         if (at is { } position)
         {
             sound.Spatial = true;
@@ -204,6 +255,18 @@ public sealed class Sound : IDisposable
         }
         sound.Play();
         return sound.Active ? sound : null;
+    }
+
+    /// <summary>The volume of one group of sounds (music, effects...), 1 = as set on each sound.</summary>
+    public static void SetBusVolume(SoundBus bus, float volume) => AudioEngine.SetBusVolume(bus, volume);
+
+    public static float GetBusVolume(SoundBus bus) => AudioEngine.BusVolume(bus);
+
+    /// <summary>Binaural 3D (HRTF) for a player wearing headphones: sounds are heard behind and above too. Off by default.</summary>
+    public static bool Headphones
+    {
+        get => AudioEngine.Headphones;
+        set => AudioEngine.Headphones = value;
     }
 
     /// <summary>The master volume of the whole game, 0..1.</summary>
@@ -216,9 +279,26 @@ public sealed class Sound : IDisposable
     // ---- scene -----------------------------------------------------------------------------------
 
     /// <summary>Called by the scene every frame: follows its object and handles <see cref="PlayOnStart"/>.</summary>
-    internal void Update(Scene scene)
+    internal void Update(Scene scene, float deltaTime = 0f)
     {
         if (Follow is { IsDestroyed: false } target) Position = Light.ToWorld(target, FollowOffset);
+
+        if (deltaTime > 1e-5f)
+        {
+            var velocity = _moved ? (Position - _lastPosition) / deltaTime : Vector3.Zero;
+            Velocity = velocity.Length > 150f ? Vector3.Zero : velocity;   // a jump that far is not a movement
+            _lastPosition = Position;
+            _moved = true;
+        }
+
+        // a few times a second is enough to notice a wall
+        if (Occlusion && Spatial && IsPlaying && (_sinceRay += deltaTime) >= 0.15f)
+        {
+            _sinceRay = 0f;
+            var toListener = AudioEngine.CurrentListener.Position - Position;
+            float distance = toListener.Length;
+            Blocked = distance > 1f && scene.PhysicsRaycast(Position, toListener / distance, distance - 0.75f, out _, Follow);
+        }
 
         if (scene.Simulate)
         {

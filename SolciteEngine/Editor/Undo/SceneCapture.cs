@@ -82,6 +82,11 @@ public static class SceneCapture
         {
             Named(state, sound, sound.Name, v => sound.Name = v);
             state.Add(sound, "file", sound.File, v => sound.File = v);
+            state.Add(sound, "variations", string.Join('\n', sound.Variations), v =>
+            {
+                sound.Variations.Clear();
+                sound.Variations.AddRange(v.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+            });
             state.Add(sound, "follow", sound.Follow, v => sound.Follow = v);
             Parameters(state, sound, sound.Follow != null ? new[] { "Position" } : Array.Empty<string>());
         }

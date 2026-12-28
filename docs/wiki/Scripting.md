@@ -108,6 +108,35 @@ Game.SetTimeOfDay(19f);
 Game.PlaySound("Assets/Sounds/thunder.ogg");
 ```
 
+## Sound
+
+A `Sound` plays a `.wav`, `.ogg` or `.mp3`. Drop a file onto the editor window to place one; its settings are in the
+inspector. Files longer than 10 seconds are streamed, so music does not fill the memory.
+
+```csharp
+var steps = new Sound("Assets/Sounds/step1.wav") { PitchVariation = 0.08f, Spatial = true, Occlusion = true };
+steps.Variations.Add("Assets/Sounds/step2.wav");   // one of the two at random, never twice in a row
+Scene.Add(steps);
+steps.Play();
+
+Game.PlaySound("Assets/Sounds/click.wav");
+Sound.SetBusVolume(SoundBus.Music, 0.5f);          // Effects, Music, Ambience, Voice, Interface
+Sound.Headphones = true;                           // binaural 3D
+```
+
+| Setting | What it does |
+|---|---|
+| `Bus` | Which volume group it follows. |
+| `Priority` | Past 64 sounds, the highest priority then the loudest are heard; the others go on silently. |
+| `Variations`, `PitchVariation`, `VolumeVariation` | Makes repeated sounds differ. |
+| `Falloff` | How a 3D sound fades with distance: `Natural`, `Linear` or `Smooth`. |
+| `Doppler` | Pitch change of things moving past (0 = off, 1 = real life). |
+| `Occlusion` | Muffled when a collider stands between the sound and the camera. |
+
+**Sound zones:** drag **SoundZone** from the Project panel's shapes into the scene and scale its box to a room. While
+the camera is inside, the sounds of the world echo like a `Room`, `Hall`, `Cave` or `Forest`, or are muffled
+`Underwater`. Music and interface sounds do not change.
+
 ## Small helpers
 
 `Game.Random(min, max)`, `Game.Chance(p)`, `Game.RandomPointAround(center, radius)`, `Game.Log(text)`.

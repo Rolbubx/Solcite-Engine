@@ -929,6 +929,7 @@ public sealed partial class MapEditor : IDisposable
         };
         if (item.Kind == "puddle") MakePuddle(obj);
         else if (item.Kind == "decal") MakeDecal(obj);
+        else if (item.Kind == "soundzone") MakeSoundZone(obj);
         else if (item.Kind == "particles") Scripting.ParticleSystem.Setup(obj, Enum.Parse<Scripting.ParticlePreset>(item.Name));
         else if (_editingColliders) MakeCollisionShape(obj);
         Scene.Add(obj);
@@ -952,6 +953,15 @@ public sealed partial class MapEditor : IDisposable
         obj.CastShadow = false;
         obj.Scale = new Vector3(1f, 0.5f, 1f);
         obj.AddScript<Scripting.Decal>();
+    }
+
+    /// <summary>A box the size of a room, unseen and walked through, that changes how things sound inside it.</summary>
+    private static void MakeSoundZone(GameObject obj)
+    {
+        obj.CastShadow = false;
+        obj.Scale = new Vector3(8f, 4f, 8f);
+        obj.Position = new Vector3(obj.Position.X, obj.Position.Y + 1.5f, obj.Position.Z);   // its floor stays on the point
+        Scripting.SoundZone.Make(obj);
     }
 
     /// <summary>A primitive with a Rigidbody, a little above the point in front of the camera: press Play and it falls.</summary>

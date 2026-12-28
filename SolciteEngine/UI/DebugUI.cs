@@ -335,6 +335,9 @@ public sealed class DebugUI : IDisposable
             g.PushId("sounds");
             g.TextDim("Drop a .wav, .ogg or .mp3 onto the window to add one.");
             g.Slider("Master volume", Sound.MasterVolume, 0f, 1.5f, v => Sound.MasterVolume = v);
+            foreach (var bus in Enum.GetValues<SoundBus>())
+                g.Slider($"{bus} volume", Sound.GetBusVolume(bus), 0f, 1.5f, v => Sound.SetBusVolume(bus, v));
+            g.Check("3D for headphones (HRTF)", Sound.Headphones, v => Sound.Headphones = v);
             for (int i = 0; i < scene.Sounds.Count; i++)
             {
                 var sound = scene.Sounds[i];
@@ -478,6 +481,23 @@ public sealed class DebugUI : IDisposable
         g.Check("Enabled", sound.Enabled, v => sound.Enabled = v);
         g.Slider("Volume", sound.Volume, 0f, 2f, v => sound.Volume = v);
         g.Slider("Pitch", sound.Pitch, 0.25f, 3f, v => sound.Pitch = v);
+        int bus = (int)sound.Bus;
+        g.Combo("Volume group", ref bus, Enum.GetNames<SoundBus>());
+        sound.Bus = (SoundBus)bus;
+        g.Slider("Priority", sound.Priority, -10f, 10f, v => sound.Priority = (int)MathF.Round(v), "0");
+        for (int i = 0; i < sound.Variations.Count; i++)
+        {
+            int at = i;
+            g.Input($"Variation {i + 1}", sound.Variations[i], v => sound.Variations[at] = v);
+        }
+        if (g.Button("Add a variation")) sound.Variations.Add("");
+        if (sound.Variations.Count > 0)
+        {
+            g.SameLine();
+            if (g.Button("Remove the last one")) sound.Variations.RemoveAt(sound.Variations.Count - 1);
+        }
+        g.Slider("Random pitch", sound.PitchVariation, 0f, 0.5f, v => sound.PitchVariation = v);
+        g.Slider("Random volume", sound.VolumeVariation, 0f, 1f, v => sound.VolumeVariation = v);
         g.Check("Loop", sound.Loop, v => sound.Loop = v);
         g.Check("Play on start", sound.PlayOnStart, v => sound.PlayOnStart = v);
         g.Check("3D (from a place in the world)", sound.Spatial, v => sound.Spatial = v);
@@ -486,6 +506,11 @@ public sealed class DebugUI : IDisposable
             g.Drag3("Position", sound.Position, 0.05f, v => sound.Position = v);
             g.Slider("Full volume within", sound.MinDistance, 0.1f, 50f, v => sound.MinDistance = v, "0.0");
             g.Slider("Silent beyond", sound.MaxDistance, 1f, 300f, v => sound.MaxDistance = v, "0");
+            int falloff = (int)sound.Falloff;
+            g.Combo("Falloff", ref falloff, Enum.GetNames<SoundFalloff>());
+            sound.Falloff = (SoundFalloff)falloff;
+            g.Slider("Doppler", sound.Doppler, 0f, 3f, v => sound.Doppler = v);
+            g.Check("Muffled behind walls", sound.Occlusion, v => sound.Occlusion = v);
         }
         g.TextDim(sound.Length > 0f ? $"{sound.Length:0.0} s" + (sound.IsPlaying ? $", playing {sound.Time:0.0} s" : "") : "File not found or not readable.");
         if (g.IconTextButton(sound.IsPlaying ? IconKind.Stop : IconKind.Play, sound.IsPlaying ? "Stop" : "Play", 100f))

@@ -428,7 +428,7 @@ public sealed class Scene : IDisposable
         Wetness = MoveToward(Wetness, wetTarget, (wetTarget > Wetness ? 0.08f : 0.03f) * deltaTime);
         if (Skybox?.Physical?.Clouds is { } clouds) clouds.Storminess = Storm;
 
-        for (int i = 0; i < _sounds.Count; i++) _sounds[i].Update(this);
+        for (int i = 0; i < _sounds.Count; i++) _sounds[i].Update(this, deltaTime);
         foreach (var light in PointLights) if (light.Follow != null) light.FollowObject();
         foreach (var light in SpotLights) if (light.Follow != null) light.FollowObject();
         Sun?.Update(this, deltaTime);
@@ -453,6 +453,7 @@ public sealed class Scene : IDisposable
         CollectEnabled(_emitterBuffer);
         foreach (var obj in _emitterBuffer)
             if (obj.GetScript<Scripting.ParticleSystem>() is { Enabled: true } particles) particles.Simulate(deltaTime, Terrains);
+        if (Game != null) Scripting.SoundZone.Apply(_emitterBuffer, AudioEngine.CurrentListener.Position);   // the scene on screen
 
         // Also while editing: the wind blows like the water moves
         foreach (var obj in Traverse()) obj.UpdateFoliage(Wind, WeatherTime, ViewPosition);

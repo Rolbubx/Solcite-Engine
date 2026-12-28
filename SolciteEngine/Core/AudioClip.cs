@@ -1,4 +1,3 @@
-using System.Text;
 using SolciteEngine.Utils;
 
 namespace SolciteEngine.Core;
@@ -66,85 +65,14 @@ public sealed class AudioClip
 
     private static (float[] samples, int channels, int rate) Decode(string file)
     {
-        switch (System.IO.Path.GetExtension(file).ToLowerInvariant())
-        {
-            case ".wav": return DecodeWav(file);
-            case ".ogg":
-            {
-                using var reader = new NVorbis.VorbisReader(file);
-                return (ReadAll(reader.Channels, (b, o, c) => reader.ReadSamples(b, o, c)), reader.Channels, reader.SampleRate);
-            }
-            case ".mp3":
-            {
-                using var reader = new NLayer.MpegFile(file);
-                return (ReadAll(reader.Channels, (b, o, c) => reader.ReadSamples(b, o, c)), reader.Channels, reader.SampleRate);
-            }
-            default:
-                throw new NotSupportedException($"'{System.IO.Path.GetExtension(file)}' is not a supported sound format (use .wav, .ogg or .mp3).");
-        }
-    }
-
-    private static float[] ReadAll(int channels, Func<float[], int, int, int> read)
-    {
+        using var decoder = AudioDecoder.Open(file);
+        int channels = Math.Max(decoder.Channels, 1);
         var all = new List<float>();
-        var buffer = new float[16384 * Math.Max(channels, 1)];
-        int count;
-        while ((count = read(buffer, 0, buffer.Length)) > 0)
-            for (int i = 0; i < count; i++) all.Add(buffer[i]);
-        return all.ToArray();
-    }
-
-    private static (float[] samples, int channels, int rate) DecodeWav(string file)
-    {
-        byte[] data = File.ReadAllBytes(file);
-        if (data.Length < 44 || Encoding.ASCII.GetString(data, 0, 4) != "RIFF" || Encoding.ASCII.GetString(data, 8, 4) != "WAVE")
-            throw new InvalidDataException("Not a WAV file.");
-
-        int format = 0, channels = 0, rate = 0, bits = 0;
-        int pcmStart = -1, pcmLength = 0;
-        for (int pos = 12; pos + 8 <= data.Length;)
-        {
-            string id = Encoding.ASCII.GetString(data, pos, 4);
-            int size = BitConverter.ToInt32(data, pos + 4);
-            int body = pos + 8;
-            if (id == "fmt ")
-            {
-                format = BitConverter.ToUInt16(data, body);
-                channels = BitConverter.ToUInt16(data, body + 2);
-                rate = BitConverter.ToInt32(data, body + 4);
-                bits = BitConverter.ToUInt16(data, body + 14);
-                if (format == 0xFFFE && size >= 26) format = BitConverter.ToUInt16(data, body + 24);   // extensible: the real format
-            }
-            else if (id == "data")
-            {
-                pcmStart = body;
-                pcmLength = Math.Min(size < 0 ? int.MaxValue : size, data.Length - body);
-                break;
-            }
-            pos = body + size + (size & 1);
-        }
-
-        if (pcmStart < 0 || channels < 1 || rate < 1) throw new InvalidDataException("The WAV file has no readable audio.");
-        bool isFloat = format == 3;
-        if (format != 1 && !isFloat) throw new NotSupportedException("Only PCM and float WAV files are supported (not compressed ones).");
-
-        int bytes = bits / 8;
-        int count = pcmLength / bytes;
-        var samples = new float[count];
-        for (int i = 0; i < count; i++)
-        {
-            int at = pcmStart + i * bytes;
-            samples[i] = bits switch
-            {
-                8 => (data[at] - 128) / 128f,
-                16 => BitConverter.ToInt16(data, at) / 32768f,
-                24 => (((data[at + 2] << 24) | (data[at + 1] << 16) | (data[at] << 8)) >> 8) / 8388608f,
-                32 when isFloat => BitConverter.ToSingle(data, at),
-                32 => BitConverter.ToInt32(data, at) / 2147483648f,
-                _ => throw new NotSupportedException($"{bits}-bit WAV files are not supported."),
-            };
-        }
-        return (samples, channels, rate);
+        var buffer = new float[16384 * channels];
+        int frames;
+        while ((frames = decoder.Read(buffer, 16384)) > 0)
+            all.AddRange(new ArraySegment<float>(buffer, 0, frames * channels));
+        return (all.ToArray(), channels, decoder.Rate);
     }
 
     /// <summary>Makes any channel count stereo and resamples to <see cref="SampleRate"/> (linear interpolation).</summary>
@@ -183,5 +111,41 @@ public sealed class AudioClip
             result[f * 2 + 1] = stereo[i * 2 + 1] + (stereo[i * 2 + 3] - stereo[i * 2 + 1]) * t;
         }
         return result;
+    }
+}
+
+/// <summary>What playing a file needs: its samples when it is short, only its length when it is streamed.</summary>
+internal sealed record SoundData(string Path, double Duration, AudioClip? Clip)
+{
+    private static readonly Dictionary<string, SoundData?> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Null if the file cannot be read.</summary>
+    public static SoundData? Load(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        string full = ModelCache.ResolvePath(path);
+        lock (Cache)
+        {
+            if (Cache.TryGetValue(full, out var cached)) return cached;
+        }
+
+        SoundData? data = null;
+        try
+        {
+            double duration = 0;
+            if (File.Exists(full))
+            {
+                using var decoder = AudioDecoder.Open(full);
+                duration = decoder.Duration;
+            }
+            if (duration > AudioDecoder.StreamAfterSeconds) data = new SoundData(full, duration, null);
+            else if (AudioClip.Load(path) is { } clip) data = new SoundData(full, clip.Duration, clip);   // warns if it cannot
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"Could not load sound '{path}': {e.Message}");
+        }
+
+        lock (Cache) return Cache[full] = data;
     }
 }

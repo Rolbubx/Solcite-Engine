@@ -93,7 +93,9 @@ Without `-r` the build targets your machine only.
 ## What the player gets
 
 The game code, the engine (without the editor or the compiler), shaders, fonts, your assets and the native
-libraries (OpenGL/GLFW, SDL3, OpenAL, Skia, Assimp) of one platform. Give players the whole output folder.
+libraries (OpenGL/GLFW, SDL3, OpenAL Soft, Skia, Assimp) of one platform. Give players the whole output folder.
+OpenAL Soft is under the LGPL: keep its library as a separate file and ship `THIRD-PARTY-NOTICES.txt` with the game.
 
-Sound works on all three systems with nothing to install: winmm on Windows, PipeWire, PulseAudio or ALSA on Linux,
-Core Audio on macOS.
+Sound works on all three systems with nothing to install: OpenAL Soft, shipped with the game, mixes it, and it goes
+out through winmm on Windows, PipeWire, PulseAudio or ALSA on Linux and Core Audio on macOS. On Linux this needs
+glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35); on an older one the game runs without sound.

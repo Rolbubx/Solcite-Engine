@@ -443,7 +443,7 @@ public sealed class Window : GameWindow
         // The controller flies the same free camera: sticks move and look, triggers go down and up.
         if ((FreeCamera || Game.ViewDetached) && Editor is not { CodeMode: true }) Camera.Fly(Game.Gamepad, dt);
 
-        AudioEngine.SetListener(Camera.Position, Camera.Right);
+        AudioEngine.SetListener(Camera.Position, Camera.Right, Camera.Up, dt);
         OnFrameUpdate?.Invoke(dt);
         foreach (var key in Game.Simulated.Pressed) DispatchKey(KeyAction.Down, key);
         foreach (var key in Game.Simulated.Released) DispatchKey(KeyAction.Up, key);

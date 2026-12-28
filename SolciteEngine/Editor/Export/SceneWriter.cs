@@ -155,6 +155,12 @@ public static class SceneWriter
             else context.Warnings.Add($"Sound '{sound.Name}': the file '{sound.File}' was not found, so it cannot be shipped.");
         }
         var data = new JsonObject { ["guid"] = SceneIds.Of(sound), ["name"] = sound.Name, ["file"] = file };
+        AddList(data, "variations", sound.Variations.Where(v => !string.IsNullOrWhiteSpace(v)), variation =>
+        {
+            if (context.Assets.ShipFile(variation, "Sounds") is { } shippedVariation) return JsonValue.Create(shippedVariation);
+            context.Warnings.Add($"Sound '{sound.Name}': the file '{variation}' was not found, so it cannot be shipped.");
+            return JsonValue.Create(variation);
+        });
         AddFollow(context, data, sound.Follow);
         data["values"] = Values(sound, new Sound());
         return data;

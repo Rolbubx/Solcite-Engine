@@ -7,14 +7,14 @@ using static SDL.SDL3;
 namespace SolciteEngine.Core;
 
 /// <summary>
-/// The software mixer behind <see cref="Sound"/>: a background thread mixes every playing sound (volume, pitch,
-/// 3D distance and panning) and streams the result to the sound card: through winmm on Windows, and through SDL3 (which
-/// the engine already ships for controllers) on Linux (PipeWire, PulseAudio or ALSA) and macOS (Core Audio).
+/// What plays behind <see cref="Sound"/>: a background thread has OpenAL Soft mix every playing sound (see
+/// <see cref="AudioRenderer"/>) and streams the result to the sound card: through winmm on Windows, and through SDL3
+/// (which the engine already ships for controllers) on Linux (PipeWire, PulseAudio or ALSA) and macOS (Core Audio).
 /// Like <see cref="ModelCache"/>, this is intentionally static.
 /// </summary>
 internal static unsafe class AudioEngine
 {
-    private const int FramesPerBuffer = 1024;   // ~23 ms
+    public const int FramesPerBuffer = 1024;   // ~23 ms
     private const int BufferCount = 4;
 
     private static readonly object Gate = new();
@@ -23,17 +23,46 @@ internal static unsafe class AudioEngine
     private static volatile bool _run;
     private static bool _failed;
     private static bool _sdlStarted;
-    private static volatile float _listenerX, _listenerY, _listenerZ, _rightX, _rightY, _rightZ = 1f;
+    private static Listener _listener = new(Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.Zero);
+    private static readonly float[] BusVolumes = Enumerable.Repeat(1f, Enum.GetValues<SoundBus>().Length).ToArray();
+
+    /// <summary>Where the player hears from.</summary>
+    internal sealed record Listener(Vector3 Position, Vector3 Right, Vector3 Up, Vector3 Velocity);
+
+    /// <summary>The room around the player: what it is and how much of it (0..1).</summary>
+    internal sealed record Environment(SoundEnvironment Kind, float Amount);
+
+    private static Environment _environment = new(SoundEnvironment.None, 0f);
 
     /// <summary>Master volume of everything, 0..2.</summary>
     public static float MasterVolume { get; set; } = 1f;
 
-    /// <summary>Where the player hears from: the camera.</summary>
-    public static void SetListener(Vector3 position, Vector3 right)
+    /// <summary>Binaural 3D for headphones (HRTF).</summary>
+    public static volatile bool Headphones;
+
+    /// <summary>For tests: nothing is sent to a sound card, the test renders the sounds itself.</summary>
+    internal static bool Manual;
+
+    public static float BusVolume(SoundBus bus) => BusVolumes[(int)bus];
+
+    public static void SetBusVolume(SoundBus bus, float volume) => BusVolumes[(int)bus] = MathF.Max(volume, 0f);
+
+    internal static Listener CurrentListener => _listener;
+    internal static Environment CurrentEnvironment => _environment;
+
+    /// <summary>
+    /// Where the player hears from: the camera. <paramref name="deltaTime"/> gives its speed (for the Doppler effect);
+    /// a jump faster than sound travels is a teleport, not a speed.
+    /// </summary>
+    public static void SetListener(Vector3 position, Vector3 right, Vector3? up = null, float deltaTime = 0f)
     {
-        _listenerX = position.X; _listenerY = position.Y; _listenerZ = position.Z;
-        _rightX = right.X; _rightY = right.Y; _rightZ = right.Z;
+        var velocity = deltaTime > 1e-5f ? (position - _listener.Position) / deltaTime : Vector3.Zero;
+        if (velocity.Length > 150f) velocity = Vector3.Zero;
+        _listener = new Listener(position, right, up ?? Vector3.UnitY, velocity);
     }
+
+    public static void SetEnvironment(SoundEnvironment kind, float amount) =>
+        _environment = new Environment(amount > 0f ? kind : SoundEnvironment.None, Math.Clamp(amount, 0f, 1f));
 
     public static void Start(Sound sound)
     {
@@ -42,6 +71,7 @@ internal static unsafe class AudioEngine
             if (!sound.Active) Playing.Add(sound);
             sound.IsPausedFlag = false;
             sound.Active = true;
+            sound.Serial++;
         }
         EnsureThread();
     }
@@ -54,7 +84,36 @@ internal static unsafe class AudioEngine
             sound.Active = false;
             sound.IsPausedFlag = false;
             sound.Cursor = 0;
+            sound.Serial++;
         }
+    }
+
+    /// <summary>Moves a sound to a time in its file.</summary>
+    public static void Seek(Sound sound, double seconds)
+    {
+        lock (Gate)
+        {
+            sound.Cursor = seconds;
+            sound.Serial++;
+        }
+    }
+
+    /// <summary>The mixer's note of where a sound got to, unless the game restarted, moved or stopped it meanwhile.</summary>
+    internal static void Report(Sound sound, int serial, double cursor, bool ended)
+    {
+        lock (Gate)
+        {
+            if (sound.Serial != serial) return;
+            if (ended) Stop(sound);
+            else sound.Cursor = cursor;
+        }
+    }
+
+    internal static void Snapshot(List<(Sound sound, int serial, double cursor)> into)
+    {
+        into.Clear();
+        lock (Gate)
+            foreach (var sound in Playing) into.Add((sound, sound.Serial, sound.Cursor));
     }
 
     public static void Shutdown()
@@ -69,14 +128,14 @@ internal static unsafe class AudioEngine
         }
         lock (Gate)
         {
-            foreach (var sound in Playing) { sound.Active = false; sound.Cursor = 0; }
+            foreach (var sound in Playing) { sound.Active = false; sound.Cursor = 0; sound.Serial++; }
             Playing.Clear();
         }
     }
 
     private static void EnsureThread()
     {
-        if (_run || _failed) return;
+        if (_run || _failed || Manual) return;
         ThreadStart run = RunWinMm;
         if (!OperatingSystem.IsWindows())
         {
@@ -92,90 +151,17 @@ internal static unsafe class AudioEngine
 
     // ---- mixing ----------------------------------------------------------------------------------
 
-    private static void Mix(float[] accumulator, Sound[] sounds, int count)
+    /// <summary>The OpenAL mixer, or null (with a warning) when its library cannot be used.</summary>
+    private static AudioRenderer? CreateRenderer()
     {
-        Array.Clear(accumulator);
-        float dt = FramesPerBuffer / (float)AudioClip.SampleRate;
-        float master = MathF.Max(MasterVolume, 0f);
-
-        for (int s = 0; s < count; s++)
+        try
         {
-            var sound = sounds[s];
-            if (!sound.Active || sound.IsPausedFlag) continue;
-            var clip = sound.Clip;
-            if (clip == null) { Stop(sound); continue; }
-
-            // Fades
-            if (sound.FadeGain != sound.FadeTarget)
-            {
-                float step = sound.FadeRate * dt;
-                sound.FadeGain = MathF.Abs(sound.FadeTarget - sound.FadeGain) <= step
-                    ? sound.FadeTarget
-                    : sound.FadeGain + MathF.Sign(sound.FadeTarget - sound.FadeGain) * step;
-                if (sound.FadeGain <= 0f && sound.StopAfterFade) { Stop(sound); continue; }
-            }
-
-            // 3D: distance fades the sound, the side it is on pans it
-            float volume = MathF.Max(sound.Volume, 0f) * master * sound.FadeGain;
-            float left = 1f, right = 1f;
-            if (sound.Spatial)
-            {
-                var offset = new Vector3(sound.Position.X - _listenerX, sound.Position.Y - _listenerY, sound.Position.Z - _listenerZ);
-                float distance = offset.Length;
-                float min = MathF.Max(sound.MinDistance, 0.01f);
-                float max = MathF.Max(sound.MaxDistance, min + 0.01f);
-                volume *= min / MathF.Max(distance, min) * Math.Clamp((max - distance) / (max * 0.25f), 0f, 1f);
-
-                float pan = distance > 1e-3f
-                    ? (offset.X * _rightX + offset.Y * _rightY + offset.Z * _rightZ) / distance * Math.Clamp(distance / min, 0f, 1f)
-                    : 0f;
-                float angle = (Math.Clamp(pan, -1f, 1f) + 1f) * MathF.PI * 0.25f;
-                left = MathF.Cos(angle) * 1.4142f;
-                right = MathF.Sin(angle) * 1.4142f;
-            }
-
-            float targetLeft = volume * left, targetRight = volume * right;
-            if (!sound.GainsReady)
-            {
-                sound.GainLeft = targetLeft;
-                sound.GainRight = targetRight;
-                sound.GainsReady = true;
-            }
-
-            var data = clip.Samples;
-            int frames = clip.Frames;
-            double cursor = sound.Cursor;
-            double pitch = Math.Clamp(sound.Pitch, 0.1f, 8f);
-            bool loop = sound.Loop;
-            bool ended = false;
-
-            for (int f = 0; f < FramesPerBuffer; f++)
-            {
-                int i = (int)cursor;
-                if (i >= frames)
-                {
-                    if (!loop) { ended = true; break; }
-                    cursor %= frames;
-                    i = (int)cursor;
-                }
-
-                int next = i + 1 < frames ? i + 1 : (loop ? 0 : i);
-                float t = (float)(cursor - i);
-                float l = data[i * 2] + (data[next * 2] - data[i * 2]) * t;
-                float r = data[i * 2 + 1] + (data[next * 2 + 1] - data[i * 2 + 1]) * t;
-
-                float blend = (f + 1) / (float)FramesPerBuffer;
-                float gl = sound.GainLeft + (targetLeft - sound.GainLeft) * blend;
-                float gr = sound.GainRight + (targetRight - sound.GainRight) * blend;
-                accumulator[f * 2] += l * gl;
-                accumulator[f * 2 + 1] += r * gr;
-                cursor += pitch;
-            }
-
-            sound.GainLeft = targetLeft;
-            sound.GainRight = targetRight;
-            sound.Cursor = cursor;
-            if (ended) Stop(sound);
+            return new AudioRenderer();
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or InvalidOperationException)
+        {
+            Fail(e.Message);
+            return null;
         }
     }
 
@@ -188,17 +174,10 @@ internal static unsafe class AudioEngine
     }
 
     /// <summary>Mixes the next buffer of everything that plays.</summary>
-    private static void MixNext(float[] accumulator, short[] pcm, Sound[] snapshot)
+    private static void MixNext(AudioRenderer renderer, float[] mixed, short[] pcm)
     {
-        int count;
-        lock (Gate)
-        {
-            count = Math.Min(Playing.Count, snapshot.Length);
-            for (int i = 0; i < count; i++) snapshot[i] = Playing[i];
-        }
-
-        Mix(accumulator, snapshot, count);
-        for (int i = 0; i < pcm.Length; i++) pcm[i] = ToPcm(accumulator[i]);
+        renderer.Render(mixed);
+        for (int i = 0; i < pcm.Length; i++) pcm[i] = ToPcm(mixed[i]);
     }
 
     private static void Fail(string? why)
@@ -237,20 +216,22 @@ internal static unsafe class AudioEngine
 
     private static void RunSdl(SDL_AudioStream* stream)
     {
-        var accumulator = new float[FramesPerBuffer * 2];
+        var mixed = new float[FramesPerBuffer * 2];
         var pcm = new short[FramesPerBuffer * 2];
-        var snapshot = new Sound[64];
+        AudioRenderer? renderer = null;
         int bufferBytes = pcm.Length * sizeof(short);
 
         try
         {
+            renderer = CreateRenderer();
+            if (renderer == null) return;
             bool playing = false;
             while (_run)
             {
                 // the device empties the queue at its own pace: keep it as full as the winmm one
                 while (_run && SDL_GetAudioStreamQueued(stream) <= bufferBytes * (BufferCount - 1))
                 {
-                    MixNext(accumulator, pcm, snapshot);
+                    MixNext(renderer, mixed, pcm);
                     bool queued;
                     fixed (short* data = pcm) queued = SDL_PutAudioStreamData(stream, (IntPtr)data, bufferBytes);
                     if (queued) continue;
@@ -263,6 +244,7 @@ internal static unsafe class AudioEngine
         }
         finally
         {
+            renderer?.Dispose();
             SDL_DestroyAudioStream(stream);   // closes the device with it
             _run = false;
         }
@@ -289,13 +271,19 @@ internal static unsafe class AudioEngine
         int headerSize = Marshal.SizeOf<WaveHeader>();
         var headers = new IntPtr[BufferCount];
         var data = new IntPtr[BufferCount];
-        var accumulator = new float[FramesPerBuffer * 2];
+        var mixed = new float[FramesPerBuffer * 2];
         var pcm = new short[FramesPerBuffer * 2];
-        var snapshot = new Sound[64];
+        var renderer = CreateRenderer();
+        if (renderer == null)
+        {
+            WinMm.waveOutClose(device);
+            _run = false;
+            return;
+        }
 
         void Fill(int index)
         {
-            MixNext(accumulator, pcm, snapshot);
+            MixNext(renderer, mixed, pcm);
             Marshal.Copy(pcm, 0, data[index], pcm.Length);
         }
 
@@ -327,6 +315,7 @@ internal static unsafe class AudioEngine
         }
         finally
         {
+            renderer.Dispose();
             WinMm.waveOutReset(device);
             for (int i = 0; i < BufferCount; i++)
             {

@@ -85,6 +85,9 @@
         <PackageReference Include="NLayer" Version="3.0.0" />
         <PackageReference Include="NVorbis" Version="0.10.5" />
         <PackageReference Include="OpenTK" Version="4.9.4" />
+        <!-- OpenAL Soft (LGPL), mixes the sound (Core/AudioEngine.cs). Natives only: they stay separate files beside the
+             game, so a player can replace them, which its license asks for -->
+        <PackageReference Include="Silk.NET.OpenAL.Soft.Native" Version="1.23.1" />
         <!-- Controllers, and the DualSense's adaptive triggers -->
         <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
         <PackageReference Include="Silk.NET.Assimp" Version="2.22.0" />

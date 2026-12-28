@@ -106,6 +106,14 @@ sounds, scenes and Games, apart from the parts of the Software inside them.
 Third-party libraries, fonts and other third-party material remain under their
 own licenses, which this license does not change.
 
+OpenAL Soft, which mixes the sound, is under the GNU Library General Public
+License (LGPL), version 2 or later, and stays a separate library file. Nothing
+in this license takes away what the LGPL lets you do: you may replace that file
+with your own build of OpenAL Soft, in SolciteEngine and in a Game, and reverse
+engineer as far as the LGPL requires to debug that change. A Game must carry
+the notice and license of OpenAL Soft: keep the THIRD-PARTY-NOTICES.txt that an
+export includes.
+
 
 5. NO WARRANTY
 

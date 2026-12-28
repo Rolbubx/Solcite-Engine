@@ -163,6 +163,8 @@ public static class SceneFile
             var sound = new Sound(Get(entry, "file", "")) { Name = Get(entry, "name", "Sound") };
             sound.Follow = Followed(entry);
             Apply(sound, entry["values"]);
+            if (entry["variations"] is JsonArray variations)
+                sound.Variations.AddRange(variations.Select(v => v?.GetValue<string>()).OfType<string>());
             SceneIds.Set(sound, Get(entry, "guid", ""));
             scene.Add(sound);
         }
