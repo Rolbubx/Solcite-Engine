@@ -209,6 +209,7 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 
 | Feature | Description |
 |---|---|
+| [Solcite debug](docs/wiki/Performance.md#solcite-debug-f3) | **F3** shows the scene, its actors, post effects, memory, scripts and their time, triangles, a frame graph and the last errors; **Shift+F3** copies it all. Editor and Debug builds only. |
 | [Controllers](#controllers) | Xbox, PlayStation, Switch and other gamepads, up to 4 players, menus included. |
 | [Rumble](#controllers) | Xbox and other controllers with motors now shake from your scripts, not only the DualSense. |
 | [Adaptive triggers](#dualsense-adaptive-triggers) | A DualSense's triggers resist, click or shake as your scripts say. |
@@ -272,6 +273,7 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 | **AI navigation** | Navmesh baking, A* pathfinding, `NavMeshAgent` |
 | **Assets** | FBX, glTF/GLB, OBJ, DAE, PNG, JPG, WAV, MP3, OGG, shareable packages (particles included) |
 | **Game systems** | C# scripting, HUDs and menus, positional audio, save data |
+| **Debugging** | [Solcite debug overlay](docs/wiki/Performance.md#solcite-debug-f3) (F3), debug window (F2), debug views (F6) |
 
 ## Solcite Hub
 
