@@ -13,7 +13,7 @@ namespace SolciteEngine.Core;
 
 /// <summary>
 /// Application window: owns the scene, camera, renderer and UI, and runs the update/render loop.
-/// Escape quits, F1 toggles mouse capture, F5 reloads shaders. Hold right mouse to look around.
+/// F1 toggles mouse capture, F5 reloads shaders. Hold right mouse to look around.
 /// </summary>
 public sealed class Window : GameWindow
 {
@@ -847,7 +847,7 @@ public sealed class Window : GameWindow
 
         switch (e.Key)
         {
-            case Keys.Escape when Editor == null:
+            case Keys.Escape when IsEditor && Editor == null:   // project launcher: in a game, Escape belongs to the scripts
                 Close();
                 break;
             case Keys.F1:

@@ -37,7 +37,7 @@ Save also compiles your scripts and tells you about errors.
 | **F** or double-click in the Hierarchy | focus on the selection |
 | **F2** | show or hide the debug window (in a built game: Debug builds only) |
 | **F5** | reload shaders (same) |
-| **Esc** | deselect (in a game: quit) |
+| **Esc** | deselect (in a game it does not quit: scripts can use it, for a pause menu for example) |
 
 ## Tools
 
