@@ -52,7 +52,7 @@ public sealed class InstallRow(EditorInstall install, bool isDefault)
     public bool IsDefault { get; } = isDefault;
     public string Folder => Install.Folder;
 
-    public string Title => $"SolciteEngine {Install.Version}" + Install.Source switch
+    public string Title => $"SolciteEngine {Install.Version}" + (Install.Channel == ReleaseChannel.Stable ? "" : $"  ·  {ReleaseChannels.Label(Install.Channel)}") + Install.Source switch
     {
         InstallSource.WindowsInstaller => "  ·  Windows installer",
         InstallSource.Downloader => "  ·  Downloader",
@@ -60,6 +60,9 @@ public sealed class InstallRow(EditorInstall install, bool isDefault)
         _ => "",
     } + (IsDefault ? "  ·  default" : "");
 }
+
+/// <summary>The unfinished versions of one type, folded away.</summary>
+public sealed record ChannelGroup(string Header, List<ReleaseRow> Rows);
 
 public sealed class ReleaseRow(EditorRelease release, bool installed) : INotifyPropertyChanged
 {

@@ -289,7 +289,8 @@ Unzip it where you want to keep it and run `SolciteHub`. The first start adds a 
 - **Projects:** each with a picture of its last view, its name, folder, type (Game or Animation), engine version and when you
   last opened it. Create one, add an existing folder or drop it on the window, and open it with the version you choose.
 - **Installs:** download editor versions from the releases, keep several side by side, pick a default and uninstall the ones
-  you no longer want. When a newer release is out, **Update** installs it in place of your newest version. Editors you installed with the MSI or the downloader are found too.
+  you no longer want. Only stable versions are in sight: betas, alphas and release candidates are folded under **Beta versions** and the like, and
+  **Update** never installs one. A release is one when it is ticked *pre-release* on GitHub, or tagged like `v0.2.0-beta.1`. When a newer release is out, **Update** installs it in place of your newest version. Editors you installed with the MSI or the downloader are found too.
 - **Updates itself:** when a release has a newer Hub, **Update Hub** (bottom left) downloads it and restarts the Hub.
 - **What's new:** a banner shows the news of [Hub-What-New.md](Hub-What-New.md), read from the main branch.
 - **Build from source:** or let the Hub download the source code of a version and compile it on your computer. This also works

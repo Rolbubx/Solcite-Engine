@@ -85,7 +85,11 @@ public partial class MainWindow : Window
 
     private void Reload() => Try(() =>
     {
-        _installs = _editors.Find();
+        // The releases know best: one may have been marked or unmarked as a beta since it was installed
+        _installs = _editors.Find()
+            .Select(i => _available.FirstOrDefault(r => r.Release.Version == i.Version) is { } r ? i with { Channel = r.Release.Channel } : i)
+            .OrderByDescending(i => i.Order)
+            .ToList();
         InstallList.ItemsSource = _installs.Select(i => new InstallRow(i, _editors.IsDefault(i))).ToList();
         NoInstalls.IsVisible = _installs.Count == 0;
         foreach (var row in _available.Where(r => !r.Busy)) row.Installed = _installs.Any(i => i.Version == row.Release.Version);
@@ -107,7 +111,7 @@ public partial class MainWindow : Window
         UpdateButton.Content = $"Update to {update.Version}";
         ToolTip.SetTip(UpdateButton, EditorInstalls.Replaced(_installs) is { } old
             ? $"Installs SolciteEngine {update.Version}, then deletes {old.Version} from this computer"
-            : $"Installs SolciteEngine {update.Version}. {_installs[0].Version} stays: the Hub did not install it");
+            : $"Installs SolciteEngine {update.Version}. {EditorInstalls.Current(_installs)!.Version} stays: the Hub did not install it");
     }
 
     private void ShowProjects()
@@ -128,20 +132,37 @@ public partial class MainWindow : Window
         try
         {
             var releases = await _releases.ListAsync();
-            _available = releases.Select(r => new ReleaseRow(r, _installs.Any(i => i.Version == r.Version))).ToList();
-            LatestList.ItemsSource = _available.Take(1).ToList();
-            ReleaseList.ItemsSource = _available.Skip(1).ToList();
-            OlderReleases.Header = $"Older versions ({_available.Count - 1})";
-            OlderReleases.IsVisible = _available.Count > 1;
-            ReleaseStatus.Text = "No release yet.";
-            ReleaseStatus.IsVisible = _available.Count == 0;
-            ShowUpdate();
+            ShowReleases(releases);
             ShowHubUpdate(SelfUpdate.IsPackaged ? SelfUpdate.Newer(SelfUpdate.CurrentVersion, releases) : null);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException)
         {
             ReleaseStatus.Text = $"Could not get the releases: {e.Message}";
         }
+    }
+
+    /// <summary>The stable versions in sight, the others folded under their type.</summary>
+    private void ShowReleaseLists()
+    {
+        var stable = _available.Where(r => r.Release.Channel == ReleaseChannel.Stable).ToList();
+        LatestList.ItemsSource = stable.Take(1).ToList();
+        ReleaseList.ItemsSource = stable.Skip(1).ToList();
+        OlderReleases.Header = $"Older versions ({stable.Count - 1})";
+        OlderReleases.IsVisible = stable.Count > 1;
+        PreviewList.ItemsSource = _available.Where(r => r.Release.Channel != ReleaseChannel.Stable)
+            .GroupBy(r => r.Release.Channel)
+            .OrderByDescending(g => g.Key)
+            .Select(g => new ChannelGroup($"{ReleaseChannels.Label(g.Key)} versions ({g.Count()})", g.ToList()))
+            .ToList();
+        ReleaseStatus.Text = "No stable release yet.";
+        ReleaseStatus.IsVisible = stable.Count == 0;
+    }
+
+    internal void ShowReleases(IEnumerable<EditorRelease> releases)
+    {
+        _available = releases.Select(r => new ReleaseRow(r, _installs.Any(i => i.Version == r.Version))).ToList();
+        ShowReleaseLists();
+        Reload();   // the types of the installs, and the Update button
     }
 
     // ---- what's new -----------------------------------------------------------------------------
@@ -335,7 +356,7 @@ public partial class MainWindow : Window
         Reload();   // what is installed may have changed since the button was shown
         if (EditorInstalls.Update(_installs, _available.Select(r => r.Release)) is not { } release) return;
         var old = EditorInstalls.Replaced(_installs);
-        string kept = _installs[0].Version;
+        string kept = EditorInstalls.Current(_installs)!.Version;
 
         if (!await InstallAsync(_available.First(r => r.Release == release), DownloadEditorAsync)) return;
         if (_installs.FirstOrDefault(i => i.Source == InstallSource.Hub && i.Version == release.Version) is not { } installed) return;

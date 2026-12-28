@@ -227,7 +227,12 @@ jobs:
       # Windows installer: a real .msi (WiX, installer/) that contains the editor published above.
       - name: Build the MSI installer
         if: matrix.rid == 'win-x64'
-        run: dotnet build installer/SolciteEngine.Installer.wixproj -c Release -p:EditorDir=${{ github.workspace }}/out/editor -p:ProductVersion=${{ steps.version.outputs.version }} -o out/msi
+        shell: bash
+        # An MSI version is numbers only: 0.2.0-beta.1 gives 0.2.0
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          v="${v%%-*}"
+          dotnet build installer/SolciteEngine.Installer.wixproj -c Release -p:EditorDir=${{ github.workspace }}/out/editor -p:ProductVersion=$v -o out/msi
 
       - name: Package the MSI installer
         if: matrix.rid == 'win-x64'
@@ -284,4 +289,6 @@ jobs:
           tag_name: v${{ needs.publish.outputs.version }}
           target_commitish: ${{ github.sha }}
           files: dist/*
+          # A v0.2.0-beta.1 tag is a beta: Solcite Hub folds it away, and "latest" stays on the stable one
+          prerelease: ${{ contains(needs.publish.outputs.version, '-') }}
           generate_release_notes: true

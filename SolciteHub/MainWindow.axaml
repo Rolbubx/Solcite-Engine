@@ -235,6 +235,16 @@
                         <Expander Name="OlderReleases" CornerRadius="12" HorizontalAlignment="Stretch" Margin="0,8,0,0" IsVisible="False">
                             <ItemsControl Name="ReleaseList" ItemTemplate="{StaticResource ReleaseTemplate}" />
                         </Expander>
+                        <!-- Betas and the like: folded, one group for each type -->
+                        <ItemsControl Name="PreviewList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="hub:ChannelGroup">
+                                    <Expander Header="{Binding Header}" CornerRadius="12" HorizontalAlignment="Stretch" Margin="0,8,0,0">
+                                        <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource ReleaseTemplate}" />
+                                    </Expander>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
 

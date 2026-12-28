@@ -91,7 +91,7 @@ public sealed class SourceBuilder(HubPaths paths, Releases releases)
             int exitCode = await RunAsync(Command(source, release.Version, dotnetRoot, output), Line, cancel);
             if (exitCode != 0)
                 throw new BuildFailedException(errors.TryPeek(out var first) ? first : $"dotnet stopped with code {exitCode}.");
-            await Task.Run(() => releases.Finish(output, release.Version), cancel);
+            await Task.Run(() => releases.Finish(output, release.Version, release.Channel), cancel);
         }
         finally
         {

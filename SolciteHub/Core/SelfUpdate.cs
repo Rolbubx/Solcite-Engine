@@ -24,10 +24,10 @@ public sealed class SelfUpdate(HubPaths paths)
     public static string CurrentVersion =>
         typeof(SelfUpdate).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0";
 
-    /// <summary>The latest release with a Hub for this system, when it is newer than <paramref name="current"/>. Null otherwise.</summary>
+    /// <summary>The latest stable release with a Hub for this system, when it is newer than <paramref name="current"/>. Null otherwise.</summary>
     public static EditorRelease? Newer(string current, IEnumerable<EditorRelease> releases) =>
-        releases.Where(r => r.HubUrl != null).MaxBy(r => EditorInstalls.ParseVersion(r.Version)) is { } latest
-        && EditorInstalls.ParseVersion(latest.Version) > EditorInstalls.ParseVersion(current) ? latest : null;
+        releases.Where(r => r.HubUrl != null && r.Channel == ReleaseChannel.Stable).MaxBy(r => r.Order) is { } latest
+        && latest.Order.CompareTo(ReleaseChannels.Order(current, ReleaseChannels.Of(current))) > 0 ? latest : null;
 
     /// <summary>Downloads and unpacks the release's Hub. Returns its program, to start with <see cref="ApplyStartInfo"/>.</summary>
     public async Task<string> DownloadAsync(EditorRelease release, IProgress<double>? progress = null, CancellationToken cancel = default)

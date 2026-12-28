@@ -5,8 +5,9 @@ namespace SolciteHub.Core;
 public enum InstallSource { Hub, WindowsInstaller, Downloader, Located }
 
 /// <summary>An editor found on this machine.</summary>
-public sealed record EditorInstall(string Folder, string Version, InstallSource Source)
+public sealed record EditorInstall(string Folder, string Version, InstallSource Source, ReleaseChannel Channel = ReleaseChannel.Stable)
 {
+    public (Version, ReleaseChannel, int) Order => ReleaseChannels.Order(Version, Channel);
     public string Executable => Path.Combine(Folder, EditorInstalls.ExecutableName);
 }
 
@@ -22,6 +23,16 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
         return File.Exists(file) && File.ReadLines(file).Any(line => line.Trim() == "version-control");
     }
 
+    /// <summary>Says that an editor is not a stable version.</summary>
+    public const string ChannelFile = "release-channel.txt";
+
+    public static ReleaseChannel ReadChannel(string folder, string version)
+    {
+        string file = Path.Combine(folder, ChannelFile);
+        return File.Exists(file) && Enum.TryParse(File.ReadAllText(file).Trim(), out ReleaseChannel channel) && Enum.IsDefined(channel)
+            ? channel : ReleaseChannels.Of(version);
+    }
+
     public static bool IsEditorFolder(string folder) => File.Exists(Path.Combine(folder, ExecutableName));
 
     /// <summary>Every install, the newest version first.</summary>
@@ -32,7 +43,8 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
         void Add(string folder, InstallSource source)
         {
             if (!IsEditorFolder(folder) || !seen.Add(folder)) return;
-            found.Add(new EditorInstall(folder, ReadVersion(folder), source));
+            string version = ReadVersion(folder);
+            found.Add(new EditorInstall(folder, version, source, ReadChannel(folder, version)));
         }
 
         if (Directory.Exists(paths.Editors))
@@ -42,7 +54,7 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
         Add(Path.Combine(paths.LocalData, "SolciteEngine"), InstallSource.Downloader);
         foreach (var folder in state.LocatedInstalls) Add(folder, InstallSource.Located);
 
-        return found.OrderByDescending(i => ParseVersion(i.Version)).ToList();
+        return found.OrderByDescending(i => i.Order).ToList();
     }
 
     /// <summary>Adds a folder the user chose. Returns an error message, or null.</summary>
@@ -63,17 +75,26 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
 
     public bool IsDefault(EditorInstall install) => HubPaths.PathComparer.Equals(state.DefaultInstall, install.Folder);
 
-    /// <summary>The release an update would install: the latest one with a package, when it is newer than every install. Null otherwise.</summary>
+    /// <summary>
+    /// The release an update would install: the latest stable one with a package, when it is newer than the newest stable
+    /// install (the newest of all, when none is stable). Null otherwise. A beta is only installed when asked for.
+    /// </summary>
     public static EditorRelease? Update(IReadOnlyList<EditorInstall> installs, IEnumerable<EditorRelease> releases) =>
-        installs.Count > 0 && releases.Where(r => r.DownloadUrl != null).MaxBy(r => ParseVersion(r.Version)) is { } latest
-        && ParseVersion(latest.Version) > ParseVersion(installs[0].Version) ? latest : null;
+        Current(installs) is { } current
+        && releases.Where(r => r.DownloadUrl != null && r.Channel == ReleaseChannel.Stable).MaxBy(r => r.Order) is { } latest
+        && latest.Order.CompareTo(current.Order) > 0 ? latest : null;
+
+    /// <summary>The install an update starts from. <paramref name="installs"/> is the newest first, as <see cref="Find"/> gives them.</summary>
+    public static EditorInstall? Current(IReadOnlyList<EditorInstall> installs) =>
+        installs.FirstOrDefault(i => i.Channel == ReleaseChannel.Stable) ?? installs.FirstOrDefault();
 
     /// <summary>
-    /// The install an update replaces: the newest one, if the Hub installed it. Null otherwise: the others are not the Hub's to delete.
-    /// <paramref name="installs"/> is the newest first, as <see cref="Find"/> gives them.
+    /// The install an update replaces: the current one, if the Hub installed it. Null otherwise: the others are not the Hub's to delete.
     /// </summary>
     public static EditorInstall? Replaced(IReadOnlyList<EditorInstall> installs) =>
-        installs.FirstOrDefault(i => i.Source == InstallSource.Hub && i.Version == installs[0].Version);
+        Current(installs) is { } current
+            ? installs.FirstOrDefault(i => i.Source == InstallSource.Hub && i.Version == current.Version)
+            : null;
 
     /// <summary>Deletes <paramref name="old"/>, after handing its place as the default to <paramref name="replacement"/>.</summary>
     public void Replace(EditorInstall old, EditorInstall replacement)
@@ -106,11 +127,11 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
         state.Save(paths);
     }
 
-    /// <summary>The editor for a project: the version that opened it last, else the default one, else the newest.</summary>
+    /// <summary>The editor for a project: the version that opened it last, else the default one, else the newest stable one, else the newest.</summary>
     public EditorInstall? Pick(IReadOnlyList<EditorInstall> installs, string? projectVersion) =>
         installs.FirstOrDefault(i => projectVersion != null && i.Version == projectVersion)
         ?? installs.FirstOrDefault(IsDefault)
-        ?? installs.FirstOrDefault();
+        ?? Current(installs);
 
     /// <summary>Starts the editor with these arguments (after "--editor"), on the .NET in <paramref name="dotnetRoot"/> (null: it needs none).</summary>
     public static void Start(EditorInstall install, string? dotnetRoot, params string[] arguments) =>
