@@ -10,6 +10,7 @@
         <AssemblyName>SolciteHub</AssemblyName>
         <Version>0.1.0</Version>
         <RollForward>Major</RollForward>
+        <ApplicationIcon>Assets\solcite-hub.ico</ApplicationIcon>
     </PropertyGroup>
 
     <ItemGroup>
@@ -21,6 +22,12 @@
 
     <ItemGroup>
         <InternalsVisibleTo Include="SolciteHub.Tests" />
+    </ItemGroup>
+
+    <!-- The logo: the window's icon, and the picture of the Linux shortcut -->
+    <ItemGroup>
+        <AvaloniaResource Include="Assets\solcite-hub.ico" />
+        <EmbeddedResource Include="Assets\solcite-hub.png" LogicalName="solcite-hub.png" />
     </ItemGroup>
 
     <!-- The licences go with the app -->

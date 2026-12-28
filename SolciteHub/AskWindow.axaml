@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="SolciteHub.AskWindow"
+        Icon="/Assets/solcite-hub.ico"
         Title="Solcite Hub" Width="460" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner" Background="#1b1b1e">
     <StackPanel Margin="24" Spacing="12">

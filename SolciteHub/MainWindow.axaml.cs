@@ -65,11 +65,20 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(documents)) documents = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         NewLocation.Text = Path.Combine(documents, "SolciteProjects");
 
+        if (SelfUpdate.IsPackaged && Environment.ProcessPath is { } program) AddShortcuts(program);
+
         Reload();
         // Back from the editor: new pictures, versions and projects
         Activated += (_, _) => Reload();
         Opened += async (_, _) => await LoadReleasesAsync();
         Opened += async (_, _) => await LoadNewsAsync();
+    }
+
+    // A shortcut that cannot be made (a locked desktop, a policy) never keeps the Hub from starting
+    private void AddShortcuts(string program)
+    {
+        try { Shortcuts.Ensure(_paths, _state, program); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { }
     }
 
     // ---- lists ----------------------------------------------------------------------------------

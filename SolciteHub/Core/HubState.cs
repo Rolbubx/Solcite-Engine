@@ -59,6 +59,9 @@ public sealed class HubState
     /// <summary>The news banner the user closed (<see cref="News.Id"/>).</summary>
     public string? ClosedNews { get; set; }
 
+    /// <summary>The program the Hub's shortcuts were made for (<see cref="Shortcuts"/>).</summary>
+    public string? ShortcutTarget { get; set; }
+
     public static HubState Load(HubPaths paths)
     {
         try

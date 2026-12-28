@@ -283,7 +283,8 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 **[Windows](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteHub-win-x64.zip)** ·
 **[Linux](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteHub-linux-x64.zip)**
 
-Unzip it and run `SolciteHub`.
+Unzip it where you want to keep it and run `SolciteHub`. The first start adds a **Solcite Hub** shortcut with its logo
+(Start menu and desktop on Windows, applications menu on Linux).
 
 - **Projects:** each with a picture of its last view, its name, folder, type (Game or Animation), engine version and when you
   last opened it. Create one, add an existing folder or drop it on the window, and open it with the version you choose.
