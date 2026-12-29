@@ -9,6 +9,7 @@ using SolciteEngine.UI;
 namespace SolciteEngine.Tests;
 
 /// <summary>A project's scenes: one encrypted file per object, and nothing of them readable in the project or the game.</summary>
+[Collection("ProjectAssets")]   // ModelCache's project folders are one for the whole process
 public sealed class EncryptedProjectTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("solcite-secure-").FullName;

@@ -10,6 +10,7 @@ using SolciteEngine.UI;
 namespace SolciteEngine.Tests;
 
 /// <summary>Scene files: what is saved comes back, and nothing is lost when scripts change or files are missing.</summary>
+[Collection("ProjectAssets")]   // ModelCache's project folders are one for the whole process
 public sealed class SceneFileTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("solcite-scene-").FullName;
