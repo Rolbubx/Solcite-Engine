@@ -117,11 +117,19 @@ SolcitePackage_Fx.zip
 - Programs (`.dll`, `.exe`) are refused.
 - **Package scripts run in your game: only install packages you trust.**
 
-### Third-party packages
+### Packages from GitHub
 
-The list also holds *My packages*: a `solcite://add?repo=owner/name` link opened with Solcite Hub adds to it. Nothing is
-downloaded yet, so such a package cannot be installed from the list for now. Its code must be under MIT, Apache-2.0, BSD or zlib, and
-its art may also be CC0 or CC-BY. An exported game gets a `CREDITS.txt` with the authors and licences.
+In the Packages window, write `owner/name` or the repository's address in the box at the bottom and press **Add**. It goes
+to *My packages* (a `solcite://add?repo=owner/name` link opened with Solcite Hub does the same). **Install** downloads the
+repository's default branch and asks before anything is written. **Update** appears when its version is newer.
+
+To publish one, export a folder, unzip the file into a **public** repository so that `package.json` is at its root, add a
+`LICENSE` file and push. Raise `version` in `package.json` for each update.
+
+- Code must be under MIT, Apache-2.0, BSD or zlib; art may also be CC0 or CC-BY (`"artLicense"` in `package.json` when it
+  differs from the code's).
+- An exported game gets a `CREDITS.txt` with the authors and licences.
+- Private repositories cannot be read.
 
 ## The Particles package
 

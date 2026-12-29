@@ -4,13 +4,46 @@ namespace SolciteEngine.Editor;
 
 /// <summary>
 /// The user's "My packages" list. Solcite Hub writes it (<c>my-packages.json</c> in the engine's user data folder) when the user
-/// accepts a <c>solcite://add?repo=owner/name</c> link; the editor only reads it. Being listed installs nothing.
+/// accepts a <c>solcite://add?repo=owner/name</c> link, and the editor's Packages window adds to it too. Being listed installs nothing.
 /// </summary>
 public static class MyPackages
 {
     private sealed record Entry(string Repo, DateTime AddedUtc);
 
     public static string FilePath => Path.Combine(Core.ShaderCache.UserDataFolder, "my-packages.json");
+
+    /// <summary>Adds <c>owner/name</c>, unless it is there already.</summary>
+    public static void Add(string repo, string? file = null)
+    {
+        var entries = Entries(file ??= FilePath);
+        if (entries.Any(e => string.Equals(e.Repo, repo, StringComparison.OrdinalIgnoreCase))) return;
+        entries.Add(new Entry(repo, DateTime.UtcNow));
+        Save(entries, file);
+    }
+
+    public static void Remove(string repo, string? file = null)
+    {
+        var entries = Entries(file ??= FilePath);
+        if (entries.RemoveAll(e => string.Equals(e.Repo, repo, StringComparison.OrdinalIgnoreCase)) > 0) Save(entries, file);
+    }
+
+    private static List<Entry> Entries(string file)
+    {
+        if (!File.Exists(file)) return new List<Entry>();
+        try { return (JsonSerializer.Deserialize<List<Entry?>>(File.ReadAllText(file)) ?? new()).OfType<Entry>().ToList(); }
+        catch (JsonException)
+        {
+            File.Copy(file, file + ".damaged", overwrite: true);   // writing the list would erase it for good
+            return new List<Entry>();
+        }
+    }
+
+    private static void Save(List<Entry> entries, string file)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+        File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(file + ".tmp", file, overwrite: true);
+    }
 
     /// <summary>The repositories in the list, the last added first.</summary>
     public static List<string> Load(string? file = null)

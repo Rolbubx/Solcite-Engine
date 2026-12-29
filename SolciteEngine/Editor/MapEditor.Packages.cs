@@ -19,10 +19,20 @@ public sealed partial class MapEditor
     private PackageInfo? _packageToInstall; // the warning is open for this one
     private float _packageWarningHeight = 260f;
     private readonly Dictionary<string, SKImage?> _packagePreviews = new(StringComparer.OrdinalIgnoreCase);
+    // What GitHub says of each package of the list, asked once each time the window is opened
+    private readonly Dictionary<string, Task<GitHubPackages.Listing>> _packageListings = new(StringComparer.OrdinalIgnoreCase);
+    private (string Repo, Task<GitHubPackages.Listing> Task)? _packageDownload;
+    private (string Repo, string Why)? _packageProblem;
+    private string _packageToAdd = "";
 
     private void DrawPackagesWindow()
     {
-        if (!_packagesOpen) return;
+        FinishPackageDownload();
+        if (!_packagesOpen)
+        {
+            _packageListings.Clear();
+            return;
+        }
         // Solcite Hub may have added to the list, and a pull may have brought packages
         if ((DateTime.Now - _lastPackageScan).TotalSeconds >= 2) RefreshPackages();
 
@@ -30,14 +40,14 @@ public sealed partial class MapEditor
         var vp = _window.Viewport;
         if (g.Begin("Packages", new UiRect(MathF.Max(20f, vp.X - 60f), vp.Y + 20f, 800f, 510f), WindowFlags.Title | WindowFlags.Movable | WindowFlags.Resizable))
         {
-            float footer = g.Theme.ButtonHeight + g.Theme.ItemSpacing * 2f + 4f;
+            float footer = g.Theme.ButtonHeight * 2f + g.Theme.ItemSpacing * 3f + 8f;
             float height = MathF.Max(120f, g.AvailableHeight - footer);
             g.SetNextItemWidth(PackageListWidth);
             g.BeginChild("packagelist", height);
             var title = g.Reserve(g.AvailableWidth - 6f, 28f).Deflate(6f, 0f);
             g.LabelRect(title, "My packages", g.Theme.Text, g.Theme.HeadingFontSize, FontWeight.SemiBold, TextAlign.Left);
             g.LabelRect(title, $"{_packages.Count(p => p.Installed != null)} installed", g.Theme.TextDim, g.Theme.SmallFontSize, FontWeight.Regular, TextAlign.Right);
-            if (_packages.Count == 0) g.TextWrapped("No package yet. Drop a SolcitePackage_*.zip on the editor to install one.", dim: true);
+            if (_packages.Count == 0) g.TextWrapped("No package yet. Add one from GitHub below, or drop a SolcitePackage_*.zip on the editor.", dim: true);
             foreach (var row in _packages) DrawPackageRow(row);
             g.EndChild();
 
@@ -49,6 +59,8 @@ public sealed partial class MapEditor
             else if (_packages.Count > 0) g.TextWrapped("Choose a package on the left.", dim: true);
             g.EndChild();
 
+            g.Spacing(4f);
+            DrawPackageAdd();
             g.Spacing(4f);
             var line = g.Reserve(0f, g.Theme.ButtonHeight);
             g.LabelRect(line.Deflate(4f, 0f), "To make a package, right-click a folder in the Project panel.", g.Theme.TextDim, g.Theme.SmallFontSize, FontWeight.Regular, TextAlign.Left);
@@ -63,9 +75,65 @@ public sealed partial class MapEditor
     {
         _lastPackageScan = DateTime.Now;
         var installed = Paths != null ? ThirdPartyPackages.Installed(Paths) : new List<InstalledPackage>();
-        // Nothing is downloaded yet: what is known of a package of the list is what its install in the project says
-        _packages = PackageRow.List(MyPackages.Load(), _ => null, installed);
+        var listed = MyPackages.Load();
+        foreach (var repo in listed.Concat(installed.Select(p => p.Repo)).Where(r => GitHubPackages.ParseRepo(r) != null))
+            if (!_packageListings.ContainsKey(repo)) _packageListings[repo] = GitHubPackages.Look(repo);
+        _packages = PackageRow.List(listed, ListedPackage, installed);
         if (_packages.All(p => p.Repo != _packageSelection)) _packageSelection = _packages.FirstOrDefault()?.Repo;
+    }
+
+    private PackageInfo? ListedPackage(string repo) =>
+        _packageListings.TryGetValue(repo, out var task) && task.IsCompletedSuccessfully ? task.Result.Package : null;
+
+    /// <summary>The box that adds a repository to My packages.</summary>
+    private void DrawPackageAdd()
+    {
+        var g = G;
+        var line = g.Reserve(0f, g.Theme.ButtonHeight);
+        g.PlaceNext(new UiRect(line.X, line.Y, line.Width - 92f, line.Height));
+        g.InputTextBare("##packageadd", ref _packageToAdd, "Add from GitHub: owner/name or the repository's address");
+        g.PlaceNext(new UiRect(line.Right - 84f, line.Y, 84f, line.Height));
+        if (!g.Button("Add") || _packageToAdd.Trim().Length == 0) return;
+        if (GitHubPackages.ParseRepo(_packageToAdd) is not { } repo)
+        {
+            Say($"'{_packageToAdd.Trim()}' is not a GitHub repository: write owner/name or its address.", error: true);
+            return;
+        }
+        try { MyPackages.Add(repo); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Say($"Could not add it to My packages: {e.Message}", error: true);
+            return;
+        }
+        _packageToAdd = "";
+        _packageSelection = repo;
+        _packageListings.Remove(repo);
+        RefreshPackages();
+    }
+
+    private void StartPackageDownload(string repo)
+    {
+        _packageProblem = null;
+        _packageDownload = (repo, GitHubPackages.Download(repo));
+    }
+
+    /// <summary>A downloaded package is checked, then shown with its warning: the user still has to say yes.</summary>
+    private void FinishPackageDownload()
+    {
+        if (_packageDownload is not { Task.IsCompleted: true } download) return;
+        _packageDownload = null;
+        var listing = download.Task.IsCompletedSuccessfully ? download.Task.Result
+            : new GitHubPackages.Listing(null, download.Task.Exception?.GetBaseException().Message ?? "The download stopped.");
+        string? why = listing.Package == null ? listing.Problem
+            : PackageRules.WhyRefused(listing.Package) is { } reason ? $"{listing.Package.Name} cannot be installed: {reason}" : null;
+        if (why != null)
+        {
+            _packageProblem = (download.Repo, why);
+            Say(why, error: true);
+            return;
+        }
+        _packagesOpen = true;
+        _packageToInstall = listing.Package;
     }
 
     private void DrawPackageRow(PackageRow row)
@@ -126,6 +194,21 @@ public sealed partial class MapEditor
 
         string description = package?.Description ?? installed?.Description ?? "";
         if (description.Length > 0) g.TextWrapped(description);
+        if (!row.IsLocal && _packageListings.TryGetValue(row.Repo, out var asked))
+        {
+            if (!asked.IsCompleted) g.TextWrapped("Asking GitHub...", dim: true);
+            else if (asked.IsCompletedSuccessfully && asked.Result.Problem.Length > 0)
+            {
+                g.Spacing(6f);
+                DrawPackageNotice(asked.Result.Problem, g.Theme.Warning);
+                if (g.Button("Try again")) _packageListings.Remove(row.Repo);
+            }
+        }
+        if (_packageProblem is { } problem && problem.Repo == row.Repo)
+        {
+            g.Spacing(6f);
+            DrawPackageNotice(problem.Why, g.Theme.Danger);
+        }
         if (package == null && installed == null) return;
 
         string license = package?.License ?? installed!.License, art = package?.ArtLicense ?? installed!.ArtLicense;
@@ -141,7 +224,10 @@ public sealed partial class MapEditor
         if ((package?.Version ?? installed!.Version).Length > 0) g.LabelValue("Version", package?.Version ?? installed!.Version);
         if (row.HasUpdate) g.LabelValue("Installed version", installed!.Version);
 
-        var files = package?.Files.Select(f => (f.Path, Size: FormatSize(f.Data.Length))).ToList() ?? installed!.Files.Select(f => (Path: f, Size: "")).ToList();
+        var files = package is { Files.Count: > 0 }
+            ? package.Files.Select(f => (f.Path, Size: FormatSize(f.Data.Length))).ToList()
+            : installed?.Files.Select(f => (Path: f, Size: "")).ToList() ?? new();
+        if (files.Count == 0) return;
         g.Spacing(8f);
         g.SeparatorText($"Files ({files.Count})");
         foreach (var (path, size) in files)
@@ -165,20 +251,21 @@ public sealed partial class MapEditor
         else if (Playing) notice = "Stop playing to install or remove packages.";
         else
         {
-            if (row.Available == null)
+            if (_packageDownload?.Repo == row.Repo) (notice, color) = ("Downloading...", g.Theme.Accent);
+            else if (row.Available != null && (row.Installed == null || row.HasUpdate) && _packageDownload == null)
             {
-                if (row.Installed == null)
-                    (notice, color) = ("Added from Solcite Hub. Its details and its install will come with the downloads, which are not there yet.", g.Theme.Accent);
+                g.PlaceNext(new UiRect(x, y, 160f, g.Theme.ButtonHeight));
+                if (g.Button(row.Installed == null ? "Install [Third-party]" : "Update [Third-party]", 0f, ButtonStyle.Primary)) StartPackageDownload(row.Repo);
+                x += 168f;
             }
-            else if (row.Installed == null || row.HasUpdate)
+            if (row.Installed == null && !row.IsLocal)
             {
-                if (PackageRules.WhyRefused(row.Available) is { } reason)
-                    (notice, color) = ($"{(row.Installed == null ? "This package" : $"Version {row.Available.Version}")} cannot be installed: {reason}", g.Theme.Danger);
-                else
+                g.PlaceNext(new UiRect(x, y, 130f, g.Theme.ButtonHeight));
+                if (g.Button("Take off the list"))
                 {
-                    g.PlaceNext(new UiRect(x, y, 160f, g.Theme.ButtonHeight));
-                    if (g.Button(row.Installed == null ? "Install [Third-party]" : "Update [Third-party]", 0f, ButtonStyle.Primary)) _packageToInstall = row.Available;
-                    x += 168f;
+                    try { MyPackages.Remove(row.Repo); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say(e.Message, error: true); }
+                    RefreshPackages();
                 }
             }
             if (row.Installed != null)

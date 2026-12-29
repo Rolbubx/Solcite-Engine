@@ -35,6 +35,7 @@ public static class PackageImporter
     /// <summary>What the <c>package.json</c> of a zip holds; every field is optional.</summary>
     public sealed class Meta
     {
+        public string Name { get; set; } = "";
         public string Version { get; set; } = "";
         public string Description { get; set; } = "";
         public string Author { get; set; } = "";
@@ -49,7 +50,7 @@ public static class PackageImporter
     /// <summary>The most a package may hold once unzipped.</summary>
     private const long MaxBytes = 1L << 30;
 
-    private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+    internal static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
 
     /// <summary>True for a file named <c>SolcitePackage_*.zip</c> or <c>SolcitePackage_*.solcitepackage</c>.</summary>
     public static bool IsPackageFile(string path)
@@ -114,24 +115,9 @@ public static class PackageImporter
         try
         {
             using var zip = ZipFile.OpenRead(packageFile);
-            var meta = new Meta();
-            var files = new List<PackageFile>();
-            int ignored = 0;
-            long total = 0;
-            foreach (var entry in zip.Entries)
-            {
-                if (entry.Name.Length == 0) continue;
-                string path = entry.FullName.Replace('\\', '/');
-                bool isMeta = path.Equals(MetaFile, StringComparison.OrdinalIgnoreCase);
-                if (!isMeta && !PackageRules.IsSafeFile(path)) { ignored++; continue; }
-                if ((total += entry.Length) > MaxBytes) return (null, $"'{file}' is too big to be a package.");
-                using var bytes = new MemoryStream();
-                using (var stream = entry.Open()) stream.CopyTo(bytes);
-                if (!isMeta) files.Add(new PackageFile(path, bytes.ToArray()));
-                else
-                    try { meta = JsonSerializer.Deserialize<Meta>(System.Text.Encoding.UTF8.GetString(bytes.ToArray()).TrimStart('\uFEFF'), Pretty) ?? meta; }
-                    catch (JsonException) { }
-            }
+            var (read, files, ignored, tooBig) = ReadEntries(zip, "");
+            if (tooBig) return (null, $"'{file}' is too big to be a package.");
+            var meta = read ?? new Meta();
             if (files.Count == 0) return (null, $"Package '{name}' has nothing to install.");
             var package = new PackageInfo
             {
@@ -145,5 +131,31 @@ public static class PackageImporter
         {
             return (null, $"'{file}' is not a valid package (zip): {e.Message}");
         }
+    }
+
+    /// <summary>The <c>package.json</c> (null when there is none to read) and the files of a zip, under <paramref name="top"/>.</summary>
+    internal static (Meta? Meta, List<PackageFile> Files, int Ignored, bool TooBig) ReadEntries(ZipArchive zip, string top)
+    {
+        Meta? meta = null;
+        var files = new List<PackageFile>();
+        int ignored = 0;
+        long total = 0;
+        foreach (var entry in zip.Entries)
+        {
+            if (entry.Name.Length == 0) continue;
+            string path = entry.FullName.Replace('\\', '/');
+            if (!path.StartsWith(top, StringComparison.Ordinal)) continue;
+            path = path[top.Length..];
+            bool isMeta = path.Equals(MetaFile, StringComparison.OrdinalIgnoreCase);
+            if (!isMeta && !PackageRules.IsSafeFile(path)) { ignored++; continue; }
+            if ((total += entry.Length) > MaxBytes) return (null, files, ignored, true);
+            using var bytes = new MemoryStream();
+            using (var stream = entry.Open()) stream.CopyTo(bytes);
+            if (!isMeta) files.Add(new PackageFile(path, bytes.ToArray()));
+            else
+                try { meta = JsonSerializer.Deserialize<Meta>(System.Text.Encoding.UTF8.GetString(bytes.ToArray()).TrimStart('\uFEFF'), Pretty); }
+                catch (JsonException) { }
+        }
+        return (meta, files, ignored, false);
     }
 }

@@ -58,7 +58,7 @@ public static class PackageExporter
             string output = Path.Combine(paths.Root, OutputFolder);
             Directory.CreateDirectory(output);
             string zipFile = Path.Combine(output, $"{PackageImporter.FilePrefix}{name}.zip");
-            var meta = new PackageImporter.Meta { Version = NextVersion(zipFile), Root = folder };
+            var meta = new PackageImporter.Meta { Name = name, Version = NextVersion(zipFile), Root = folder };
             File.Delete(zipFile + ".tmp");
             using (var zip = ZipFile.Open(zipFile + ".tmp", ZipArchiveMode.Create))
             {
