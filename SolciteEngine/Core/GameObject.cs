@@ -34,16 +34,20 @@ public sealed class GameObject
     // ---- identity --------------------------------------------------------------------------------
 
     public Guid Id { get; } = Guid.NewGuid();
+    [SolExport]
     public string Name { get; set; } = "GameObject";
+    [SolExport]
     public string Tag { get; set; } = "";
 
     /// <summary>The prefab this object was made from (see <see cref="Prefab"/>), or null. Kept by <see cref="Clone"/>.</summary>
     public string? PrefabName { get; set; }
 
     /// <summary>A disabled object is neither updated nor drawn (nor are its children).</summary>
+    [SolExport]
     public bool Enabled { get; set; } = true;
 
     /// <summary>Hides this object only; children are still drawn.</summary>
+    [SolExport]
     public bool Visible { get; set; } = true;
 
     public bool IsDestroyed { get; private set; }
@@ -139,12 +143,14 @@ public sealed class GameObject
     }
 
     /// <summary>Rotation as Euler angles in degrees.</summary>
+    [SolExport]
     public Vector3 EulerAngles
     {
         get => Transform.EulerAngles;
         set => Transform.EulerAngles = value;
     }
 
+    [SolExport]
     public Vector3 Scale
     {
         get => Transform.Scale;
@@ -158,22 +164,28 @@ public sealed class GameObject
         set => Transform.Scale = new Vector3(value);
     }
 
+    [SolExport]
     public Vector3 Forward => Transform.Forward;
+    [SolExport]
     public Vector3 Right => Transform.Right;
+    [SolExport]
     public Vector3 Up => Transform.Up;
 
+    [SolExport]
     public Vector3 WorldPosition => Transform.WorldPosition;
 
     // ---- appearance ------------------------------------------------------------------------------
 
     public Material Material { get; private set; } = new();
 
+    [SolExport]
     public Color4 Color
     {
         get => Material.Color;
         set => Material.Color = value;
     }
 
+    [SolExport]
     public float Opacity
     {
         get => Material.Opacity;
@@ -192,6 +204,7 @@ public sealed class GameObject
         set => Material.Unlit = value;
     }
 
+    [SolExport]
     public bool CastShadow { get; set; } = true;
     public bool ReceiveShadow { get; set; } = true;
 
@@ -210,6 +223,7 @@ public sealed class GameObject
     public bool CullFace { get; set; } = true;
 
     /// <summary>How solid this object is for <see cref="Scene.MoveAndSlide"/> (default: exact triangle mesh).</summary>
+    [SolExport]
     public CollisionMode Collision
     {
         // With the scene's own collisions on, a running game ignores the geometry: only the collision shapes are solid
@@ -366,17 +380,22 @@ public sealed class GameObject
     public void SetScale(float uniform) => Transform.Scale = new Vector3(uniform);
     public void SetScale(float x, float y, float z) => Transform.Scale = new Vector3(x, y, z);
 
+    [SolExport("look_at")]
     public void LookAt(Vector3 target) => Transform.LookAt(target);
+    [SolExport("look_at_object")]
     public void LookAt(GameObject target) => Transform.LookAt(target.WorldPosition);
 
+    [SolExport]
     public float DistanceTo(GameObject other) => (WorldPosition - other.WorldPosition).Length;
 
+    [SolExport]
     public bool Intersects(GameObject other) => Bounds.Intersects(other.Bounds);
 
     // ---- material helpers ------------------------------------------------------------------------
 
     /// <summary>Loads (and caches) a diffuse texture. Relative paths resolve next to the executable.</summary>
     /// <summary>Draws this object with a custom shader (a .shader file, see <see cref="ShaderLibrary"/>); "" goes back to the normal look.</summary>
+    [SolExport]
     public void SetShader(string name) => Material.CustomShader = name;
 
     /// <summary>Changes a parameter of this object's custom shader, e.g. <c>obj.SetShaderParam("Speed", 3f)</c> or a colour <c>("Tint", 1f, 0f, 0f)</c>.</summary>
@@ -385,6 +404,7 @@ public sealed class GameObject
     /// <summary>Gives a <c>texture</c> parameter of this object's custom shader an image, e.g. <c>obj.SetShaderTexture("Mask", "Assets/Textures/mask.png")</c>.</summary>
     public void SetShaderTexture(string name, string path) => Material.SetShaderTexture(name, path);
 
+    [SolExport]
     public void SetTexture(string path) => Material.DiffuseMap = ModelCache.GetTexture(path);
 
     public void SetTexture(Texture texture) => Material.DiffuseMap = texture;
@@ -413,6 +433,7 @@ public sealed class GameObject
     /// Moves this object under <paramref name="newParent"/> (null = back to the scene's top level) without moving it in
     /// the world: from then on it moves, turns and scales with its parent.
     /// </summary>
+    [SolExport]
     public void SetParent(GameObject? newParent)
     {
         if (newParent == Parent) return;

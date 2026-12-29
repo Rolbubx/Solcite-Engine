@@ -34,6 +34,7 @@ public sealed class Game
     // ---- scenes ----------------------------------------------------------------------------------
 
     /// <summary>The name of the scene being played.</summary>
+    [SolExport]
     public string SceneName => _window.Scene.Name;
 
     /// <summary>The names of the game's scenes (made in the editor's Hierarchy), the first one being where the game starts.</summary>
@@ -48,6 +49,7 @@ public sealed class Game
     /// Game.LoadScene("Level2");   // at the end of this frame
     /// </code>
     /// </example>
+    [SolExport]
     public void LoadScene(string name) => _window.Scenes.LoadScene(name);
 
     /// <summary>
@@ -67,6 +69,7 @@ public sealed class Game
     public SaailSettings Saail => _window.Renderer.Post.Saail;
 
     /// <summary>Starts the current scene again from the beginning.</summary>
+    [SolExport]
     public void ReloadScene() => _window.Scenes.LoadScene(_window.Scene.Name);
 
     /// <summary>The game's user interface (HUD, menus): find elements by name and change their text, value or visibility.</summary>
@@ -75,21 +78,25 @@ public sealed class Game
     // ---- time ------------------------------------------------------------------------------------
 
     /// <summary>Game seconds since the window opened (they follow <see cref="TimeScale"/>).</summary>
+    [SolExport]
     public float Time { get; internal set; }
 
     /// <summary>Game seconds the last frame took (real seconds times <see cref="TimeScale"/>).</summary>
+    [SolExport]
     public float DeltaTime { get; internal set; }
 
     /// <summary>True while the editor's Render of an Animation project is running (the world then steps by exactly 1/fps per frame).</summary>
     public bool IsRendering { get; internal set; }
 
     /// <summary>Real seconds the last frame took, ignoring <see cref="TimeScale"/> (for menus while the game is paused).</summary>
+    [SolExport]
     public float UnscaledDeltaTime { get; internal set; }
 
     /// <summary>
     /// How fast the game runs: 1 = normal, 0.5 = slow motion, 0 = paused (scripts still get OnUpdate, with a delta of 0).
     /// Reset to 1 when the editor stops playing.
     /// </summary>
+    [SolExport]
     public float TimeScale
     {
         get => _timeScale;
@@ -97,6 +104,7 @@ public sealed class Game
     }
 
     /// <summary>True while <see cref="TimeScale"/> is 0. Setting it pauses the game or resumes it at normal speed.</summary>
+    [SolExport]
     public bool Paused
     {
         get => _timeScale == 0f;
@@ -115,49 +123,63 @@ public sealed class Game
     /// <summary>The controller of one player, 0 to 3, for games played together on one screen.</summary>
     public Gamepad GetGamepad(int player) => (player == 0 ? Simulated.Gamepad : null) ?? _window.Gamepads[player];
 
+    [SolExport]
     public bool IsButtonDown(GamepadButton button) => Gamepad.IsDown(button);
 
     /// <summary>True only on the frame the controller button went down.</summary>
+    [SolExport]
     public bool WasButtonPressed(GamepadButton button) => Gamepad.WasPressed(button);
 
     /// <summary>True only on the frame the controller button was released.</summary>
+    [SolExport]
     public bool WasButtonReleased(GamepadButton button) => Gamepad.WasReleased(button);
 
+    [SolExport]
     public bool IsKeyDown(Keys key) => _window.KeyboardState.IsKeyDown(key) || Simulated.IsDown(key);
 
     /// <summary>True only on the frame the key went down.</summary>
+    [SolExport]
     public bool WasKeyPressed(Keys key) => _window.KeyboardState.IsKeyPressed(key) || Simulated.WasPressed(key);
 
     /// <summary>True only on the frame the key was released.</summary>
+    [SolExport]
     public bool WasKeyReleased(Keys key) => _window.KeyboardState.IsKeyReleased(key) || Simulated.WasReleased(key);
 
+    [SolExport]
     public bool IsMouseDown(MouseButton button) => _window.MouseState.IsButtonDown(button) || Simulated.IsDown(button);
 
     /// <summary>True only on the frame the mouse button went down (a click).</summary>
+    [SolExport]
     public bool WasMousePressed(MouseButton button) => _window.MouseState.IsButtonPressed(button) || Simulated.WasPressed(button);
 
     /// <summary>True only on the frame the mouse button was released.</summary>
+    [SolExport]
     public bool WasMouseReleased(MouseButton button) => _window.MouseState.IsButtonReleased(button) || Simulated.WasReleased(button);
 
     /// <summary>The cursor in the game view, in points from its top-left corner.</summary>
+    [SolExport]
     public Vector2 MousePosition => _window.MouseInViewport;
 
     /// <summary>How far the mouse moved since the last frame, in points.</summary>
+    [SolExport]
     public Vector2 MouseDelta => _window.MouseState.Delta + Simulated.MouseDelta;
 
     /// <summary>Mouse wheel movement this frame (positive = wheel pushed away from you).</summary>
+    [SolExport]
     public float MouseScroll => _window.MouseState.ScrollDelta.Y + Simulated.Scroll;
 
     /// <summary>Input played by a tool (the MCP send_input), seen by scripts as if the player did it.</summary>
     internal SimulatedInput Simulated { get; } = new();
 
     /// <summary>True when the cursor is over a UI panel or button, so a click there is probably not meant for the world.</summary>
+    [SolExport]
     public bool IsMouseOverUi => _window.Ui.Gui.IsPointOverUi(_window.MousePosition);
 
     /// <summary>
     /// Captures the cursor (hidden and locked, like F1): moving the mouse turns the camera and the mouse world
     /// position is the screen centre. Set it back to false to release the cursor. Released when the editor stops playing.
     /// </summary>
+    [SolExport]
     public bool CursorLocked
     {
         get => _window.CursorState == CursorState.Grabbed;
@@ -171,6 +193,7 @@ public sealed class Game
     /// True (the default) lets WASD/QE fly the camera. Set it to false when your scripts use those keys or move the
     /// camera themselves. Restored when the editor stops playing.
     /// </summary>
+    [SolExport]
     public bool FreeCamera
     {
         get => _window.FreeCamera;
@@ -188,6 +211,7 @@ public sealed class Game
     public bool ViewDetached { get; internal set; }
 
     /// <summary>The world point under the mouse cursor (scene hit, else the ground plane). Cached per frame.</summary>
+    [SolExport]
     public Vector3 MouseWorldPosition
     {
         get
@@ -345,8 +369,10 @@ public sealed class Game
 
     // ---- finding, spawning and queries -----------------------------------------------------------
 
+    [SolExport]
     public GameObject? Find(string name) => Scene.Find(name);
 
+    [SolExport]
     public List<GameObject> FindByTag(string tag) => Scene.FindByTag(tag);
 
     /// <summary>The scene's navigation mesh (see <see cref="NavMeshSurface"/>), or null if none was baked.</summary>
@@ -356,6 +382,7 @@ public sealed class Game
     public NavPath FindPath(Vector3 from, Vector3 to) => Scene.NavMesh?.FindPath(from, to) ?? NavPath.None;
 
     /// <summary>Height of the first solid surface straight below (x, z), or <paramref name="fallback"/> if there is none.</summary>
+    [SolExport]
     public float GroundHeight(float x, float z, float fallback = 0f)
     {
         var hit = Scene.Raycast(new Vector3(x, 10000f, z), -Vector3.UnitY, out float distance);
@@ -371,6 +398,7 @@ public sealed class Game
     }
 
     /// <summary>Solid objects near a point (bounding boxes only, so cheap enough to call every frame).</summary>
+    [SolExport]
     public List<GameObject> OverlapSphere(Vector3 center, float radius) => Scene.OverlapSphere(center, radius);
 
     /// <summary>
@@ -386,6 +414,7 @@ public sealed class Game
         Scene.PhysicsSphereCast(origin, radius, direction, maxDistance, out var hit, ignore) ? hit : null;
 
     /// <summary>Every solid object that a sphere overlaps, tested against the real collider shapes (see <see cref="OverlapSphere"/> for the cheap bounding-box version).</summary>
+    [SolExport]
     public List<GameObject> PhysicsOverlapSphere(Vector3 center, float radius, GameObject? ignore = null) =>
         Scene.PhysicsOverlapSphere(center, radius, ignore);
 
@@ -413,6 +442,7 @@ public sealed class Game
     }
 
     /// <summary>Loads a model file (cached, so spawning the same file many times is cheap) and adds it to the scene. Null if it cannot be loaded.</summary>
+    [SolExport]
     public GameObject? SpawnModel(string file, Vector3 position)
     {
         var model = Model.TryLoad(file);
@@ -426,9 +456,11 @@ public sealed class Game
     /// Adds a copy of a prefab (Prefabs/&lt;name&gt;.prefab, saved in the editor with "Save as prefab") to the scene at
     /// <paramref name="position"/>, with its children and scripts. Null (and a warning) if there is no such prefab.
     /// </summary>
+    [SolExport]
     public GameObject? SpawnPrefab(string name, Vector3 position) => Prefab.Spawn(Scene, name, position);
 
     /// <summary>Adds a copy of <paramref name="original"/> (with its scripts and their settings) to the scene at <paramref name="position"/>.</summary>
+    [SolExport]
     public GameObject Instantiate(GameObject original, Vector3 position)
     {
         var copy = original.Clone();
@@ -468,9 +500,11 @@ public sealed class Game
     public int Random(int min, int max) => System.Random.Shared.Next(min, max);
 
     /// <summary>True with the given probability (0.25 = one time in four).</summary>
+    [SolExport]
     public bool Chance(float probability) => System.Random.Shared.NextDouble() < probability;
 
     /// <summary>A random point within <paramref name="radius"/> of <paramref name="center"/> on the horizontal plane (same height as the centre).</summary>
+    [SolExport]
     public Vector3 RandomPointAround(Vector3 center, float radius)
     {
         float angle = Random(0f, MathF.Tau);

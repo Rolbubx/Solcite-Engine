@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using OpenTK.Mathematics;
+using SolciteEngine.Core;
 using SolciteEngine.Utils;
 
 namespace SolciteEngine.Scripting;
@@ -7,7 +9,8 @@ namespace SolciteEngine.Scripting;
 /// <summary>
 /// A script written in C (<c>Scripts/*.c</c>), compiled to a native library. The editor writes one small class that
 /// derives from this for each file, so that a C script is added, saved and reloaded like a C# one. Its hooks are
-/// <c>SOL_ON_LOAD</c> and <c>SOL_ON_UPDATE</c>; the API it calls is declared in <c>solcite.h</c>.
+/// <c>SOL_ON_LOAD</c>, <c>SOL_ON_UPDATE</c> and the others of <c>solcite.h</c>; the API it calls is declared there and in
+/// <c>solcite_api.h</c>, which is written from the engine's <see cref="SolExportAttribute"/> members.
 /// A memory error in the C code ends the whole process: .NET cannot recover from it.
 /// </summary>
 public abstract class CScript : Script
@@ -27,6 +30,8 @@ public abstract class CScript : Script
     private CLibrary? _library;
     private CMemory? _memory;
     private HashSet<string>? _said;
+    private int _running;          // how many of its hooks are on the stack
+    private bool _destroyed;
 
     /// <summary>Gives this object's parameters their values in the C file. Called by the class made for the script.</summary>
     protected void Defaults()
@@ -48,47 +53,103 @@ public abstract class CScript : Script
             throw new InvalidOperationException("its C code is not compiled yet: there is no C compiler on this computer yet (see the Console).");
         _library = CLibrary.Load(Library);
         _memory = new CMemory(_library.RequiredMemory);
-        if (_library.OnLoad == 0) return;
-        var previous = Enter();
-        try { ((delegate* unmanaged[Cdecl]<void>)_library.OnLoad)(); }
-        finally { Leave(previous); }
+        Call(_library.OnLoad);
     }
 
-    public override unsafe void OnUpdate(float deltaTime)
-    {
-        if (_library == null || _library.OnUpdate == 0) return;
-        var previous = Enter();
-        try { ((delegate* unmanaged[Cdecl]<float, void>)_library.OnUpdate)(deltaTime); }
-        finally { Leave(previous); }
-    }
+    public override void OnUpdate(float deltaTime) => Call(_library?.OnUpdate ?? 0, deltaTime);
+    public override void OnFixedUpdate(float fixedDeltaTime) => Call(_library?.OnFixedUpdate ?? 0, fixedDeltaTime);
+    public override void OnLateUpdate(float deltaTime) => Call(_library?.OnLateUpdate ?? 0, deltaTime);
+    public override void OnCollisionEnter(GameObject other, Vector3 normal) => Call(_library?.OnCollisionEnter ?? 0, other, normal);
+    public override void OnCollisionExit(GameObject other) => Call(_library?.OnCollisionExit ?? 0, other);
+    public override void OnTriggerEnter(GameObject other) => Call(_library?.OnTriggerEnter ?? 0, other);
+    public override void OnTriggerExit(GameObject other) => Call(_library?.OnTriggerExit ?? 0, other);
 
     public override void OnDestroy()
+    {
+        if (_destroyed) return;
+        _destroyed = true;
+        try { Call(_library?.OnDestroy ?? 0); }
+        finally { if (_running == 0) Release(); }   // else its code is still running: once it returns
+    }
+
+    private void Release()
     {
         _memory?.Dispose();
         _memory = null;
         _library = null;
     }
 
-    // The C globals are one for all the objects: this object's values go in before its code runs, and come back after
-    private CScript? Enter()
+    private unsafe void Call(nint hook)
     {
-        var previous = Current;
+        if (hook == 0) return;
+        var previous = Enter();
+        try { ((delegate* unmanaged[Cdecl]<void>)hook)(); }
+        finally { Leave(previous); }
+    }
+
+    private unsafe void Call(nint hook, float deltaTime)
+    {
+        if (hook == 0) return;
+        var previous = Enter();
+        try { ((delegate* unmanaged[Cdecl]<float, void>)hook)(deltaTime); }
+        finally { Leave(previous); }
+    }
+
+    private unsafe void Call(nint hook, GameObject other)
+    {
+        if (hook == 0) return;
+        int handle = CScriptObjects.Handle(other);
+        var previous = Enter();
+        try { ((delegate* unmanaged[Cdecl]<int, void>)hook)(handle); }
+        finally { Leave(previous); }
+    }
+
+    private unsafe void Call(nint hook, GameObject other, Vector3 normal)
+    {
+        if (hook == 0) return;
+        int handle = CScriptObjects.Handle(other);
+        var previous = Enter();
+        try { ((delegate* unmanaged[Cdecl]<int, Vector3, void>)hook)(handle, normal); }
+        finally { Leave(previous); }
+    }
+
+    // The C globals are one for all the objects: this object's values go in before its code runs, and come back after.
+    // A call can run another script's hook (sol_destroy): the caller's values are put aside and back again.
+    private (CScript? Script, Exception? Failure) Enter()
+    {
+        var previous = (Script: Current, Failure);
+        previous.Script?.Take();
         Current = this;
-        Exchange(new CParameters(_library!.Parameters, write: true));
-        PublishMemory();
+        Failure = null;
+        _running++;
+        Give();
         return previous;
     }
 
-    private void Leave(CScript? previous)
+    private void Give()
+    {
+        if (_library == null) return;
+        Exchange(new CParameters(_library.Parameters, write: true));
+        PublishMemory();
+    }
+
+    private void Take()
     {
         if (_library != null) Exchange(new CParameters(_library.Parameters, write: false));
+    }
+
+    private void Leave((CScript? Script, Exception? Failure) previous)
+    {
+        Take();
         if (_memory?.Overruns() is { } overruns)
             foreach (var name in overruns)
                 Say($"{GetType().Name} on '{Self.Name}' wrote past the end of its block \"{name}\".");
-        Current = previous;
-        if (Failure is not { } failure) return;
-        Failure = null;
-        throw new InvalidOperationException(failure.Message, failure);
+        if (--_running == 0 && _destroyed) Release();
+        var failure = Failure;
+        Current = previous.Script;
+        Failure = previous.Failure;
+        previous.Script?.Give();
+        if (failure != null) throw new InvalidOperationException(failure.Message, failure);
     }
 
     private void Say(string problem)
@@ -129,17 +190,36 @@ public abstract class CScript : Script
 
         public nint OnLoad { get; private init; }
         public nint OnUpdate { get; private init; }
+        public nint OnFixedUpdate { get; private init; }
+        public nint OnLateUpdate { get; private init; }
+        public nint OnCollisionEnter { get; private init; }
+        public nint OnCollisionExit { get; private init; }
+        public nint OnTriggerEnter { get; private init; }
+        public nint OnTriggerExit { get; private init; }
+        public nint OnDestroy { get; private init; }
         public nint Memory { get; private init; }
         public long RequiredMemory { get; private init; }
         public nint[] Parameters { get; private init; } = Array.Empty<nint>();
         /// <summary>A copy of each parameter as the library was loaded, before any code of the script ran.</summary>
         public nint[] Defaults { get; private init; } = Array.Empty<nint>();
 
+        // The generated part of the API: one table for the whole process, never freed
+        private static readonly unsafe nint* Functions = CreateFunctions();
+
+        private static unsafe nint* CreateFunctions()
+        {
+            var functions = CScriptExports.Functions();
+            var table = (nint*)NativeMemory.Alloc((nuint)functions.Length, (nuint)sizeof(nint));
+            for (int i = 0; i < functions.Length; i++) table[i] = functions[i];
+            return table;
+        }
+
         public static unsafe CLibrary Load(string path)
         {
             if (Loaded.TryGetValue(path, out var found)) return found;
             nint handle = NativeLibrary.Load(path);
             ((delegate* unmanaged[Cdecl]<CScriptApi*, void>)NativeLibrary.GetExport(handle, "sol__bind"))(CScriptApi.Table);
+            ((delegate* unmanaged[Cdecl]<nint*, void>)NativeLibrary.GetExport(handle, "sol__bind_api"))(Functions);
             var parameters = new List<nint>();
             var defaults = new List<nint>();
             if (Export(handle, "sol__parameter") is var find and not 0)
@@ -158,6 +238,10 @@ public abstract class CScript : Script
             return Loaded[path] = new CLibrary
             {
                 OnLoad = Export(handle, "SOL_ON_LOAD"), OnUpdate = Export(handle, "SOL_ON_UPDATE"), Memory = Export(handle, "SOL_MEM"),
+                OnFixedUpdate = Export(handle, "SOL_ON_FIXED_UPDATE"), OnLateUpdate = Export(handle, "SOL_ON_LATE_UPDATE"),
+                OnCollisionEnter = Export(handle, "SOL_ON_COLLISION_ENTER"), OnCollisionExit = Export(handle, "SOL_ON_COLLISION_EXIT"),
+                OnTriggerEnter = Export(handle, "SOL_ON_TRIGGER_ENTER"), OnTriggerExit = Export(handle, "SOL_ON_TRIGGER_EXIT"),
+                OnDestroy = Export(handle, "SOL_ON_DESTROY"),
                 RequiredMemory = required == 0 ? 0 : (long)Math.Min(*(ulong*)required, int.MaxValue / 2),
                 Parameters = parameters.ToArray(), Defaults = defaults.ToArray(),
             };
@@ -197,10 +281,7 @@ internal unsafe struct CScriptApi
         return table;
     }
 
-    // Only SOL_SELF (0) exists for now
-    private static Core.GameObject Object(int handle) => handle == 0 && CScript.Current is { } script
-        ? script.Self
-        : throw new InvalidOperationException($"there is no object {handle}");
+    private static GameObject Object(int handle) => CScriptObjects.Get(handle);
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void LogText(int level, byte* text)
@@ -251,7 +332,7 @@ internal unsafe struct CScriptApi
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void WritePosition(int handle, float x, float y, float z)
     {
-        try { Object(handle).Position = new OpenTK.Mathematics.Vector3(x, y, z); }
+        try { Object(handle).Position = new Vector3(x, y, z); }
         catch (Exception e) { CScript.Failure = e; }
     }
 

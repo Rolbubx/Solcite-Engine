@@ -36,39 +36,49 @@ public enum ForceMode
 /// rb.AddForce(Vector3.UnitY * 5f, ForceMode.VelocityChange);
 /// </code>
 /// </example>
+[SolExport("body")]
 public class Rigidbody : Script
 {
     /// <summary>Mass in kilograms: heavier bodies are harder to push and push lighter ones around.</summary>
+    [SolExport]
     public float Mass = 1f;
 
     /// <summary>Air resistance on the speed (0 = none, higher = it slows down on its own).</summary>
+    [SolExport]
     public float Drag = 0.05f;
 
     /// <summary>Air resistance on the spin.</summary>
+    [SolExport]
     public float AngularDrag = 0.1f;
 
     /// <summary>Grip against other surfaces (0 = ice, 1 = rubber). The two surfaces' values are averaged.</summary>
+    [SolExport]
     public float Friction = 0.6f;
 
     /// <summary>How much of its speed comes back after a hit (0 = dead stop, 1 = a perfect ball). The higher of the two surfaces counts.</summary>
+    [SolExport]
     public float Bounciness;
 
     /// <summary>False makes it ignore gravity (a balloon, a space ship).</summary>
+    [SolExport]
     public bool UseGravity = true;
 
     /// <summary>
     /// A kinematic body is moved by you (its Transform) and not by forces: it pushes dynamic bodies out of the way but
     /// nothing pushes it. Use it for lifts, moving platforms and a player moved with <c>MoveAndSlide</c>.
     /// </summary>
+    [SolExport]
     public bool IsKinematic;
 
     /// <summary>
     /// A trigger is a zone: nothing bumps into it, but its scripts get <see cref="Script.OnTriggerEnter"/> and
     /// <see cref="Script.OnTriggerExit"/> when a Rigidbody (dynamic or kinematic) enters or leaves it. It stays where its Transform puts it.
     /// </summary>
+    [SolExport]
     public bool IsTrigger;
 
     /// <summary>Keeps the body from turning over (a character standing upright, a barrel that must not tip).</summary>
+    [SolExport]
     public bool LockRotation;
 
     /// <summary>Ask for continuous collision detection: needed for bullets and other tiny, very fast things that would tunnel through walls.</summary>
@@ -109,6 +119,7 @@ public class Rigidbody : Script
 
     /// <summary>The speed in m/s (world space). Setting it changes how the body moves right now.</summary>
     [NotAParameter]
+    [SolExport]
     public Vector3 Velocity
     {
         get => _body == null ? Vector3.Zero : PhysicsWorld.FromN(_world!.Reference(_body).Velocity.Linear);
@@ -123,6 +134,7 @@ public class Rigidbody : Script
 
     /// <summary>The spin in radians per second around each world axis.</summary>
     [NotAParameter]
+    [SolExport]
     public Vector3 AngularVelocity
     {
         get => _body == null ? Vector3.Zero : PhysicsWorld.FromN(_world!.Reference(_body).Velocity.Angular);
@@ -137,6 +149,7 @@ public class Rigidbody : Script
 
     /// <summary>True when the body came to rest and the simulation put it to sleep (it wakes up when something hits it).</summary>
     [NotAParameter]
+    [SolExport]
     public bool IsSleeping => _body != null && !_world!.Reference(_body).Awake;
 
     // ---- forces ------------------------------------------------------------------------------------
@@ -149,6 +162,7 @@ public class Rigidbody : Script
     /// rb.AddForce(Vector3.UnitY * 8f, ForceMode.VelocityChange); // an instant jump, whatever the mass
     /// </code>
     /// </example>
+    [SolExport]
     public void AddForce(Vector3 force, ForceMode mode = ForceMode.Force)
     {
         if (_body == null || IsKinematic || IsTrigger) return;
@@ -163,6 +177,7 @@ public class Rigidbody : Script
     }
 
     /// <summary>Pushes the body at a world point: off-centre pushes make it spin as well.</summary>
+    [SolExport]
     public void AddForceAtPosition(Vector3 force, Vector3 worldPoint, ForceMode mode = ForceMode.Force)
     {
         if (_body == null || IsKinematic || IsTrigger) return;
@@ -183,6 +198,7 @@ public class Rigidbody : Script
     }
 
     /// <summary>Spins the body around a world axis (the vector's direction; its length is the strength).</summary>
+    [SolExport]
     public void AddTorque(Vector3 torque, ForceMode mode = ForceMode.Force)
     {
         if (_body == null || IsKinematic || IsTrigger) return;
@@ -198,6 +214,7 @@ public class Rigidbody : Script
     }
 
     /// <summary>Wakes the body up if it was asleep.</summary>
+    [SolExport]
     public void Wake()
     {
         if (_body == null) return;

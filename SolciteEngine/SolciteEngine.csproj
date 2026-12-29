@@ -162,4 +162,9 @@
     <InternalsVisibleTo Include="SolciteEngine.Tests" />
   </ItemGroup>
 
+    <ItemGroup>
+        <!-- Writes the C API of the scripts from the members marked [SolExport] -->
+        <ProjectReference Include="..\SolciteApiGenerator\SolciteApiGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" UndefineProperties="RuntimeIdentifier;SelfContained" />
+    </ItemGroup>
+
 </Project>

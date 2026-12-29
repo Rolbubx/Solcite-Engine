@@ -65,6 +65,42 @@ public sealed class CScriptTests : IDisposable
     }
 
     [CCompilerFact]
+    public void TheGeneratedApiCompilesAndReachesTheEngine()
+    {
+        // every function the header declares is referenced, so that one with a wrong C type fails here
+        var names = System.Text.RegularExpressions.Regex.Matches(CScriptExports.Header, @"static inline [\w *]+?\b(sol_\w+)\(")
+            .Select(m => m.Groups[1].Value).ToList();
+        Assert.True(names.Count > 100, $"{names.Count} functions");
+        Write("Uses.c", "void* uses[] = { " + string.Join(", ", names.Select(n => "(void*)" + n)) + " };\n" + """
+            void SOL_ON_LOAD(void) {
+                sol_set_name(SOL_SELF, "Crate é");
+                sol_set_tag(SOL_SELF, sol_get_name(SOL_SELF));
+                sol_add_body(SOL_SELF);
+                sol_body_set_mass(SOL_SELF, 4.0f);
+                sol_log("mass %.0f, exists %d %d", sol_body_get_mass(SOL_SELF), sol_exists(sol_handle(SOL_SELF)), sol_exists(SOL_NONE));
+            }
+            void SOL_ON_COLLISION_ENTER(sol_object other, sol_vec3 normal) { sol_log("hit %s %.0f %s", sol_get_tag(other), normal.y, uses[0] ? "ok" : ""); }
+            void SOL_ON_DESTROY(void) { sol_log("bye %s", sol_get_name(SOL_SELF)); }
+            """);
+        using var workspace = new ScriptWorkspace(_project);
+        var result = workspace.Compile();
+        Assert.True(result.Success, string.Join('\n', result.Errors));
+
+        var obj = new GameObject(Primitives.Cube(1f), OpenTK.Mathematics.Vector3.Zero);
+        var script = obj.AddScript(Assert.Single(workspace.Types, t => t.Name == "Uses"));
+        long before = Log.LastId;
+        obj.Update(0.1f);
+        script.OnCollisionEnter(obj, OpenTK.Mathematics.Vector3.UnitY);
+        script.OnDestroy();
+
+        var said = Log.Recent(20, before).Select(e => e.Message).ToList();
+        Assert.Equal("Crate é", obj.Tag);
+        Assert.Contains("Uses: mass 4, exists 1 0", said);
+        Assert.Contains("Uses: hit Crate é 1 ok", said);
+        Assert.Contains("Uses: bye Crate é", said);
+    }
+
+    [CCompilerFact]
     public void ACErrorFailsTheCompileWithItsLine()
     {
         Write("Broken.c", "void SOL_ON_UPDATE(float dt)\n{\n    nothing(dt)\n}\n");

@@ -15,6 +15,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SolciteHub.Tests", "tests\S
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SolcitePlayer", "SolcitePlayer\SolcitePlayer.csproj", "{47689A27-F2B6-48DF-9F86-D284CFC614FE}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SolciteApiGenerator", "SolciteApiGenerator\SolciteApiGenerator.csproj", "{C8E1527A-159C-4374-935B-CB5B45E49E6F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -70,6 +72,14 @@ Global
 		{47689A27-F2B6-48DF-9F86-D284CFC614FE}.Editor|Any CPU.Build.0 = Debug|Any CPU
 		{47689A27-F2B6-48DF-9F86-D284CFC614FE}.Game|Any CPU.ActiveCfg = Debug|Any CPU
 		{47689A27-F2B6-48DF-9F86-D284CFC614FE}.Game|Any CPU.Build.0 = Debug|Any CPU
+		{C8E1527A-159C-4374-935B-CB5B45E49E6F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8E1527A-159C-4374-935B-CB5B45E49E6F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C8E1527A-159C-4374-935B-CB5B45E49E6F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C8E1527A-159C-4374-935B-CB5B45E49E6F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C8E1527A-159C-4374-935B-CB5B45E49E6F}.Editor|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8E1527A-159C-4374-935B-CB5B45E49E6F}.Editor|Any CPU.Build.0 = Debug|Any CPU
+		{C8E1527A-159C-4374-935B-CB5B45E49E6F}.Game|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8E1527A-159C-4374-935B-CB5B45E49E6F}.Game|Any CPU.Build.0 = Debug|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{C7DFAC92-CA65-424A-996E-DF567760E3AB} = {C5B41BBA-DBEF-4DA0-9B8B-DDC30247DE90}

@@ -22,6 +22,8 @@ typedef struct { float r, g, b, a; } sol_color;
 
 // The object the script is on.
 #define SOL_SELF ((sol_object)0)
+// No object: what a search that finds nothing gives.
+#define SOL_NONE ((sol_object)-1)
 
 // ---- parameters ----
 
@@ -54,6 +56,18 @@ extern sol_memory SOL_MEM;
 SOL_EXPORT void SOL_ON_LOAD(void);
 // Every frame while the scene runs; dt is in seconds (OnUpdate in C#).
 SOL_EXPORT void SOL_ON_UPDATE(float dt);
+// Before every physics step, 60 times a second (OnFixedUpdate): the place to push a body.
+SOL_EXPORT void SOL_ON_FIXED_UPDATE(float dt);
+// Every frame after every object's update (OnLateUpdate): the place for cameras that follow something.
+SOL_EXPORT void SOL_ON_LATE_UPDATE(float dt);
+// The object's body started or stopped touching another (both need sol_add_body or a Rigidbody for one of them).
+SOL_EXPORT void SOL_ON_COLLISION_ENTER(sol_object other, sol_vec3 normal);
+SOL_EXPORT void SOL_ON_COLLISION_EXIT(sol_object other);
+// The same with a trigger (sol_body_set_is_trigger).
+SOL_EXPORT void SOL_ON_TRIGGER_ENTER(sol_object other);
+SOL_EXPORT void SOL_ON_TRIGGER_EXIT(sol_object other);
+// The object is destroyed, or the scene stops (OnDestroy).
+SOL_EXPORT void SOL_ON_DESTROY(void);
 
 // ---- the engine's API ----
 
@@ -89,5 +103,8 @@ static inline void sol__write(int32_t level, const char* format, va_list argumen
 static inline void sol_log(const char* format, ...) { va_list a; va_start(a, format); sol__write(0, format, a); va_end(a); }
 static inline void sol_warn(const char* format, ...) { va_list a; va_start(a, format); sol__write(1, format, a); va_end(a); }
 static inline void sol_error(const char* format, ...) { va_list a; va_start(a, format); sol__write(2, format, a); va_end(a); }
+
+// Keyboard, mouse, objects, physics and the rest of the C# API: written by the engine from its own code.
+#include "solcite_api.h"
 
 #endif

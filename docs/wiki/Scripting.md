@@ -59,8 +59,39 @@ say how full it is. With no room left you get `NULL` and the Console says why. I
 past a block. Each object has its own memory, freed with it, and empty again after Play or a recompile: ask for your
 blocks by name rather than keeping their addresses in global variables.
 
-**API.** `sol_rotate_x / y / z`, `sol_translate`, `sol_get_position`, `sol_set_position`, `sol_log`, `sol_warn`,
-`sol_error`.
+**Hooks.** `SOL_ON_LOAD`, `SOL_ON_UPDATE`, `SOL_ON_FIXED_UPDATE`, `SOL_ON_LATE_UPDATE`,
+`SOL_ON_COLLISION_ENTER / EXIT`, `SOL_ON_TRIGGER_ENTER / EXIT` and `SOL_ON_DESTROY`.
+
+**API.** The C names are the C# ones in snake_case with `sol_` in front. Properties have `get_` and `set_`, and what
+belongs to an object takes it first:
+
+| C# | C |
+|---|---|
+| `Game.IsKeyDown(Keys.Space)` | `sol_is_key_down(SOL_KEY_SPACE)` |
+| `Game.MouseDelta` | `sol_get_mouse_delta()` |
+| `Game.Find("Door")` | `sol_find("Door")` (`SOL_NONE` if there is none) |
+| `obj.Visible = false` | `sol_set_visible(obj, false)` |
+| `body.AddForce(f, ForceMode.Impulse)` | `sol_body_add_force(obj, f, SOL_FORCE_IMPULSE)` |
+
+```c
+void SOL_ON_UPDATE(float dt)
+{
+    if (sol_was_key_pressed(SOL_KEY_SPACE)) {
+        sol_object ball = sol_spawn("sphere", (sol_vec3){ 0.0f, 5.0f, 0.0f });
+        sol_add_body(ball);
+        sol_body_add_force(ball, (sol_vec3){ 0.0f, 0.0f, 8.0f }, SOL_FORCE_VELOCITY_CHANGE);
+    }
+}
+```
+
+An object is a number (`sol_object`): keep it in a `SOL_PRIV` parameter or in memory if you like, and check
+`sol_exists` before using one that may be gone. Functions that find several objects fill your array and return how many
+there are: `int n = sol_find_by_tag("Enemy", found, 32);`. A text the engine gives you (`sol_get_name`) stays valid
+for a few calls only: copy it to keep it. The full list is in `solcite_api.h`, which the engine writes from its own
+code into the project's `cache/c-scripts/include`.
+
+**Adding to the API** (in the engine's code): put `[SolExport]` on a member of `Game`, `GameObject` or a component.
+Its C function is written at the next engine compile.
 
 **Older versions.** Every time a `.c` or `.h` file changes, the editor keeps a copy in the project's `backups/C`
 folder (the last 100 per file). With the file open, **Versions** puts one back in the editor: save to keep it, or Undo.

@@ -1,3 +1,4 @@
+using SolciteEngine.Scripting;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
@@ -93,6 +94,8 @@ public sealed partial class CCompiler
             string header = Path.Combine(include, "solcite.h"), runtime = Path.Combine(include, "solcite_runtime.c");
             WriteIfChanged(header, Resource("solcite.h"));
             WriteIfChanged(runtime, Resource("solcite_runtime.c"));
+            string api = Path.Combine(include, "solcite_api.h");
+            WriteIfChanged(api, CScriptExports.Header);
 
             string scripts = Path.GetDirectoryName(Path.GetFullPath(source))!;
             var inputs = new[] { header, runtime }.Concat(Directory.EnumerateFiles(scripts, "*.h"));
