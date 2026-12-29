@@ -7,6 +7,7 @@ uniform sampler2D uCloudWeather;   // R: coverage, G: cloud type, B: finer cover
 uniform float uCloudStorm;         // 0..1: a uniform storm sheet fills the gaps
 uniform float uCloudMin;           // cloud base above the ground
 uniform float uCloudMax;           // cloud tops
+uniform float uCloudStretch;       // 1 or more: how much taller than usual the clouds are
 uniform float uCloudCoverage;
 uniform float uCloudDensity;
 uniform float uCloudShapeScale;    // 1 / metres per noise tile
@@ -43,9 +44,10 @@ vec3 cloudEvolve() { return vec3(0.0, uCloudTime * uCloudEvolution * 0.0015, 0.0
 // stratus is a thin low sheet, stratocumulus a middle layer, cumulus fills the whole height with rounded tops.
 float cloudProfile(float h, float type)
 {
-    float stratus = smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(0.1, 0.22, h));
-    float strato = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.25, 0.5, h));
-    float cumulus = smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(0.55, 1.0, h));
+    float base = h * max(uCloudStretch, 1.0);   // the soft base keeps its depth in metres in a taller layer
+    float stratus = smoothstep(0.0, 0.05, base) * (1.0 - smoothstep(0.1, 0.22, h));
+    float strato = smoothstep(0.0, 0.08, base) * (1.0 - smoothstep(0.25, 0.5, h));
+    float cumulus = smoothstep(0.0, 0.1, base) * (1.0 - smoothstep(0.55, 1.0, h));
     return mix(mix(stratus, strato, clamp(type * 2.0, 0.0, 1.0)), cumulus, clamp(type * 2.0 - 1.0, 0.0, 1.0));
 }
 
@@ -68,7 +70,8 @@ float cloudCoarse(vec3 p, float y, float lod)
     if (coverage <= 0.001 || profile <= 0.0) return overcast;
 
     // The base shape already has its billows (Perlin-Worley, stretched to 0..1 on the CPU)
-    float shape = textureLod(uCloudShape, (p + uCloudOffset) * uCloudShapeScale + cloudEvolve(), lod).r;
+    vec3 stretched = vec3(p.x, p.y / max(uCloudStretch, 1.0), p.z);
+    float shape = textureLod(uCloudShape, (stretched + uCloudOffset) * uCloudShapeScale + cloudEvolve(), lod).r;
 
     float density = cloudRemap(shape * profile, 1.0 - coverage, 1.0, 0.0, 1.0);
     return clamp(max(density, overcast), 0.0, 1.0);

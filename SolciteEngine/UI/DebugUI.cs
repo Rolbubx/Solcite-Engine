@@ -608,8 +608,8 @@ public sealed class DebugUI : IDisposable
                     g.Check("Enabled", clouds.Enabled, v => clouds.Enabled = v);
                     g.Slider("Coverage", clouds.Coverage, 0f, 1f, v => clouds.Coverage = v);
                     g.Slider("Density", clouds.Density, 0.1f, 4f, v => clouds.Density = v);
-                    g.Slider("Altitude", clouds.Altitude, 200f, 6000f, v => clouds.Altitude = v, "0");
-                    g.Slider("Thickness", clouds.Thickness, 300f, 6000f, v => clouds.Thickness = v, "0");
+                    g.Slider("Altitude", clouds.Altitude, -5f, 10000f, v => clouds.Altitude = v, "0");
+                    g.Slider("Thickness", clouds.Thickness, 300f, 15000f, v => clouds.Thickness = v, "0");
                     g.Check("Cast shadows", clouds.CastShadows, v => clouds.CastShadows = v);
                     g.Slider("Shadow strength", clouds.ShadowStrength, 0f, 1f, v => clouds.ShadowStrength = v);
                     g.Slider("Wind speed", clouds.WindSpeed, 0f, 200f, v => clouds.WindSpeed = v, "0");

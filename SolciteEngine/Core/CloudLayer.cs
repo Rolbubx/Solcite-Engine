@@ -29,6 +29,9 @@ public sealed class CloudLayer : IDisposable
 
     private float Storm => Math.Clamp(Storminess, 0f, 1f);
 
+    /// <summary>How much the clouds are stretched upwards in a layer thicker than the usual 2500 m (1 or more).</summary>
+    private float Stretch => MathF.Sqrt(MathF.Max(Thickness / 2500f, 1f));
+
     /// <summary>The cloud base sinks as the storm builds, so the ceiling closes in.</summary>
     private float EffectiveAltitude => Altitude * (1f - 0.3f * Storm);
 
@@ -45,10 +48,10 @@ public sealed class CloudLayer : IDisposable
     /// <summary>Thickness multiplier of the cloud material (higher = darker, more opaque clouds).</summary>
     public float Density { get; set; } = 1f;
 
-    /// <summary>Height of the cloud base above the ground.</summary>
+    /// <summary>Height of the cloud base above the ground (0 or a little below: the clouds reach the ground).</summary>
     public float Altitude { get; set; } = 1500f;
 
-    /// <summary>Height of the cloud slab.</summary>
+    /// <summary>Height of the cloud slab. Above 2500 m the clouds themselves grow taller.</summary>
     public float Thickness { get; set; } = 2500f;
 
     /// <summary>Size in metres of one tile of the base noise (smaller = more, smaller clouds).</summary>
@@ -185,9 +188,10 @@ public sealed class CloudLayer : IDisposable
         shader.SetVector3("uCameraPos", cameraPosition);
         shader.SetFloat("uCloudDetailTiling", DetailTiling);
         shader.SetFloat("uCloudDetailStrength", Math.Clamp(DetailStrength, 0f, 0.95f));
-        int steps = Math.Clamp((int)(Steps * QualityScale), 4, 128);
+        float finer = Stretch;   // a taller layer needs more samples, or its clouds turn faint
+        int steps = Math.Clamp((int)(Steps * QualityScale * finer), 4, 128);
         shader.SetInt("uCloudSteps", steps);
-        shader.SetInt("uCloudMaxSteps", Math.Clamp((int)(MaxSteps * QualityScale), steps, 256));
+        shader.SetInt("uCloudMaxSteps", Math.Clamp((int)(MaxSteps * QualityScale * finer), steps, 256));
         shader.SetInt("uCloudLightSteps", Math.Clamp((int)(LightSteps * QualityScale + 0.5f), 1, 12));
         shader.SetVector3("uCloudSunColor", sunLight * tint);
         shader.SetVector3("uCloudAmbient", ambient * tint);
@@ -235,6 +239,7 @@ public sealed class CloudLayer : IDisposable
         shader.SetFloat("uCloudMin", EffectiveAltitude);
         shader.SetFloat("uCloudStorm", Storm);
         shader.SetFloat("uCloudMax", EffectiveAltitude + MathF.Max(Thickness * (1f + 0.2f * Storm), 1f));
+        shader.SetFloat("uCloudStretch", Stretch);
         shader.SetFloat("uCloudCoverage", Math.Clamp(Coverage + (1.35f - Coverage) * Storm, 0f, 1.5f));
         shader.SetFloat("uCloudDensity", Density * (1f + 2f * Storm));   // storm clouds are thicker and darker
         shader.SetFloat("uCloudShapeScale", 1f / MathF.Max(ShapeSize, 1f));
