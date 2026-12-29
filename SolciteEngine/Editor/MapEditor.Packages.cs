@@ -37,6 +37,7 @@ public sealed partial class MapEditor
             var title = g.Reserve(g.AvailableWidth - 6f, 28f).Deflate(6f, 0f);
             g.LabelRect(title, "My packages", g.Theme.Text, g.Theme.HeadingFontSize, FontWeight.SemiBold, TextAlign.Left);
             g.LabelRect(title, $"{_packages.Count(p => p.Installed != null)} installed", g.Theme.TextDim, g.Theme.SmallFontSize, FontWeight.Regular, TextAlign.Right);
+            if (_packages.Count == 0) g.TextWrapped("No package yet. Drop a SolcitePackage_*.zip on the editor to install one.", dim: true);
             foreach (var row in _packages) DrawPackageRow(row);
             g.EndChild();
 
@@ -45,12 +46,12 @@ public sealed partial class MapEditor
             g.SetNextItemWidth(g.AvailableWidth - 12f);   // measured from the list, not from the 16
             g.BeginChild("packagedetails", height, border: false);
             if (_packages.FirstOrDefault(p => p.Repo == _packageSelection) is { } selected) DrawPackageDetails(selected);
-            else g.TextWrapped("Choose a package on the left.", dim: true);
+            else if (_packages.Count > 0) g.TextWrapped("Choose a package on the left.", dim: true);
             g.EndChild();
 
             g.Spacing(4f);
             var line = g.Reserve(0f, g.Theme.ButtonHeight);
-            g.LabelRect(line.Deflate(4f, 0f), "Downloads are not there yet: these are samples. To make a package, right-click a folder in Project.", g.Theme.TextDim, g.Theme.SmallFontSize, FontWeight.Regular, TextAlign.Left);
+            g.LabelRect(line.Deflate(4f, 0f), "To make a package, right-click a folder in the Project panel.", g.Theme.TextDim, g.Theme.SmallFontSize, FontWeight.Regular, TextAlign.Left);
             g.PlaceNext(new UiRect(line.Right - 84f, line.Y, 84f, line.Height));
             if (g.Button("Close")) _packagesOpen = false;
         }
@@ -62,7 +63,8 @@ public sealed partial class MapEditor
     {
         _lastPackageScan = DateTime.Now;
         var installed = Paths != null ? ThirdPartyPackages.Installed(Paths) : new List<InstalledPackage>();
-        _packages = PackageRow.List(MyPackages.Load().Concat(SamplePackages.All.Select(p => p.Repo)), SamplePackages.Find, installed);
+        // Nothing is downloaded yet: what is known of a package of the list is what its install in the project says
+        _packages = PackageRow.List(MyPackages.Load(), _ => null, installed);
         if (_packages.All(p => p.Repo != _packageSelection)) _packageSelection = _packages.FirstOrDefault()?.Repo;
     }
 
@@ -166,7 +168,7 @@ public sealed partial class MapEditor
             if (row.Available == null)
             {
                 if (row.Installed == null)
-                    (notice, color) = ("Added from Solcite Hub. Its details and its install come with the downloads: for now the editor only knows its sample packages.", g.Theme.Accent);
+                    (notice, color) = ("Added from Solcite Hub. Its details and its install will come with the downloads, which are not there yet.", g.Theme.Accent);
             }
             else if (row.Installed == null || row.HasUpdate)
             {

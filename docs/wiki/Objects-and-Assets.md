@@ -120,8 +120,8 @@ SolcitePackage_Fx.zip
 ### Third-party packages
 
 The list also holds *My packages*: a `solcite://add?repo=owner/name` link opened with Solcite Hub adds to it. Nothing is
-downloaded yet: the editor only knows its sample packages. Their code must be under MIT, Apache-2.0, BSD or zlib, and
-their art may also be CC0 or CC-BY. An exported game gets a `CREDITS.txt` with their authors and licences.
+downloaded yet, so such a package cannot be installed from the list for now. Its code must be under MIT, Apache-2.0, BSD or zlib, and
+its art may also be CC0 or CC-BY. An exported game gets a `CREDITS.txt` with the authors and licences.
 
 ## The Particles package
 

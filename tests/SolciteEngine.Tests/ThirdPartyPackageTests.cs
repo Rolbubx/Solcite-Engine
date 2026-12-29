@@ -147,21 +147,19 @@ public sealed class ThirdPartyPackageTests : IDisposable
     }
 
     [Fact]
-    public void SampleScriptsCompileAndShadersParse()
+    public void APackagesScriptCompiles()
     {
-        int refused = 0;
-        foreach (var package in SamplePackages.All)
-            if (!ThirdPartyPackages.Install(package, _paths).Success) refused++;
-        Assert.Equal(2, refused);
+        var package = new PackageInfo
+        {
+            Repo = "owner/spin", Name = "Spin", Author = "Someone", Version = "1.0", License = "MIT",
+            Files = new[] { new PackageFile("Scripts/Spin.cs", "public class Spin : Script { }\n"u8.ToArray()) },
+        };
+        Assert.True(ThirdPartyPackages.Install(package, _paths).Success);
 
         using var workspace = new ScriptWorkspace(_paths);
         var result = workspace.Compile();
         Assert.True(result.Success, string.Join("\n", result.Errors));
-        Assert.Contains(workspace.Types, t => t.Name == "OrbitAround");
-
-        string shader = Assert.Single(Directory.GetFiles(Path.Combine(_paths.CustomShaders, "Third-party"), "*.shader", SearchOption.AllDirectories));
-        ShaderLibrary.Parse("PulseRings", shader, File.ReadAllText(shader), out var error);
-        Assert.Null(error);
+        Assert.Contains(workspace.Types, t => t.Name == "Spin");
     }
 
     [Fact]
@@ -172,15 +170,20 @@ public sealed class ThirdPartyPackageTests : IDisposable
         Export();
         Assert.False(File.Exists(credits));
 
-        foreach (var package in SamplePackages.All) ThirdPartyPackages.Install(package, _paths);
-        ThirdPartyPackages.Install(Package(files: "Scripts/Mit.cs"), _paths);   // MIT without its text
+        var withText = new PackageInfo
+        {
+            Repo = "owner/orbit", Name = "Orbit", Author = "Someone", Version = "1.2", License = "Zlib", ArtLicense = "CC-BY-4.0",
+            Files = new[] { new PackageFile("LICENSE", "The licence text."u8.ToArray()), new PackageFile("Scripts/Orbit.cs", "public class Orbit : Script { }"u8.ToArray()),
+                            new PackageFile("Textures/a.png", "x"u8.ToArray()) },
+        };
+        Assert.True(ThirdPartyPackages.Install(withText, _paths).Success);
+        Assert.True(ThirdPartyPackages.Install(Package(files: "Scripts/Mit.cs"), _paths).Success);   // MIT without its text
         var result = Export();
         string text = File.ReadAllText(credits);
-        Assert.Contains("Orbit Around 1.2.0, by Solcite samples", text);
-        Assert.Contains("Permission is hereby granted", text);
+        Assert.Contains("Orbit 1.2, by Someone", text);
+        Assert.Contains("The licence text.", text);
         Assert.Contains("Code: zlib License", text);
         Assert.Contains("https://creativecommons.org/licenses/by/4.0/", text);
-        Assert.DoesNotContain("Spline Tools", text);
         Assert.Contains(result.Warnings, w => w.StartsWith("Thing has no licence file"));
 
         foreach (var package in ThirdPartyPackages.Installed(_paths)) ThirdPartyPackages.Remove(package, _paths);
