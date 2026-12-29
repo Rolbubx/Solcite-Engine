@@ -113,6 +113,14 @@ public static class PlayerExporter
         print("Compiling the game...");
         byte[] game = Compile(project, player, settings);   // first: nothing is written if a script has an error
         cancel.ThrowIfCancellationRequested();
+        string scripts = Path.Combine(output, CScriptExporter.Folder);
+        if (CScriptExporter.Files(project).Count > 0)
+        {
+            print("Compiling the C scripts...");
+            var problems = CScriptExporter.Compile(project, rid, scripts, wait: true, cancel);
+            if (problems.Count > 0)
+                throw new ExportException(string.Join("\n", problems), "The C scripts do not compile: fix what is above and build again.");
+        }
 
         print("Copying the engine and the assets...");
         bool windows = rid.StartsWith("win", StringComparison.Ordinal);
@@ -167,6 +175,10 @@ public static class PlayerExporter
         string keys = Path.Combine(project.GeneratedGame, GameExporter.KeyFile);
         var files = project.ScriptFiles.Append(project.GeneratedGameFile).Concat(File.Exists(keys) ? new[] { keys } : Array.Empty<string>());
         foreach (var file in files) trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), options, file, Encoding.UTF8));
+        var cProblems = new List<string>();
+        foreach (var file in CScriptExporter.Files(project))
+            trees.Add(CSharpSyntaxTree.ParseText(CScriptExporter.Stub(file, cProblems), options, file + ".g.cs", Encoding.UTF8));
+        if (cProblems.Count > 0) throw new ExportException(string.Join("\n", cProblems), "Fix the C scripts and build again.");
 
         var references = Directory.EnumerateFiles(player, "*.dll").Where(f => Path.GetFileName(f) != GameDll && IsManaged(f)).Select(f => MetadataReference.CreateFromFile(f));
         var compilation = CSharpCompilation.Create(Path.GetFileNameWithoutExtension(GameDll), trees, references,

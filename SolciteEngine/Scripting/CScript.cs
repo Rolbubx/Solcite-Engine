@@ -217,7 +217,10 @@ public abstract class CScript : Script
         public static unsafe CLibrary Load(string path)
         {
             if (Loaded.TryGetValue(path, out var found)) return found;
-            nint handle = NativeLibrary.Load(path);
+            // A built game names its libraries without their ending, from its own folder
+            string file = Path.IsPathRooted(path) ? path : Path.Combine(AppContext.BaseDirectory,
+                path + (OperatingSystem.IsWindows() ? ".dll" : OperatingSystem.IsMacOS() ? ".dylib" : ".so"));
+            nint handle = NativeLibrary.Load(file);
             ((delegate* unmanaged[Cdecl]<CScriptApi*, void>)NativeLibrary.GetExport(handle, "sol__bind"))(CScriptApi.Table);
             ((delegate* unmanaged[Cdecl]<nint*, void>)NativeLibrary.GetExport(handle, "sol__bind_api"))(Functions);
             var parameters = new List<nint>();

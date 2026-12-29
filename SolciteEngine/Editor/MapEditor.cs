@@ -808,7 +808,6 @@ public sealed partial class MapEditor : IDisposable
         }
 
         if (!WriteGame(automatic: false)) return false;
-        if (Scripts.Files.Any(ScriptWorkspace.IsC)) Say("C scripts only run in the editor for now: a built game does not have them yet.", error: true);
         return true;
     }
 

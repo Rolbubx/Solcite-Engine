@@ -134,6 +134,18 @@ jobs:
       - name: Tests
         run: dotnet test tests/SolciteHub.Tests
 
+  # C scripts with Visual Studio, their default compiler on Windows (the Linux tests above have none and skip them).
+  test-c-windows:
+    name: C scripts (Windows, Visual Studio)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Tests
+        run: dotnet test tests/SolciteEngine.Tests --filter "FullyQualifiedName~CScriptTests|FullyQualifiedName~CParameterAndMemoryTests"
+
   # Sound and controllers go through SDL's native library, which is another one on macOS.
   test-macos:
     name: Sound and controllers (macOS)

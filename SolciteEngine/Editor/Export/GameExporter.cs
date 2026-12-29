@@ -192,8 +192,48 @@ public sealed class GameExporter
         }
 
         var utf8 = new UTF8Encoding(false);
+        WriteCScripts(folder, build, warnings);
         File.WriteAllText(Path.Combine(folder, "Game.cs"), EntryPoint(_paths.Name, build.WindowTitle(_paths.Name), build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build.PackPrefetch), utf8);
         File.WriteAllText(Path.Combine(folder, "GeneratedGame.csproj"), ProjectFileFor(build, iconFile), utf8);
+    }
+
+    /// <summary>
+    /// The C scripts of the game: their classes, and their libraries for this computer (<c>dotnet run</c>) and for the
+    /// platform of the build settings.
+    /// </summary>
+    private void WriteCScripts(string folder, BuildSettings build, List<string> warnings)
+    {
+        var files = CScriptExporter.Files(_paths);
+        if (files.Count == 0) return;
+        var problems = new List<string>();
+        Directory.CreateDirectory(Path.Combine(folder, CScriptExporter.Folder));
+        foreach (var file in files)
+            File.WriteAllText(Path.Combine(folder, CScriptExporter.Folder, Path.GetFileNameWithoutExtension(file) + ".g.cs"),
+                CScriptExporter.Stub(file, problems), new UTF8Encoding(false));
+        foreach (var rid in new[] { GameBuilder.HostPlatform(), build.TargetPlatform() }.Distinct())
+            problems.AddRange(CScriptExporter.Compile(_paths, rid, Path.Combine(folder, CScriptExporter.LibraryFolder, rid), wait: false)
+                .Select(p => $"C scripts for {rid}: {p}"));
+        warnings.AddRange(problems.Distinct());
+    }
+
+    /// <summary>In GeneratedGame.csproj: the libraries go beside the game, and a build without one of them stops.</summary>
+    private string CScriptItems()
+    {
+        var files = CScriptExporter.Files(_paths);
+        if (files.Count == 0) return "<!-- no C scripts -->";
+        var checks = files.Select(file =>
+        {
+            string library = $@"{CScriptExporter.LibraryFolder}\$(RuntimeIdentifier)\{Path.GetFileNameWithoutExtension(file)}";
+            return $"""    <Error Condition="!Exists('{library}.dll') And !Exists('{library}.so') And !Exists('{library}.dylib')" Text="The C script {Path.GetFileName(file)} is not compiled for $(RuntimeIdentifier): choose that platform in the Build window and Save again (the Console says what stopped it)." />""";
+        });
+        return $"""
+            <ItemGroup>
+                    <None Include="{CScriptExporter.LibraryFolder}\$(RuntimeIdentifier)\*" CopyToOutputDirectory="PreserveNewest" Link="{CScriptExporter.Folder}\%(Filename)%(Extension)" ExcludeFromSingleFile="true" />
+                </ItemGroup>
+                <Target Name="CheckCScripts" BeforeTargets="Build">
+            {string.Join("\n", checks)}
+                </Target>
+            """;
     }
 
     /// <summary>The compressed pack of the game's assets (the loose copies stay: the editor opens the scenes from them). Returns what to say about it.</summary>
@@ -228,6 +268,12 @@ public sealed class GameExporter
             foreach (var category in new[] { IconFolder, SplashFolder })
             {
                 string old = Path.Combine(assets, category), made = Path.Combine(newAssets, category);
+                if (Directory.Exists(old)) Directory.Delete(old, recursive: true);
+                if (Directory.Exists(made)) MoveWithRetry(made, old);
+            }
+            foreach (var name in new[] { CScriptExporter.Folder, CScriptExporter.LibraryFolder })
+            {
+                string old = Path.Combine(folder, name), made = Path.Combine(staging, name);
                 if (Directory.Exists(old)) Directory.Delete(old, recursive: true);
                 if (Directory.Exists(made)) MoveWithRetry(made, old);
             }
@@ -407,6 +453,7 @@ public sealed class GameExporter
         }
         return ProjectFile.Replace("{SKYBOX}", Relative(_paths.Skybox)).Replace("{PREFABS}", Relative(_paths.Prefabs))
             .Replace("{ENGINEDIR}", engineDirectory).Replace("{ENGINE}", engineProject).Replace("{CUSTOMSHADERS}", customShaders)
+            .Replace("{CSCRIPTS}", CScriptItems())
             .Replace("{PUBLISH}", PublishProperties(build.Compilation, build.IsOptimized, build.Kind))
             .Replace("{GAMEASSETS}", build.Packing != AssetPacking.Loose
                 ? """<None Include="Assets.pak" CopyToOutputDirectory="PreserveNewest" />"""
@@ -507,6 +554,8 @@ public sealed class GameExporter
                 <!-- Only the runtime of the engine: its Game configuration (no editor, no Roslyn), without the engine's own sample game and assets -->
                 <ProjectReference Include="{ENGINE}" SetConfiguration="Configuration=Game" AdditionalProperties="EmbedGeneratedGame=false" />
             </ItemGroup>
+
+            {CSCRIPTS}
 
             <ItemGroup>
                 <!-- Models, textures, sounds, meshes, shaders and UI images of the game: the game loads them from Assets/Game -->

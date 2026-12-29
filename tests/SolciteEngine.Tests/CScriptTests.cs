@@ -101,6 +101,22 @@ public sealed class CScriptTests : IDisposable
     }
 
     [CCompilerFact]
+    public void ABuiltGameGetsAClassAndALibraryForEachCScript()
+    {
+        Write("Door.c", "SOL_PARAMS( float speed = 2.0f; ) void SOL_ON_UPDATE(float dt) { speed += dt; }");
+        string destination = Path.Combine(_root, "game", "CScripts");
+        var problems = SolciteEngine.Editor.Export.CScriptExporter.Compile(_project, GameBuilder.HostPlatform(), destination, wait: false);
+        Assert.True(problems.Count == 0, string.Join('\n', problems));
+        Assert.True(File.Exists(Path.Combine(destination, "Door" + CCompiler.Extension())));
+
+        var found = new List<string>();
+        string stub = SolciteEngine.Editor.Export.CScriptExporter.Stub(Path.Combine(_project.Scripts, "Door.c"), found);
+        Assert.Empty(found);
+        Assert.Contains("Library => @\"CScripts/Door\"", stub);
+        Assert.True(new ScriptCompiler().Compile(new[] { ("Door.g.cs", stub) }).Success);
+    }
+
+    [CCompilerFact]
     public void ACErrorFailsTheCompileWithItsLine()
     {
         Write("Broken.c", "void SOL_ON_UPDATE(float dt)\n{\n    nothing(dt)\n}\n");

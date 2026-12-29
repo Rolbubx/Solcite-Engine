@@ -16,8 +16,9 @@ public sealed record CBuild(string Library, IReadOnlyList<string> Errors, IReadO
 }
 
 /// <summary>
-/// Compiles the C scripts (<c>*.c</c>) into native libraries. It uses Zig as a C compiler (SOLCITE_ZIG, the copy the
-/// editor downloaded, or the PATH), else Visual Studio's compiler, and downloads Zig when there is neither.
+/// Compiles the C scripts (<c>*.c</c>) into native libraries. On Windows it uses Visual Studio's compiler, else Zig (the
+/// copy the editor downloaded, or the PATH); elsewhere Zig. SOLCITE_ZIG names a Zig to use instead. Zig is downloaded
+/// when there is nothing to compile with, and also builds for the other systems when a game is exported for them.
 /// </summary>
 public sealed partial class CCompiler
 {
@@ -55,8 +56,24 @@ public sealed partial class CCompiler
     /// <summary>The download of Zig, while or after it runs; its result is what went wrong, or null.</summary>
     internal static Task<string?>? Download => _download;
 
-    /// <summary>Compiles one script into <paramref name="folder"/>; the same sources give the same file, which is reused.</summary>
-    public CBuild Compile(string source, string folder)
+    // What Zig calls the platforms games are built for. An old glibc, so that a Linux game runs on older systems too
+    private static readonly Dictionary<string, string> Targets = new()
+    {
+        ["win-x64"] = "x86_64-windows-gnu",
+        ["linux-x64"] = "x86_64-linux-gnu.2.27",
+        ["osx-arm64"] = "aarch64-macos",
+        ["osx-x64"] = "x86_64-macos",
+    };
+
+    /// <summary>The file name ending of a native library on <paramref name="rid"/>, or on this computer.</summary>
+    internal static string Extension(string? rid = null) =>
+        (rid?.StartsWith("win") ?? OperatingSystem.IsWindows()) ? ".dll" : (rid?.StartsWith("osx") ?? OperatingSystem.IsMacOS()) ? ".dylib" : ".so";
+
+    /// <summary>
+    /// Compiles one script into <paramref name="folder"/>; the same sources give the same file, which is reused. With
+    /// <paramref name="rid"/>, for a game on that platform rather than for the editor.
+    /// </summary>
+    public CBuild Compile(string source, string folder, string? rid = null)
     {
         string name = Path.GetFileNameWithoutExtension(source);
         string prepared;
@@ -71,13 +88,15 @@ public sealed partial class CCompiler
         {
             return new CBuild("", new[] { $"{name}.c(1,1): could not be read: {e.Message}" }, Array.Empty<string>());
         }
-        return Build(source, prepared, folder) with { Parameters = parameters };
+        return Build(source, prepared, folder, rid) with { Parameters = parameters };
     }
 
-    private CBuild Build(string source, string text, string folder)
+    private CBuild Build(string source, string text, string folder, string? rid)
     {
         string name = Path.GetFileNameWithoutExtension(source);
-        if (_find() is not { } tool)
+        // Visual Studio only builds for Windows: a game for another platform needs Zig (the only compiler off Windows anyway)
+        bool here = rid == null || (rid == "win-x64" && OperatingSystem.IsWindows());
+        if ((here ? _find() : FindZig()) is not { } tool)
         {
             StartDownload();
             string why = _download is { IsCompletedSuccessfully: true, Result: { } problem }
@@ -101,9 +120,10 @@ public sealed partial class CCompiler
             var inputs = new[] { header, runtime }.Concat(Directory.EnumerateFiles(scripts, "*.h"));
             var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             hash.AppendData(Encoding.UTF8.GetBytes(tool.Path));
+            hash.AppendData(Encoding.UTF8.GetBytes(rid ?? ""));
             hash.AppendData(Encoding.UTF8.GetBytes(text));
             foreach (var input in inputs) hash.AppendData(File.ReadAllBytes(input));
-            string extension = OperatingSystem.IsWindows() ? ".dll" : OperatingSystem.IsMacOS() ? ".dylib" : ".so";
+            string extension = Extension(rid);
             string library = Path.GetFullPath(Path.Combine(folder, $"{name}-{Convert.ToHexString(hash.GetHashAndReset())[..16]}{extension}"));
             if (File.Exists(library)) return new CBuild(library, Array.Empty<string>(), Array.Empty<string>());
 
@@ -113,7 +133,7 @@ public sealed partial class CCompiler
             string building = library + ".new" + extension;
             var command = tool.IsVisualStudio
                 ? VisualStudioCommand(tool.Path, prepared, runtime, include, scripts, building, Path.Combine(folder, "obj", name))
-                : ZigCommand(tool.Path, prepared, runtime, include, scripts, building, folder);
+                : ZigCommand(tool.Path, prepared, runtime, include, scripts, building, folder, rid);
             var (code, output) = Run(command);
             var diagnostics = Diagnostics(output).ToList();
             var errors = diagnostics.Where(d => d.IsError).Select(d => d.Text).ToList();
@@ -132,12 +152,13 @@ public sealed partial class CCompiler
         }
     }
 
-    private static ProcessStartInfo ZigCommand(string zig, string source, string runtime, string include, string scripts, string output, string folder)
+    private static ProcessStartInfo ZigCommand(string zig, string source, string runtime, string include, string scripts, string output, string folder, string? rid)
     {
         var info = new ProcessStartInfo(zig);
         foreach (var argument in new[] { "cc", "-shared", "-O2", "-std=c11", "-fno-sanitize=undefined", "-I" + include, "-I" + scripts, "-include", "solcite.h", source, runtime, "-o", output })
             info.ArgumentList.Add(argument);
-        if (!OperatingSystem.IsWindows()) { info.ArgumentList.Add("-fPIC"); info.ArgumentList.Add("-lm"); }
+        if (rid != null && Targets.TryGetValue(rid, out var target)) { info.ArgumentList.Add("-target"); info.ArgumentList.Add(target); }
+        if (Extension(rid) != ".dll") { info.ArgumentList.Add("-fPIC"); info.ArgumentList.Add("-lm"); }
         info.Environment["ZIG_LOCAL_CACHE_DIR"] = Path.GetFullPath(Path.Combine(folder, "zig-cache"));
         return info;
     }
@@ -193,11 +214,16 @@ public sealed partial class CCompiler
     internal static Toolchain? Find()
     {
         if (_found != null && File.Exists(_found.Path)) return _found;
+        if (Environment.GetEnvironmentVariable("SOLCITE_ZIG") is { Length: > 0 } chosen && File.Exists(chosen)) return _found = new Toolchain(false, chosen);
+        return _found = FindVisualStudio() is { } vcvars ? new Toolchain(true, vcvars) : FindZig();
+    }
+
+    private static Toolchain? FindZig()
+    {
         var places = new[] { Environment.GetEnvironmentVariable("SOLCITE_ZIG"), Path.Combine(Tools, ZigName) }
             .Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
                 .Select(folder => Path.Combine(folder, ZigName)));
-        if (places.FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p)) is { } zig) return _found = new Toolchain(false, zig);
-        return FindVisualStudio() is { } vcvars ? _found = new Toolchain(true, vcvars) : null;
+        return places.FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p)) is { } zig ? new Toolchain(false, zig) : null;
     }
 
     /// <summary>vcvars64.bat of a Visual Studio (or its Build Tools) that has the C++ compiler, or null.</summary>

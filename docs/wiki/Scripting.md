@@ -93,6 +93,13 @@ code into the project's `cache/c-scripts/include`.
 **Adding to the API** (in the engine's code): put `[SolExport]` on a member of `Game`, `GameObject` or a component.
 Its C function is written at the next engine compile.
 
+**Compiler.** On Windows, Visual Studio ("Desktop development with C++") is used when it is installed; without it, and on
+Linux and macOS, the editor uses Zig and downloads it the first time.
+
+**In a built game.** C scripts are compiled for the platform you build for and put in `CScripts/` beside the game.
+Building for a system other than yours uses Zig, whatever compiler you have. After changing the platform in the Build
+window, Save again before a `dotnet publish` of your own.
+
 **Older versions.** Every time a `.c` or `.h` file changes, the editor keeps a copy in the project's `backups/C`
 folder (the last 100 per file). With the file open, **Versions** puts one back in the editor: save to keep it, or Undo.
 When a changed C script is reloaded, unsaved scene edits are saved first (with Auto-save on).
@@ -102,7 +109,6 @@ When a changed C script is reloaded, unsaved scene edits are saved first (with A
 - The editor compiles with [Zig](https://ziglang.org) (`SOLCITE_ZIG`, or one on the PATH), else with Visual Studio
   ("Desktop development with C++"). With neither, it downloads Zig the first time (about 80 MB).
 - A memory error in C (a bad pointer, a large overrun) closes the editor or the game.
-- C scripts run in the editor only: a built game does not have them yet.
 
 ## Auto-save
 
