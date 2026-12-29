@@ -175,6 +175,7 @@ public static class SceneCapture
         var material = o.Material;
         state.Add(o, "material", material, o.SetMaterial);
         Parameters(state, material);
+        state.Add(material, "asset", material.Asset, v => material.Asset = v);
         state.Add(material, "diffuse", material.DiffuseMap, v => material.DiffuseMap = v);
         state.Add(material, "specular", material.SpecularMap, v => material.SpecularMap = v);
         state.Add(material, "normal", material.NormalMap, v => material.NormalMap = v);

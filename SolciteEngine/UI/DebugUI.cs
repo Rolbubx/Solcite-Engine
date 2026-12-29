@@ -78,26 +78,25 @@ public sealed class DebugUI : IDisposable
 
     // ---- panels ----------------------------------------------------------------------------------
 
-    /// <summary>Picks a custom shader (a .shader file) for the object and edits its parameters.</summary>
-    private void DrawShaderPicker(GameObject obj)
+    /// <summary>Picks a custom shader (a .shader file) for a material and edits its parameters.</summary>
+    private void DrawShaderPicker(Material material)
     {
         var g = G;
         var library = _window.Renderer.Custom;
         var names = new List<string> { "(normal)" };
         names.AddRange(library.Shaders.Where(s => !s.IsScreen).Select(s => s.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
 
-        int index = Math.Max(0, names.FindIndex(n => string.Equals(n, obj.Material.CustomShader, StringComparison.OrdinalIgnoreCase)));
-        if (g.Combo("Shader", ref index, names)) obj.Material.CustomShader = index == 0 ? "" : names[index];
+        int index = Math.Max(0, names.FindIndex(n => string.Equals(n, material.CustomShader, StringComparison.OrdinalIgnoreCase)));
+        if (g.Combo("Shader", ref index, names)) material.CustomShader = index == 0 ? "" : names[index];
 
-        var shader = library.Get(obj.Material.CustomShader);
+        var shader = library.Get(material.CustomShader);
         if (shader == null)
         {
-            if (obj.Material.CustomShader.Length > 0) g.TextStatus($"No shader named '{obj.Material.CustomShader}'.", error: true);
+            if (material.CustomShader.Length > 0) g.TextStatus($"No shader named '{material.CustomShader}'.", error: true);
             return;
         }
         if (shader.Error != null) g.TextStatus(shader.Error, error: true);
 
-        var material = obj.Material;
         foreach (var param in shader.Params)
         {
             var value = material.ShaderParams.TryGetValue(param.Name, out var own) ? own : param.Default;
@@ -135,6 +134,30 @@ public sealed class DebugUI : IDisposable
                     break;
             }
         }
+    }
+
+    /// <summary>The settings of a material: an object's own, or a material file's.</summary>
+    public void DrawMaterialFields(Material material)
+    {
+        var g = G;
+        float roughness = material.Roughness >= 0f ? material.Roughness : MathF.Sqrt(2f / (material.Shininess + 2f));
+        float smooth = 1f - roughness;
+        float automatic = smooth * smooth * (0.2f + 0.8f * MathF.Max(material.Metallic, 0f));
+        g.Rgba("Color", material.Color, v => material.Color = v);
+        g.Slider("Opacity", material.Opacity, 0f, 1f, v => material.Opacity = v);
+        g.Slider("Metallic", MathF.Max(material.Metallic, 0f), 0f, 1f, v => material.Metallic = v);
+        g.Slider("Roughness", roughness, 0f, 1f, v => material.Roughness = v);
+        g.Slider("Reflection", material.Reflection >= 0f ? material.Reflection : automatic, 0f, 1f, v => material.Reflection = v);
+        g.Rgba("Emissive", material.Emissive, v => material.Emissive = v);
+        g.Slider("Emissive power", material.EmissiveIntensity, 0f, 10f, v => material.EmissiveIntensity = v);
+        g.Slider("Shininess", material.Shininess, 1f, 256f, v => material.Shininess = v, "0");
+        g.Slider("Specular", material.SpecularStrength, 0f, 2f, v => material.SpecularStrength = v);
+        var uv = material.UvScale;
+        if (g.DragVector2("UV scale", ref uv, 0.05f)) material.UvScale = uv;
+        g.Check("Unlit", material.Unlit, v => material.Unlit = v);
+        DrawShaderPicker(material);
+        if (_window.Editor is { } editor) editor.DrawTexturePicker(material);
+        else g.LabelValue("Texture", material.DiffuseMap?.Path is { } p ? Path.GetFileName(p) : "(model default)");
     }
 
     public void DrawStats()
@@ -253,22 +276,8 @@ public sealed class DebugUI : IDisposable
 
         if (g.CollapsingHeader("Material##inspector"))
         {
-            g.Rgba("Color", obj.Color, v => obj.Color = v);
-            g.Slider("Opacity", obj.Opacity, 0f, 1f, v => obj.Opacity = v);
-            g.Slider("Metallic", MathF.Max(obj.Material.Metallic, 0f), 0f, 1f, v => obj.Material.Metallic = v);
-            g.Slider("Roughness", obj.Material.Roughness >= 0f ? obj.Material.Roughness : MathF.Sqrt(2f / (obj.Shininess + 2f)), 0f, 1f, v => obj.Material.Roughness = v);
-            float smooth = 1f - (obj.Material.Roughness >= 0f ? obj.Material.Roughness : MathF.Sqrt(2f / (obj.Shininess + 2f)));
-            float automatic = smooth * smooth * (0.2f + 0.8f * MathF.Max(obj.Material.Metallic, 0f));
-            g.Slider("Reflection", obj.Material.Reflection >= 0f ? obj.Material.Reflection : automatic, 0f, 1f, v => obj.Material.Reflection = v);
-            g.Rgba("Emissive", obj.Material.Emissive, v => obj.Material.Emissive = v);
-            g.Slider("Emissive power", obj.Material.EmissiveIntensity, 0f, 10f, v => obj.Material.EmissiveIntensity = v);
-            g.Slider("Shininess", obj.Shininess, 1f, 256f, v => obj.Shininess = v, "0");
-            g.Slider("Specular", obj.Material.SpecularStrength, 0f, 2f, v => obj.Material.SpecularStrength = v);
-            var uv = obj.Material.UvScale;
-            if (g.DragVector2("UV scale", ref uv, 0.05f)) obj.Material.UvScale = uv;
-            g.Check("Unlit", obj.Unlit, v => obj.Unlit = v);
-            DrawShaderPicker(obj);
-            g.LabelValue("Diffuse", obj.Material.DiffuseMap?.Path is { } p ? Path.GetFileName(p) : "(model default)");
+            _window.Editor?.DrawMaterialLink(obj);
+            DrawMaterialFields(obj.Material);
         }
 
         if (obj.Model.CanSway)

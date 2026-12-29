@@ -65,6 +65,16 @@ Self.Material.Roughness = 0.25f;   // polished metal
 
 Separate roughness-only or metalness-only images (FBX/OBJ) are not read yet.
 
+### Material files
+
+A material file (`.material`) holds these settings, a texture and a shader, and many objects can use it: change it once, they all change.
+
+- **Make one**: right-click in the **Project** panel, **Material**. Or select an object and press **New material from this** in its **Material** section.
+- **Use it**: drag it onto an object (in the view or the Hierarchy), or pick it in the object's **Material** list.
+- **Edit it**: click it in the **Project** panel. Editing the material of an object that uses it edits the file too.
+- **Detach**: pick **(its own)** in the list. The object keeps the values it had.
+- Changes a script makes while playing stay on that object and are dropped on **Stop**.
+
 ## Prefabs
 
 A prefab is a saved object with its children, material, shader, tag, collision and scripts.

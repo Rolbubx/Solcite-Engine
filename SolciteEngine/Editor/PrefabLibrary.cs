@@ -117,21 +117,7 @@ public sealed class PrefabLibrary
 
         CaptureMesh(obj, data, warnings);
 
-        var material = obj.Material;
-        var defaults = new Material();
-        foreach (var parameter in ParameterAccess.Describe(material))
-            if (!Equals(parameter.Value, ParameterAccess.Get(defaults, parameter.Name)))
-                (data.Material ??= new())[parameter.Name] = Prefab.ToJson(parameter.Value);
-        if (material.DiffuseMap is { } texture)
-        {
-            data.Texture = AssetPath(texture.Path, "Textures");
-            if (data.Texture == null) warnings.Add($"'{obj.Name}': its texture is generated in code, not a file, so the prefab leaves it out.");
-        }
-        if (material.CustomShader.Length > 0) data.Shader = material.CustomShader;
-        foreach (var (key, v) in material.ShaderParams) (data.ShaderParams ??= new())[key] = new[] { v.X, v.Y, v.Z };
-        foreach (var (key, path) in material.ShaderTextures)
-            if (AssetPath(path, "Textures") is { } shipped) (data.ShaderTextures ??= new())[key] = shipped;
-            else warnings.Add($"'{obj.Name}': shader texture '{path}' not found, so the prefab leaves it out.");
+        CaptureMaterial(obj.Material, data, obj.Name, warnings);
 
         foreach (var script in obj.Scripts)
         {
@@ -173,6 +159,64 @@ public sealed class PrefabLibrary
         foreach (var child in obj.Children)
             if (!child.EditorOnly) (data.Children ??= new()).Add(Capture(child, root: false, warnings));
         return data;
+    }
+
+    private void CaptureMaterial(Material material, PrefabObject data, string owner, List<string> warnings)
+    {
+        if (material.Asset.Length > 0) data.MaterialAsset = material.Asset;
+        var defaults = new Material();
+        foreach (var parameter in ParameterAccess.Describe(material))
+            if (!Equals(parameter.Value, ParameterAccess.Get(defaults, parameter.Name)))
+                (data.Material ??= new())[parameter.Name] = Prefab.ToJson(parameter.Value);
+        if (material.DiffuseMap is { } texture)
+        {
+            data.Texture = AssetPath(texture.Path, "Textures");
+            if (data.Texture == null) warnings.Add($"'{owner}': its texture is generated in code, not a file, so the prefab leaves it out.");
+        }
+        if (material.CustomShader.Length > 0) data.Shader = material.CustomShader;
+        foreach (var (key, v) in material.ShaderParams) (data.ShaderParams ??= new())[key] = new[] { v.X, v.Y, v.Z };
+        foreach (var (key, path) in material.ShaderTextures)
+            if (AssetPath(path, "Textures") is { } shipped) (data.ShaderTextures ??= new())[key] = shipped;
+            else warnings.Add($"'{owner}': shader texture '{path}' not found, so the prefab leaves it out.");
+    }
+
+    /// <summary>
+    /// A prefab keeps a copy of its materials' values for the game, which has no material files: brings the copies in
+    /// <paramref name="files"/> up to date.
+    /// </summary>
+    public void RefreshMaterials(IEnumerable<string> files)
+    {
+        foreach (var file in files)
+        {
+            try
+            {
+                string before = File.ReadAllText(file);
+                if (!before.Contains(nameof(PrefabObject.MaterialAsset))) continue;
+                if (JsonSerializer.Deserialize<PrefabData>(before, Prefab.Json) is not { Root: { } root } data) continue;
+                if (!Refresh(root)) continue;
+                string after = JsonSerializer.Serialize(data, Prefab.Json);
+                if (after != before) File.WriteAllText(file, after);
+            }
+            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+            {
+                Log.Warn($"Could not update the materials of {Path.GetFileName(file)}: {e.Message}");
+            }
+        }
+
+        bool Refresh(PrefabObject data)
+        {
+            bool linked = false;
+            if (data.MaterialAsset is { Length: > 0 } name && MaterialLibrary.FindFile(name) != null)
+            {
+                var material = new Material();
+                MaterialLibrary.Link(material, name);
+                (data.Material, data.Texture, data.Shader, data.ShaderParams, data.ShaderTextures) = (null, null, null, null, null);
+                CaptureMaterial(material, data, data.Name ?? "Prefab", new List<string>());
+                linked = true;
+            }
+            foreach (var child in data.Children ?? new()) linked |= Refresh(child);
+            return linked;
+        }
     }
 
     private void CaptureMesh(GameObject obj, PrefabObject data, List<string> warnings)

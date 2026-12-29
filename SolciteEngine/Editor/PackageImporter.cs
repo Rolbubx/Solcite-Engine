@@ -21,7 +21,7 @@ public static class PackageImporter
     /// <summary>Extensions a package may carry. Binaries (.dll, .exe...) are refused.</summary>
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".cs", ".shader", ".prefab", ".mesh", ".json", ".txt", ".md",
+        ".cs", ".shader", ".prefab", ".material", ".mesh", ".json", ".txt", ".md",
         ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".hdr", ".cube",
         ".wav", ".ogg", ".mp3",
         ".fbx", ".gltf", ".glb", ".bin", ".obj", ".mtl", ".dae", ".3ds", ".stl", ".ply",

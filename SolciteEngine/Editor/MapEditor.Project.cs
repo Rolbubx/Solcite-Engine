@@ -90,8 +90,14 @@ public sealed partial class MapEditor
                 if (target is { EditorOnly: false }) AttachScript(target, item);
                 else Say($"Drop {item.Name} onto an object to attach it.", error: true);
                 break;
+            case "material":
+                var pointer = _window.GetMouseRay();
+                var hit = Scene.Raycast(pointer.Origin, pointer.Direction);
+                if (hit is { EditorOnly: false }) UseMaterial(hit, item.Name);
+                else Say($"Drop {item.Name} onto an object to use it.", error: true);
+                break;
             case "shader":
-                Say("Shaders are picked per object in the Inspector > Shader.", error: true);
+                Say("Pick a shader in the Material section of an object or of a material.", error: true);
                 break;
             case "skyshader":
                 Scene.Skybox ??= new Skybox(new PhysicalSky { Clouds = new CloudLayer() });

@@ -35,6 +35,7 @@ public static class AssetDatabase
             ".cs" => "Script",
             ".shader" or ".frag" or ".vert" => "Shader",
             ".prefab" => "Prefab",
+            Core.MaterialLibrary.Extension => "Material",
             ".mesh" => "Mesh",
             _ => "File",
         };

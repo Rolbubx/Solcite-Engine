@@ -13,7 +13,7 @@ public sealed partial class MapEditor
     /// <summary>A folder of the tree being dragged.</summary>
     private sealed record FolderPayload(string Folder);
 
-    private enum NewThing { Folder, Script, CScript, ObjectShader, ScreenShader, SkyShader }
+    private enum NewThing { Folder, Script, CScript, Material, ObjectShader, ScreenShader, SkyShader }
 
     private const string ShapesFolder = "\0shapes";   // the engine's own shapes: not files
 
@@ -61,6 +61,7 @@ public sealed partial class MapEditor
             ".cs" or ".c" => "script",
             ".h" => "code",
             ".prefab" => "prefab",
+            MaterialLibrary.Extension => "material",
             ShaderLibrary.Extension => _window.Renderer.Custom.Shaders.FirstOrDefault(s => string.Equals(Path.GetFullPath(s.File), entry.Path, StringComparison.OrdinalIgnoreCase)) is { } shader
                 ? shader.IsSky ? "skyshader" : shader.IsScreen ? "screenshader" : "shader"
                 : "shader",
@@ -68,7 +69,7 @@ public sealed partial class MapEditor
         };
         // A prefab and a shader are known by their name, the rest by their file
         string name = kind == "file" || kind == "code" || kind == "texture" ? entry.Name : entry.Stem;
-        return new PaletteItem(name, kind, null, kind == "prefab" ? entry.Stem : entry.Path, entry);
+        return new PaletteItem(name, kind, null, kind is "prefab" or "material" ? entry.Stem : entry.Path, entry);
     }
 
     private static IconKind TileIcon(PaletteItem item) => item.Kind switch
@@ -78,6 +79,7 @@ public sealed partial class MapEditor
         "puddle" => IconKind.Water,
         "decal" or "texture" or "shader" => IconKind.Image,
         "prefab" => IconKind.Copy,
+        "material" => IconKind.Sphere,
         "script" => IconKind.Script,
         "code" => IconKind.Code,
         "screenshader" => IconKind.Camera,
@@ -89,11 +91,12 @@ public sealed partial class MapEditor
     private static string TileTooltip(PaletteItem item) => item.Kind switch
     {
         "script" => $"{Path.GetFileName(item.Path)}\nDouble-click to edit. Drag onto an object (in the scene or the Hierarchy) to attach it.",
-        "shader" => $"{item.Name}.shader\nDouble-click to edit. Pick it for an object in the Inspector > Shader.",
+        "shader" => $"{item.Name}.shader\nDouble-click to edit. Pick it in the Material section of an object or of a material.",
         "screenshader" => $"{item.Name}.shader (screen shader)\nDrag it into the view to add it to this scene's Volume. Double-click to edit.",
         "skyshader" => $"{item.Name}.shader (sky shader)\nDrag it into the view to use it for this scene's sky. Double-click to edit.",
         "sound" => $"{Path.GetFileName(item.Path)}\nDrag into the scene to place it. Double-click to add it in front of the camera.",
         "prefab" => $"Prefab '{item.Name}'\nDrag into the scene, or double-click to add it in front of the camera.\nScripts spawn it with Game.SpawnPrefab(\"{item.Name}\", position).",
+        "material" => $"Material '{item.Name}'\nClick to edit it in the Inspector. Drag onto an object (in the scene or the Hierarchy) to use it.",
         "texture" or "file" or "code" => $"{item.Name}\nDouble-click to open.",
         _ => $"{item.Name}\nDrag into the scene, or double-click to add it in front of the camera.",
     };
@@ -114,6 +117,9 @@ public sealed partial class MapEditor
             case "texture":
             case "file":
                 OpenExternally(item.Path!);
+                break;
+            case "material":
+                InspectMaterial(item.Name);
                 break;
             case "sound":
                 ImportSound(item.Path!, front);
@@ -229,7 +235,11 @@ public sealed partial class MapEditor
         {
             Flow();
             string id = item.File?.Path ?? item.Name;
-            if (g.Tile($"{item.Name}##tile{id}", TileIcon(item), _projectSelection == id, tile)) _projectSelection = id;
+            if (g.Tile($"{item.Name}##tile{id}", TileIcon(item), _projectSelection == id, tile))
+            {
+                _projectSelection = id;
+                if (item.Kind == "material") InspectMaterial(item.Name);
+            }
             if (g.IsLastItemHovered) onTile = true;
             g.Tooltip(TileTooltip(item));
             g.DragSource(item.Name, item);
@@ -341,6 +351,7 @@ public sealed partial class MapEditor
             if (g.MenuItem("Folder", icon: IconKind.Folder)) AskNew(anchor, NewThing.Folder, here);
             if (g.MenuItem("C# script", icon: IconKind.Script)) AskNew(anchor, NewThing.Script, here);
             if (g.MenuItem("C script", icon: IconKind.Script)) AskNew(anchor, NewThing.CScript, here);
+            if (g.MenuItem("Material", icon: IconKind.Sphere)) AskNew(anchor, NewThing.Material, here);
             if (g.MenuItem("Shader (objects)", icon: IconKind.Image)) AskNew(anchor, NewThing.ObjectShader, here);
             if (g.MenuItem("Screen shader", icon: IconKind.Camera)) AskNew(anchor, NewThing.ScreenShader, here);
             if (g.MenuItem("Sky shader", icon: IconKind.Cloud)) AskNew(anchor, NewThing.SkyShader, here);
@@ -377,6 +388,7 @@ public sealed partial class MapEditor
             NewThing.Folder => ("New folder", "New folder"),
             NewThing.Script => ("New C# script", "MyScript"),
             NewThing.CScript => ("New C script", "MyScript"),
+            NewThing.Material => ("New material", "MyMaterial"),
             NewThing.ScreenShader => ("New screen shader", "MyShader"),
             NewThing.SkyShader => ("New sky shader", "MyShader"),
             _ => ("New shader", "MyShader"),
@@ -462,6 +474,7 @@ public sealed partial class MapEditor
             {
                 if (change() is { } said) Say(said);
                 FollowDocuments();
+                MaterialLibrary.FollowMoves();
                 if (Settings.AutoCompile) CompileScripts(announceSuccess: false);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
@@ -507,6 +520,11 @@ public sealed partial class MapEditor
                 if (created == null) throw new IOException(error);
                 return $"Created {Path.GetFileName(created)}.";
             }
+            if (thing == NewThing.Material)
+            {
+                CreateMaterial(folder, name, new Material());
+                return $"Created {name}{MaterialLibrary.Extension}.";
+            }
             if (!IsIdentifier(name)) throw new IOException("Use letters, digits and _ (not starting with a digit).");
             if (_window.Renderer.Custom.Get(name) != null) throw new IOException($"There is already a shader called {name}.");
             created = Path.Combine(Files!.DirectoryOf(folder, Paths!.CustomShaders), name + ShaderLibrary.Extension);
@@ -524,6 +542,7 @@ public sealed partial class MapEditor
             if (thing is NewThing.Script or NewThing.CScript) CompileScripts(announceSuccess: true);
             OpenInEditor(created);
         }
+        if (thing == NewThing.Material && problem == null) InspectMaterial(name);
         return problem;
     }
 
@@ -544,6 +563,7 @@ public sealed partial class MapEditor
             "script" => RenameScript(entry, name),
             "shader" or "screenshader" or "skyshader" => RenameShader(entry, name),
             "prefab" => RenamePrefab(entry, name),
+            "material" => RenameMaterial(entry, name),
             _ => FileAction(() => { Files!.Rename(entry, name); return null; }),
         };
     }

@@ -292,7 +292,7 @@ public static class SceneFile
         foreach (var flag in Flags) flag.Set(obj, Get(data, flag.Key, flag.Default));
 
         Apply(obj.Material, data["material"]);
-        if (Get(data, "texture", "") is { Length: > 0 } texture) SetTexture(obj, texture);
+        if (Get(data, "texture", "") is { Length: > 0 } texture) SetTexture(obj.Material, texture, obj.Name);
         if (data["shader"] is JsonObject shader)
         {
             obj.SetShader(Get(shader, "name", ""));
@@ -305,6 +305,8 @@ public static class SceneFile
             if (shader["textures"] is JsonObject textures)
                 foreach (var (name, _) in textures) obj.SetShaderTexture(name, Get(textures, name, ""));
         }
+        // The file is the truth where it can be read (the editor); the values above are what a game has
+        if (Get(data, "materialAsset", "") is { Length: > 0 } asset) MaterialLibrary.Link(obj.Material, asset);
         if (data["foliage"] is JsonObject foliage) Apply(obj.Foliage = new FoliageSway(), foliage);
 
         foreach (var entry in Items(data, "scripts"))
@@ -312,24 +314,24 @@ public static class SceneFile
         foreach (var child in Items(data, "children")) obj.AddChild(BuildObject(child, numbered, reportMissing));
     }
 
-    private static void SetTexture(GameObject obj, string texture)
+    internal static void SetTexture(Material material, string texture, string owner)
     {
         // The one texture made in code: Texture.Checkerboard(512, 16, (200, 200, 200), (120, 125, 120))
         if (texture.StartsWith("Texture.Checkerboard(", StringComparison.Ordinal))
         {
             var n = Regex.Matches(texture, @"\d+").Select(m => int.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             if (n.Length != 8) throw new SceneFileException($"Unknown texture '{texture}'.");
-            obj.SetTexture(Texture.Checkerboard(n[0], n[1], ((byte)n[2], (byte)n[3], (byte)n[4]), ((byte)n[5], (byte)n[6], (byte)n[7])));
+            material.DiffuseMap = (Texture.Checkerboard(n[0], n[1], ((byte)n[2], (byte)n[3], (byte)n[4]), ((byte)n[5], (byte)n[6], (byte)n[7])));
             return;
         }
         try
         {
-            obj.SetTexture(texture);
+            material.DiffuseMap = ModelCache.GetTexture(texture);
         }
         catch (Exception e) when (e is IOException or InvalidOperationException)
         {
-            Log.Warn($"'{obj.Name}': texture '{texture}' could not be loaded: {e.Message}");
-            obj.Material.MissingTexture = texture;
+            Log.Warn($"'{owner}': texture '{texture}' could not be loaded: {e.Message}");
+            material.MissingTexture = texture;
         }
     }
 

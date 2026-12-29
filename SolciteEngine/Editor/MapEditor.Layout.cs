@@ -538,10 +538,11 @@ public sealed partial class MapEditor
         if (!terrain) g.DragSource(obj.Name, new HierarchyDrag(obj));
 
         if (!g.IsLastItemHovered) return;
-        if (g.DragPayload is HierarchyDrag or PaletteItem { Kind: "script" })
+        if (g.DragPayload is HierarchyDrag or PaletteItem { Kind: "script" or "material" })
             g.PanelRect(g.LastItemRect, SKColors.Transparent, g.Theme.Rounding, g.Theme.Accent, 1.5f);
         if (!g.TryGetDrop(out var payload, out _)) return;
         if (payload is PaletteItem { Kind: "script" } script) AttachScript(obj, script);
+        else if (payload is PaletteItem { Kind: "material" } material) UseMaterial(obj, material.Name);
         else if (payload is HierarchyDrag drag) Attach(drag.Item, obj);
     }
 
@@ -719,6 +720,7 @@ public sealed partial class MapEditor
             else DrawTerrainPanel();
             return;
         }
+        if (DrawMaterialAssetInspector()) return;
         // A selected terrain shows its tools first, like Unity, then its object settings.
         if (Selected is { } picked && Scene.Terrains.Any(t => t.Object == picked) && !Playing)
         {

@@ -221,6 +221,7 @@ public static class SceneWriter
             if (flag.Get(obj) != flag.Default) data[flag.Key] = !flag.Default;
 
         var material = obj.Material;
+        if (material.Asset.Length > 0) data["materialAsset"] = material.Asset;
         if (Values(material, new Material()) is { Count: > 0 } settings) data["material"] = settings;
         if (material.DiffuseMap is { } texture)
         {

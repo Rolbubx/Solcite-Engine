@@ -479,6 +479,7 @@ internal sealed class CollabSync
                 d["foliage"] = o.Foliage is { } sway ? new JsonArray(sway.Flexibility, sway.Flutter) : new JsonArray();
                 d["collision"] = o.Collision.ToString();
                 d["prefab"] = o.PrefabName ?? "";
+                d["materialAsset"] = o.Material.Asset;
                 d["mat"] = Params(o.Material);
                 d["tex"] = o.Material.DiffuseMap is { } tex ? AssetRef(tex.Path) ?? "" : "";
                 d["shader"] = o.Material.CustomShader;
@@ -588,6 +589,7 @@ internal sealed class CollabSync
                 break;
             case "prefab": o.PrefabName = Str(node) is { Length: > 0 } prefab ? prefab : null; break;
             case "shader": o.SetShader(Str(node)); break;
+            case "materialAsset": o.Material.Asset = Str(node); break;
             case "mat":
                 if (node is JsonObject material)
                     foreach (var (name, value) in material) ParameterAccess.TrySet(o.Material, name, FromNode(value));

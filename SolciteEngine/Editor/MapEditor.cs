@@ -634,6 +634,7 @@ public sealed partial class MapEditor : IDisposable
     {
         PumpMcp();
         TickCollab(deltaTime);
+        TickMaterials();
         TickHistory();
         TickAutoSave(deltaTime);
 
@@ -744,6 +745,7 @@ public sealed partial class MapEditor : IDisposable
         Playing = false;
         _window.Scenes.LoadOverride = null;
         _window.Game.Simulated.Clear();   // releases simulated input and answers the calls waiting on it
+        ForgetMaterialEdits();
 
         // Back to the scene Play started in (scripts may have loaded others), with its own post-processing.
         if (_playStartScene != null && _playStartScene != Scene) OpenScene(_playStartScene, keepVolume: false);
@@ -824,6 +826,7 @@ public sealed partial class MapEditor : IDisposable
         try
         {
             Scene.Volume.CaptureFrom(_window.Renderer.Post);   // the open scene's post-processing as it is now
+            RefreshPrefabMaterials();
             var result = new Export.GameExporter(_scenes, Paths, _window.GameUi).Generate();
             _autoSave.Saved();
             if (!Paths.IsLegacy) new VersionControl(Paths.Root).WriteInfo(Paths.VersionControlFile);

@@ -58,6 +58,12 @@ public sealed class Material
 
     public Texture? EmissiveMap { get; set; }
 
+    /// <summary>
+    /// The material file (<c>&lt;name&gt;.material</c>, see <see cref="MaterialLibrary"/>) these values come from, or empty
+    /// when they are this object's own.
+    /// </summary>
+    public string Asset { get; internal set; } = "";
+
     public bool IsTransparent => Opacity < 0.999f || Color.A < 0.999f;
 
     /// <summary>

@@ -134,6 +134,7 @@ public static class Prefab
                 obj.SetShaderParam(key, v.ElementAtOrDefault(0), v.ElementAtOrDefault(1), v.ElementAtOrDefault(2));
         if (data.ShaderTextures != null)
             foreach (var (key, path) in data.ShaderTextures) obj.SetShaderTexture(key, path);
+        if (!string.IsNullOrEmpty(data.MaterialAsset)) MaterialLibrary.Link(obj.Material, data.MaterialAsset);
 
         foreach (var scriptData in data.Scripts ?? new List<PrefabScript>())
         {
@@ -290,6 +291,8 @@ public sealed class PrefabObject
     public string? Shader { get; set; }
     public Dictionary<string, float[]>? ShaderParams { get; set; }
     public Dictionary<string, string>? ShaderTextures { get; set; }
+    /// <summary>The material file the object is linked to (the values above are a copy of it, for the game).</summary>
+    public string? MaterialAsset { get; set; }
 
     public List<PrefabScript>? Scripts { get; set; }
     public List<PrefabObject>? Children { get; set; }
