@@ -43,7 +43,7 @@ typedef struct { float r, g, b, a; } sol_color;
 
 // The object's memory: where it is, its size, and how much of it is allocated.
 typedef struct { uint8_t* data; uint64_t size; uint64_t used; } sol_memory;
-extern sol_memory SOL_MEM;
+SOL_EXPORT extern sol_memory SOL_MEM;   // exported here too: Visual Studio refuses it on the definition alone
 
 // size + plus bytes under a name, full of zeros. The same name gives the same block again. NULL when there is no room.
 #define SOL_MEM_ALLOC(size, plus, name) sol__api->mem_alloc((name), (int64_t)(size) + (int64_t)(plus))
