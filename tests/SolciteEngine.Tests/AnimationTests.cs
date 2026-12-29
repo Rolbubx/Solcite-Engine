@@ -237,6 +237,86 @@ public sealed class AnimationTests : IDisposable
     }
 
     [Fact]
+    public void Blend_MixesTwoClips_AndEasesTowardsTheAmount()
+    {
+        var (scene, arm, animator) = Setup(a => a.Clip = "Straight");
+        int top = TopVertex(arm);
+        Run(scene, 0.5f);
+
+        Assert.True(animator.Blend("Straight", "Bend", 1f, fade: 1f));
+        Assert.Equal("Straight", animator.CurrentClip);   // it starts from what played
+        Assert.InRange(animator.NormalizedTime, 0.49f, 0.51f);
+        Run(scene, 0.25f);
+        Assert.Equal("Straight", animator.CurrentClip);
+        Run(scene, 1f);   // all of Bend now, three quarters of the way through its second turn
+        Assert.Equal("Bend", animator.CurrentClip);
+        Assert.InRange(animator.NormalizedTime, 0.72f, 0.78f);
+        var tip = Skinned(arm, top);   // 67.5 degrees
+        Assert.InRange(tip.X, -0.92f, -0.85f);
+
+        animator.Blend("Straight", "Bend", 0.5f, fade: 0f);
+        Run(scene, 0.75f);   // half way through the cycle, half of the bend: 22.5 degrees
+        tip = Skinned(arm, top);
+        Assert.InRange(tip.X, -0.32f, -0.26f);
+        Assert.False(animator.Blend("Straight", "Dance", 1f));
+    }
+
+    [Fact]
+    public void Layer_PlaysOverItsBone_AndGivesItBackAtItsEnd()
+    {
+        var (scene, arm, animator) = Setup(a => { a.Clip = "Straight"; a.FadeTime = 0.2f; });
+        int top = TopVertex(arm);
+        var finished = new List<string>();
+        animator.ClipFinished += finished.Add;
+
+        Assert.True(animator.PlayLayer("Bend", "Bone1"));
+        Run(scene, 0.5f);
+        Assert.Equal("Straight", animator.CurrentClip);
+        Assert.Equal("Bend", animator.LayerClip);
+        Assert.InRange(Skinned(arm, top).X, -0.68f, -0.60f);   // 45 degrees
+
+        Run(scene, 0.7f);
+        Assert.Equal("", animator.LayerClip);
+        Assert.Equal(new[] { "Bend" }, finished);
+        Assert.InRange(Skinned(arm, top).X, 0.09f, 0.11f);
+    }
+
+    [Fact]
+    public void Layer_Looping_StaysUntilStopped()
+    {
+        var (scene, arm, animator) = Setup(a => a.PlayOnStart = false);
+        int top = TopVertex(arm);
+
+        Assert.False(animator.PlayLayer("Bend", "Tail"));
+        Assert.True(animator.PlayLayer("Bend", "Bone1", loop: true, fade: 0f));
+        Run(scene, 1.5f);
+        Assert.InRange(Skinned(arm, top).X, -0.68f, -0.60f);
+
+        animator.StopLayer("Bone1", fade: 0.2f);
+        Run(scene, 0.3f);
+        Assert.Equal("", animator.LayerClip);
+        Assert.InRange(Skinned(arm, top).X, 0.09f, 0.11f);
+    }
+
+    [Fact]
+    public void Layer_OnTheSameBone_TakesThePlaceOfTheOther()
+    {
+        var (scene, arm, animator) = Setup(a => a.Clip = "Straight");
+        int top = TopVertex(arm);
+        animator.PlayLayer("Bend", "Bone1", loop: true, fade: 0.2f);
+        Run(scene, 0.5f);
+        animator.PlayLayer("Straight", "Bone1", loop: true, fade: 0.2f);
+        Run(scene, 0.4f);
+        Assert.Equal("Straight", animator.LayerClip);
+        Assert.InRange(Skinned(arm, top).X, 0.09f, 0.11f);
+
+        animator.StopLayer(fade: 0f);
+        Run(scene, 0.1f);
+        Assert.Equal("", animator.LayerClip);   // the one it replaced does not come back
+        Assert.InRange(Skinned(arm, top).X, 0.09f, 0.11f);
+    }
+
+    [Fact]
     public void SwitchingClips_CrossFades()
     {
         var (scene, arm, animator) = Setup(a => { a.Clip = "Bend"; a.Loop = false; });

@@ -6,8 +6,9 @@ namespace SolciteEngine.Scripting;
 
 /// <summary>
 /// Plays the animations of a skinned model (an FBX, glTF or DAE with bones) on its object: walk, run, idle... Switching
-/// from one to another cross-fades them. The clips come with the model file; <see cref="Clips"/> lists their names.
-/// The skinning itself runs on the GPU.
+/// from one to another cross-fades them, <see cref="Blend"/> mixes two (between a walk and a run) and
+/// <see cref="PlayLayer"/> plays one on part of the body (attack while walking). The clips come with the model file;
+/// <see cref="Clips"/> lists their names. The skinning itself runs on the GPU.
 /// </summary>
 /// <example>
 /// <code>
@@ -29,6 +30,36 @@ public class Animator : Script
         public float Time;
         public bool Loop;
         public bool Finished;
+        public AnimationClip? Other;          // the second clip of a Blend, kept at the same point of its cycle
+        public float Amount, TargetAmount;    // how much of Other shows, and where it is going
+
+        /// <summary>The clip that shows the most.</summary>
+        public AnimationClip Main => Other != null && Amount >= 0.5f ? Other : Clip;
+        public float Phase => Clip.Duration <= 0f ? 0f : Time / Clip.Duration;
+    }
+
+    /// <summary>A clip played on one bone and everything under it, over the rest.</summary>
+    private sealed class Layer
+    {
+        public State State = null!;
+        public int Bone;
+        public bool[] Mask = null!;
+        public float FadeLength;
+        public float In, Out = 1f;            // how far it has faded in, and how much is left once it is stopped
+        public bool Stopping, Replaced;
+
+        public float Weight(float speed)
+        {
+            float w = MathF.Min(In, Out);
+            // A clip that plays once gives the body back while it shows its last moments
+            if (!State.Loop && FadeLength > 0f && speed != 0f)
+            {
+                float left = speed > 0f ? State.Clip.Duration - State.Time : State.Time;
+                w = MathF.Min(w, left / (FadeLength * MathF.Abs(speed)));
+            }
+            w = Math.Clamp(w, 0f, 1f);
+            return w * w * (3f - 2f * w);
+        }
     }
 
     /// <summary>The clip played when the scene starts (empty: the model's first one).</summary>
@@ -116,10 +147,14 @@ public class Animator : Script
     private Model? _rootModel;
     private bool _pushing;          // the Rigidbody still has the speed given to it
     private float _fade = 1f, _fadeLength;
+    private float _blendLength;     // how long Blend takes to go from one end to the other
+    private readonly List<Layer> _layers = new();
     private readonly List<(string clip, float time, Action action)> _events = new();
     private Vector3[] _positionA = Array.Empty<Vector3>(), _positionB = Array.Empty<Vector3>();
     private Vector3[] _scaleA = Array.Empty<Vector3>(), _scaleB = Array.Empty<Vector3>();
     private Quaternion[] _rotationA = Array.Empty<Quaternion>(), _rotationB = Array.Empty<Quaternion>();
+    private Vector3[] _positionC = Array.Empty<Vector3>(), _scaleC = Array.Empty<Vector3>();
+    private Quaternion[] _rotationC = Array.Empty<Quaternion>();
     private bool[] _touched = Array.Empty<bool>();
     private readonly List<int> _touchedList = new();
 
@@ -144,17 +179,20 @@ public class Animator : Script
     /// <summary>The names of the model's animations.</summary>
     public IReadOnlyList<string> Clips => Self.Model.Animations.Select(a => a.Name).ToArray();
 
-    /// <summary>The clip playing now (empty if none).</summary>
-    public string CurrentClip => _current?.Clip.Name ?? "";
+    /// <summary>The clip playing now (empty if none). During a <see cref="Blend"/>, the one that shows the most.</summary>
+    public string CurrentClip => _current?.Main.Name ?? "";
+
+    /// <summary>The last clip started with <see cref="PlayLayer"/> that is still playing (empty if none).</summary>
+    public string LayerClip => _layers.LastOrDefault(l => !l.Stopping && !l.State.Finished)?.State.Clip.Name ?? "";
 
     /// <summary>True while a clip is playing (not paused, and not a finished clip that does not loop).</summary>
     public bool IsPlaying => _current is { Finished: false } && !Paused;
 
     /// <summary>Seconds into the current clip.</summary>
-    public float Time => _current?.Time ?? 0f;
+    public float Time => _current == null ? 0f : _current.Phase * _current.Main.Duration;
 
     /// <summary>Where the current clip is, from 0 (start) to 1 (end).</summary>
-    public float NormalizedTime => _current == null || _current.Clip.Duration <= 0f ? 0f : _current.Time / _current.Clip.Duration;
+    public float NormalizedTime => _current?.Phase ?? 0f;
 
     private SkeletonPose? Pose => Self.Pose;
 
@@ -183,23 +221,127 @@ public class Animator : Script
     /// </example>
     public bool Play(string clip, float fade = -1f, bool loop = true)
     {
-        var found = Self.Model.Animations.FirstOrDefault(a => string.Equals(a.Name, clip, StringComparison.OrdinalIgnoreCase));
+        var found = Find(clip);
         if (found == null || Pose == null) return false;
-        if (_current != null && _current.Clip == found && !_current.Finished) { _current.Loop = loop; return true; }
+        if (_current != null && _current.Other == null && _current.Clip == found && !_current.Finished) { _current.Loop = loop; return true; }
 
-        _fadeLength = fade < 0f ? FadeTime : fade;
-        _previous = _current != null && _fadeLength > 0f ? _current : null;
-        _fade = _previous == null ? 1f : 0f;
-        _current = new State { Clip = found, Loop = loop, Time = Speed < 0f ? found.Duration : 0f };
+        SwitchTo(new State { Clip = found, Loop = loop, Time = Speed < 0f ? found.Duration : 0f }, fade);
+        return true;
+    }
+
+    /// <summary>
+    /// Mixes two looping clips, from all <paramref name="first"/> (<paramref name="amount"/> 0) to all
+    /// <paramref name="second"/> (1): between a walk and a run for instance. Both stay at the same point of their cycle, so
+    /// the feet keep in step, and a change of <paramref name="amount"/> is eased over <paramref name="fade"/> seconds
+    /// (default: <see cref="FadeTime"/>). Call it every frame with the amount wanted. Returns false if the model lacks one
+    /// of the clips.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// var animator = Self.GetScript&lt;Animator&gt;();
+    /// animator.Blend("Walk", "Run", Game.IsKeyDown(Keys.LeftShift) ? 1f : 0f, fade: 0.4f);
+    /// </code>
+    /// </example>
+    public bool Blend(string first, string second, float amount, float fade = -1f)
+    {
+        var a = Find(first);
+        var b = Find(second);
+        if (a == null || b == null || Pose == null) return false;
+        amount = Math.Clamp(amount, 0f, 1f);
+        if (a == b || a.Duration <= 0f || b.Duration <= 0f) return Play(amount < 0.5f ? first : second, fade);
+
+        _blendLength = fade < 0f ? FadeTime : fade;
+        if (_current != null && _current.Clip == a && _current.Other == b) _current.TargetAmount = amount;
+        else if (_current is { Other: null } && (_current.Clip == a || _current.Clip == b))
+        {
+            // One of the two already plays: the other joins it where it is in its cycle
+            float start = _current.Clip == a ? 0f : 1f;
+            _current = new State { Clip = a, Other = b, Loop = true, Time = _current.Phase * a.Duration, Amount = start, TargetAmount = amount };
+            Paused = false;
+        }
+        else SwitchTo(new State { Clip = a, Other = b, Loop = true, Amount = amount, TargetAmount = amount }, fade);
+        return true;
+    }
+
+    /// <summary>
+    /// Plays <paramref name="clip"/> on <paramref name="bone"/> and everything under it, over what the rest of the body
+    /// does: an attack, a reload or a wave from the spine up while the legs keep walking. It fades in and, when it does not
+    /// loop, out again at its end. Another clip on the same bone takes its place. Asking for the one already playing does
+    /// nothing. Returns false if the model has no such clip or bone.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// var animator = Self.GetScript&lt;Animator&gt;();
+    /// animator.Play("Walk");
+    /// if (Game.IsKeyDown(Keys.Space)) animator.PlayLayer("Attack", "Spine");
+    /// </code>
+    /// </example>
+    public bool PlayLayer(string clip, string bone, bool loop = false, float fade = -1f)
+    {
+        var found = Find(clip);
+        if (found == null || Pose is not { } pose) return false;
+        var skeleton = pose.Skeleton;
+        int node = skeleton.IndexOf(bone);
+        if (node < 0)
+        {
+            Log.Warn($"Animator on '{Self.Name}': the model has no bone called '{bone}'.");
+            return false;
+        }
+        if (_layers.Any(l => l.Bone == node && l.State.Clip == found && !l.State.Finished && !l.Stopping && !l.Replaced)) return true;
+
+        var mask = new bool[skeleton.Count];
+        for (int i = node; i < mask.Length; i++) mask[i] = i == node || (skeleton.Parents[i] >= 0 && mask[skeleton.Parents[i]]);
+        float length = fade < 0f ? FadeTime : fade;
+        foreach (var other in _layers.Where(l => l.Bone == node)) other.Replaced = true;
+        if (length <= 0f) _layers.RemoveAll(l => l.Bone == node);
+        _layers.Add(new Layer
+        {
+            State = new State { Clip = found, Loop = loop, Time = Speed < 0f ? found.Duration : 0f },
+            Bone = node, Mask = mask, FadeLength = length, In = length <= 0f ? 1f : 0f,
+        });
         Paused = false;
         Evaluate();
         return true;
+    }
+
+    /// <summary>
+    /// Fades out what <see cref="PlayLayer"/> plays on <paramref name="bone"/> (empty: on every bone) over
+    /// <paramref name="fade"/> seconds (default: the fade it started with).
+    /// </summary>
+    public void StopLayer(string bone = "", float fade = -1f)
+    {
+        if (Pose is not { } pose) return;
+        int node = bone.Length == 0 ? -1 : pose.Skeleton.IndexOf(bone);
+        if (bone.Length > 0 && node < 0) return;
+        foreach (var layer in _layers.ToArray())
+        {
+            if (node >= 0 && layer.Bone != node) continue;
+            if (fade >= 0f) layer.FadeLength = fade;
+            if (!layer.Stopping) layer.Out = MathF.Min(layer.In, 1f);
+            layer.Stopping = true;
+            if (layer.FadeLength <= 0f) _layers.Remove(layer);
+        }
+        Evaluate();
+    }
+
+    private AnimationClip? Find(string clip) =>
+        Self.Model.Animations.FirstOrDefault(a => string.Equals(a.Name, clip, StringComparison.OrdinalIgnoreCase));
+
+    private void SwitchTo(State next, float fade)
+    {
+        _fadeLength = fade < 0f ? FadeTime : fade;
+        _previous = _current != null && _fadeLength > 0f ? _current : null;
+        _fade = _previous == null ? 1f : 0f;
+        _current = next;
+        Paused = false;
+        Evaluate();
     }
 
     /// <summary>Stops playing and returns to the pose the model was made in.</summary>
     public void Stop()
     {
         _current = _previous = null;
+        _layers.Clear();
         Pose?.Reset();
         Pose?.Update();
     }
@@ -208,7 +350,8 @@ public class Animator : Script
     public void Seek(float seconds)
     {
         if (_current == null) return;
-        _current.Time = Math.Clamp(seconds, 0f, _current.Clip.Duration);
+        float duration = _current.Main.Duration;
+        _current.Time = duration <= 0f ? 0f : Math.Clamp(seconds, 0f, duration) / duration * _current.Clip.Duration;
         _current.Finished = false;
         Evaluate();
     }
@@ -232,10 +375,10 @@ public class Animator : Script
         RootMotionDelta = Vector3.Zero;
         RootTurnDelta = 0f;
         if (deltaTime <= 0f) return;
-        if (Pose == null || _current == null || Paused) { MoveObject(default, deltaTime); return; }
+        if (Pose == null || (_current == null && _layers.Count == 0) || Paused) { MoveObject(default, deltaTime); return; }
 
         var playing = _current;
-        var motion = Advance(playing, deltaTime, fireEvents: true);
+        var motion = playing == null ? default : Advance(playing, deltaTime, fireEvents: true);
         if (_previous != null)
         {
             var fading = Advance(_previous, deltaTime, fireEvents: false);
@@ -244,6 +387,7 @@ public class Animator : Script
             // An event may just have started another clip: this frame's steps were still all the old one's
             if (_current == playing) motion = GroundMotion.Blend(fading, motion, FadeWeight);
         }
+        AdvanceLayers(deltaTime);
         Evaluate();
         MoveObject(motion, deltaTime);
     }
@@ -373,12 +517,45 @@ public class Animator : Script
         body.AngularVelocity = Vector3.Normalize(Vector3.TransformVector(Vector3.UnitY, Self.Transform.WorldMatrix)) * spin;
     }
 
+    private void AdvanceLayers(float deltaTime)
+    {
+        if (_layers.Count == 0) return;
+        foreach (var layer in _layers.ToArray())   // an event may start or stop layers
+        {
+            if (!_layers.Contains(layer)) continue;
+            Advance(layer.State, deltaTime, fireEvents: !layer.Stopping && !layer.Replaced);
+            float step = deltaTime / MathF.Max(layer.FadeLength, 1e-4f);
+            layer.In = MathF.Min(layer.In + step, 1f);
+            if (layer.Stopping) layer.Out -= step;
+        }
+        foreach (var top in _layers.ToArray())
+        {
+            if (top.Replaced || top.Stopping) continue;
+            // One that has fully taken the place of another on the same bone lets it go
+            if (top.In >= 1f) _layers.RemoveAll(l => l.Replaced && l.Bone == top.Bone);
+            // One that ended before that: what it was replacing leaves too
+            else if (top.State is { Loop: false, Finished: true })
+                foreach (var old in _layers.Where(l => l.Replaced && !l.Stopping && l.Bone == top.Bone))
+                {
+                    old.Out = old.In;
+                    old.Stopping = true;
+                }
+        }
+        _layers.RemoveAll(l => (l.Stopping && l.Out <= 1e-4f) || (!l.State.Loop && l.State.Finished));
+    }
+
     /// <summary>Moves a clip on; returns how far it carried its root meanwhile.</summary>
     private GroundMotion Advance(State state, float deltaTime, bool fireEvents)
     {
         if (state.Finished) return default;
-        float duration = state.Clip.Duration;
-        float before = state.Time;
+        if (state.Other != null)
+        {
+            float step = _blendLength <= 0f ? 1f : deltaTime / _blendLength;
+            state.Amount += Math.Clamp(state.TargetAmount - state.Amount, -step, step);
+        }
+        // A blend goes round in a time between those of its two clips
+        float duration = state.Other == null ? state.Clip.Duration : MathHelper.Lerp(state.Clip.Duration, state.Other.Duration, state.Amount);
+        float before = state.Phase * duration;
         float after = before + deltaTime * Speed;
 
         if (duration <= 0f) { state.Time = 0f; return default; }
@@ -391,13 +568,20 @@ public class Animator : Script
         }
         else if (after >= duration) { after = duration; finished = true; }
         else if (after <= 0f && Speed < 0f) { after = 0f; finished = true; }
-        state.Time = after;
-        var motion = Moved(state.Clip, before, after, loops);
+        float from = duration > 0f ? before / duration : 0f, to = after / duration;
+        state.Time = to * state.Clip.Duration;
+        var motion = Moved(state.Clip, from * state.Clip.Duration, state.Time, loops);
+        if (state.Other is { } other)
+            motion = GroundMotion.Blend(motion, Moved(other, from * other.Duration, to * other.Duration, loops), state.Amount);
+        // Events are those of the clip that shows the most, at its own seconds
+        var main = state.Main;
+        before = from * main.Duration;
+        after = to * main.Duration;
 
         if (fireEvents)
             foreach (var (clip, at, action) in _events.ToArray())
             {
-                if (!string.Equals(clip, state.Clip.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.Equals(clip, main.Name, StringComparison.OrdinalIgnoreCase)) continue;
                 bool passed = Speed >= 0f
                     ? (wrapped ? at > before || at <= after : at > before && at <= after)
                     : (wrapped ? at < before || at >= after : at < before && at >= after);
@@ -412,63 +596,122 @@ public class Animator : Script
         return motion;
     }
 
-    /// <summary>Samples the playing clip (and the one fading out) into the pose.</summary>
+    /// <summary>Samples the playing clip (and the one fading out), then the layers over them, into the pose.</summary>
     private void Evaluate()
     {
         var pose = Pose;
-        if (pose == null || _current == null) return;
+        if (pose == null) return;
         var skeleton = pose.Skeleton;
         if (_touched.Length != skeleton.Count)
         {
             int n = skeleton.Count;
-            _positionA = new Vector3[n]; _positionB = new Vector3[n];
-            _scaleA = new Vector3[n]; _scaleB = new Vector3[n];
-            _rotationA = new Quaternion[n]; _rotationB = new Quaternion[n];
+            _positionA = new Vector3[n]; _positionB = new Vector3[n]; _positionC = new Vector3[n];
+            _scaleA = new Vector3[n]; _scaleB = new Vector3[n]; _scaleC = new Vector3[n];
+            _rotationA = new Quaternion[n]; _rotationB = new Quaternion[n]; _rotationC = new Quaternion[n];
             _touched = new bool[n];
         }
 
         pose.Reset();
         _touchedList.Clear();
-        Touch(_current);
+        if (_current != null) Touch(_current);
         if (_previous != null) Touch(_previous);
-        foreach (int n in _touchedList)   // a node only one of the two clips moves is blended with its rest values on the other side
+        foreach (var layer in _layers) Touch(layer.State.Clip, layer.Mask);
+        foreach (int n in _touchedList)   // a node only one of the clips moves is blended with its rest values on the other side
         {
             _positionA[n] = _positionB[n] = skeleton.BindPosition[n];
             _rotationA[n] = _rotationB[n] = skeleton.BindRotation[n];
             _scaleA[n] = _scaleB[n] = skeleton.BindScale[n];
         }
-        Overlay(_current, _positionA, _rotationA, _scaleA);
-        if (_previous != null) Overlay(_previous, _positionB, _rotationB, _scaleB);
-
         int root = RootNode();
-        if (root >= 0)
-        {
-            KeepInPlace(pose, _current, root, _positionA, _rotationA, _scaleA);
-            if (_previous != null) KeepInPlace(pose, _previous, root, _positionB, _rotationB, _scaleB);
-        }
+        if (_current != null) Sample(pose, _current, root, _positionA, _rotationA, _scaleA);
+        if (_previous != null) Sample(pose, _previous, root, _positionB, _rotationB, _scaleB);
 
         float w = FadeWeight;
+        if (_previous != null)
+            foreach (int node in _touchedList) Mix(node, _positionB, _rotationB, _scaleB, 1f - w);
+        foreach (var layer in _layers) Apply(pose, layer, root);
+
         foreach (int node in _touchedList)
         {
-            if (_previous == null)
-                pose.SetLocal(node, _positionA[node], _rotationA[node], _scaleA[node]);
-            else
-                pose.SetLocal(node, Vector3.Lerp(_positionB[node], _positionA[node], w),
-                    Quaternion.Slerp(_rotationB[node], _rotationA[node], w), Vector3.Lerp(_scaleB[node], _scaleA[node], w));
+            pose.SetLocal(node, _positionA[node], _rotationA[node], _scaleA[node]);
+            _touched[node] = false;
         }
-        foreach (int node in _touchedList) _touched[node] = false;
-        pose.AnimateShapes(_current.Clip, _current.Time, w);
-        if (_previous != null) pose.AnimateShapes(_previous.Clip, _previous.Time, 1f - w);
+        if (_current != null) AnimateShapes(pose, _current, w);
+        if (_previous != null) AnimateShapes(pose, _previous, 1f - w);
+        foreach (var layer in _layers) AnimateShapes(pose, layer.State, layer.Weight(Speed));
         pose.Update();
+    }
+
+    /// <summary>A clip's pose (or a blend's), with what carries the object taken out.</summary>
+    private void Sample(SkeletonPose pose, State state, int root, Vector3[] positions, Quaternion[] rotations, Vector3[] scales)
+    {
+        Overlay(state.Clip, state.Time, positions, rotations, scales);
+        if (root >= 0) KeepInPlace(pose, state.Clip, state.Time, root, positions, rotations, scales);
+        if (state.Other is not { } other) return;
+
+        var skeleton = pose.Skeleton;
+        foreach (int n in _touchedList)
+        {
+            _positionC[n] = skeleton.BindPosition[n];
+            _rotationC[n] = skeleton.BindRotation[n];
+            _scaleC[n] = skeleton.BindScale[n];
+        }
+        float time = state.Phase * other.Duration;
+        Overlay(other, time, _positionC, _rotationC, _scaleC);
+        if (root >= 0) KeepInPlace(pose, other, time, root, _positionC, _rotationC, _scaleC);
+        foreach (int n in _touchedList)
+        {
+            positions[n] = Vector3.Lerp(positions[n], _positionC[n], state.Amount);
+            rotations[n] = Quaternion.Slerp(rotations[n], _rotationC[n], state.Amount);
+            scales[n] = Vector3.Lerp(scales[n], _scaleC[n], state.Amount);
+        }
+    }
+
+    /// <summary>Mixes a share of another pose into the one being built (A).</summary>
+    private void Mix(int node, Vector3[] positions, Quaternion[] rotations, Vector3[] scales, float share)
+    {
+        _positionA[node] = Vector3.Lerp(_positionA[node], positions[node], share);
+        _rotationA[node] = Quaternion.Slerp(_rotationA[node], rotations[node], share);
+        _scaleA[node] = Vector3.Lerp(_scaleA[node], scales[node], share);
+    }
+
+    /// <summary>Puts a layer over the pose, on the nodes under its bone that its clip moves.</summary>
+    private void Apply(SkeletonPose pose, Layer layer, int root)
+    {
+        float weight = layer.Weight(Speed);
+        if (weight <= 0f) return;
+        var clip = layer.State.Clip;
+        float time = layer.State.Time;
+        foreach (var track in clip.Tracks)
+        {
+            int n = track.Node;
+            if (!layer.Mask[n]) continue;
+            _positionC[n] = track.SamplePosition(time, _positionA[n]);
+            _rotationC[n] = track.SampleRotation(time, _rotationA[n]);
+            _scaleC[n] = track.SampleScale(time, _scaleA[n]);
+            if (n == root) KeepInPlace(pose, clip, time, root, _positionC, _rotationC, _scaleC);
+            Mix(n, _positionC, _rotationC, _scaleC, weight);
+        }
+    }
+
+    private static void AnimateShapes(SkeletonPose pose, State state, float share)
+    {
+        if (state.Other is not { } other)
+        {
+            pose.AnimateShapes(state.Clip, state.Time, share);
+            return;
+        }
+        pose.AnimateShapes(state.Clip, state.Time, share * (1f - state.Amount));
+        pose.AnimateShapes(other, state.Phase * other.Duration, share * state.Amount);
     }
 
     /// <summary>How much of the pose is the current clip's (the rest is the one fading out): eases in and out.</summary>
     private float FadeWeight => _previous == null ? 1f : _fade * _fade * (3f - 2f * _fade);
 
     /// <summary>Takes out of the root's pose what the clip has carried it along the ground: the object does that part.</summary>
-    private void KeepInPlace(SkeletonPose pose, State state, int root, Vector3[] positions, Quaternion[] rotations, Vector3[] scales)
+    private void KeepInPlace(SkeletonPose pose, AnimationClip clip, float time, int root, Vector3[] positions, Quaternion[] rotations, Vector3[] scales)
     {
-        var travelled = Travelled(state.Clip, state.Time);
+        var travelled = Travelled(clip, time);
         if (travelled == default) return;
         var local = Skeleton.Compose(positions[root], rotations[root], scales[root]);
         int parent = pose.Skeleton.Parents[root];
@@ -479,19 +722,25 @@ public class Animator : Script
 
     private void Touch(State state)
     {
-        foreach (var track in state.Clip.Tracks)
-            if (!_touched[track.Node]) { _touched[track.Node] = true; _touchedList.Add(track.Node); }
+        Touch(state.Clip);
+        if (state.Other != null) Touch(state.Other);
     }
 
-    /// <summary>The clip's values at its time for every node it moves.</summary>
-    private static void Overlay(State state, Vector3[] positions, Quaternion[] rotations, Vector3[] scales)
+    private void Touch(AnimationClip clip, bool[]? mask = null)
     {
-        foreach (var track in state.Clip.Tracks)
+        foreach (var track in clip.Tracks)
+            if ((mask == null || mask[track.Node]) && !_touched[track.Node]) { _touched[track.Node] = true; _touchedList.Add(track.Node); }
+    }
+
+    /// <summary>The clip's values at a time for every node it moves.</summary>
+    private static void Overlay(AnimationClip clip, float time, Vector3[] positions, Quaternion[] rotations, Vector3[] scales)
+    {
+        foreach (var track in clip.Tracks)
         {
             int n = track.Node;
-            positions[n] = track.SamplePosition(state.Time, positions[n]);
-            rotations[n] = track.SampleRotation(state.Time, rotations[n]);
-            scales[n] = track.SampleScale(state.Time, scales[n]);
+            positions[n] = track.SamplePosition(time, positions[n]);
+            rotations[n] = track.SampleRotation(time, rotations[n]);
+            scales[n] = track.SampleScale(time, scales[n]);
         }
     }
 }

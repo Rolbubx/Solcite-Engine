@@ -43,6 +43,31 @@ Also: `Stop()`, `Seek(seconds)`, `Clips`, `CurrentClip`, `Time`, `NormalizedTime
 
 Limits: 128 bones per mesh, 4 bones per vertex.
 
+## Walk to run
+
+`Blend` mixes two looping clips: 0 is all the first, 1 all the second, anything between is a jog. The two stay
+in step, and a change of amount is eased.
+
+```csharp
+var animator = Self.GetScript<Animator>()!;
+animator.Blend("Walk", "Run", Game.IsKeyDown(Keys.LeftShift) ? 1f : 0f, fade: 0.4f);
+```
+
+## Attack while walking
+
+`PlayLayer` plays a clip on one bone and everything under it, over what the rest of the body does.
+
+```csharp
+var animator = Self.GetScript<Animator>()!;
+animator.Play("Walk");
+if (Game.IsKeyDown(Keys.Space)) animator.PlayLayer("Attack", "Spine");   // the legs keep walking
+```
+
+- The bone is usually the lowest one of the back (`mixamorig:Spine` in a Mixamo model).
+- It fades in, and out at the end of a clip that does not loop. `loop: true` keeps it until `StopLayer`.
+- `ClipFinished` and `AddEvent` work for it too. `LayerClip` names what is playing.
+- The object's movement (`RootMotion`) comes from the clip underneath.
+
 ## Root motion
 
 Some walks and rolls really travel. Tick `RootMotion` and the object goes along, so feet do not slide.

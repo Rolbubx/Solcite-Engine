@@ -274,7 +274,7 @@ show all that ASAIL can do. Models and textures from [Poly Haven](https://polyha
 | **Post-processing** | TAA, SSAO, SSGI, SSR, bloom, depth of field, motion blur, sun shafts, lens flare, ACES / AgX / Reinhard tone mapping, colour grading and LUTs, custom screen shaders |
 | **Input** | Keyboard, mouse, gamepads (Xbox, PlayStation, Switch and others), rumble, DualSense adaptive triggers |
 | **Physics** | BepuPhysics rigid bodies, joints, triggers, raycasts, mesh collision that follows animations |
-| **Animation** | GPU skinning, cross-fades, blend shapes, root motion, inverse kinematics, animation events, wind-driven foliage |
+| **Animation** | GPU skinning, cross-fades, walk-to-run blending, upper-body layers, blend shapes, root motion, inverse kinematics, animation events, wind-driven foliage |
 | **AI navigation** | Navmesh baking, A* pathfinding, `NavMeshAgent` |
 | **Assets** | FBX, glTF/GLB, OBJ, DAE, PNG, JPG, WAV, MP3, OGG, shareable packages (particles included) |
 | **Game systems** | C# scripting, HUDs and menus, positional audio, save data |
