@@ -146,6 +146,24 @@ jobs:
       - name: Tests
         run: dotnet test tests/SolciteEngine.Tests --filter "FullyQualifiedName~CScriptTests|FullyQualifiedName~CParameterAndMemoryTests"
 
+  # "Build from source" in the Hub: the archive of this commit, unpacked as the Hub does it. No release without it.
+  source:
+    name: Build from the source archive
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Pack the sources as GitHub does
+        run: git archive --format=zip --prefix=source/ -o "$RUNNER_TEMP/source.zip" HEAD
+      - name: Build the editor from them
+        env:
+          SOLCITE_SOURCE_ZIP: ${{ runner.temp }}/source.zip
+        run: |
+          export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$(which dotnet)")")}"
+          dotnet test tests/SolciteHub.Tests --filter FullyQualifiedName~SourceArchiveTests --logger "console;verbosity=normal"
+
   # Sound and controllers go through SDL's native library, which is another one on macOS.
   test-macos:
     name: Sound and controllers (macOS)
@@ -160,9 +178,9 @@ jobs:
 
   publish:
     name: Publish (${{ matrix.rid }})
-    needs: [build, test, export]
+    needs: [build, test, export, source]
     if: >-
-      !cancelled() && needs.build.result == 'success' && needs.export.result == 'success' && needs.test.outputs.publish == 'true' &&
+      !cancelled() && needs.build.result == 'success' && needs.export.result == 'success' && needs.source.result == 'success' && needs.test.outputs.publish == 'true' &&
       github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ${{ matrix.os }}
     strategy:

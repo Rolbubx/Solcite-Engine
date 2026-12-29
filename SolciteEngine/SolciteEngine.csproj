@@ -163,8 +163,11 @@
   </ItemGroup>
 
     <ItemGroup>
-        <!-- Writes the C API of the scripts from the members marked [SolExport] -->
-        <ProjectReference Include="..\SolciteApiGenerator\SolciteApiGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" UndefineProperties="RuntimeIdentifier;SelfContained" />
+        <!-- Writes the C API of the scripts from the members marked [SolExport]. Its own project, inside this folder: the
+             Hub builds an editor from SolciteEngine/ and the root files only -->
+        <Compile Remove="ApiGenerator\**" />
+        <None Remove="ApiGenerator\**" />
+        <ProjectReference Include="ApiGenerator\ApiGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" UndefineProperties="RuntimeIdentifier;SelfContained" />
     </ItemGroup>
 
 </Project>
