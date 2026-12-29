@@ -23,7 +23,7 @@ public sealed class BuildHelper : IDisposable
         "Keeps F2 (debug window), F5 (reload shaders) and F6 (debug views). Errors give line numbers, and scripts can use #if DEBUG. Built in a folder of its own, ending in -debug.",
     };
     private static readonly string[] CompilationNames = { "ReadyToRun (trimmed single file)", "Native AOT (machine code)", "Standard (.NET required)" };
-    private static readonly string[] PlayerCompilationNames = { "ReadyToRun (ready-made player)", "Native AOT (needs the engine's source code)", "Standard (needs the engine's source code)" };
+    private static readonly string[] PlayerCompilationNames = { "ReadyToRun (ready-made player)", "Native AOT (machine code, downloads the engine)", "Standard (needs the engine's source code)" };
     private static readonly string[] CompilationHelp =
     {
         "A trimmed, precompiled single-file exe. Runs without .NET installed. The IL stays inside, so it can be decompiled.",
@@ -239,6 +239,13 @@ public sealed class BuildHelper : IDisposable
             g.TextStatus(refusal, true);
             return;
         }
+        if (!_builder.HasSources && _settings.Compilation == CompilationType.NativeAot)
+        {
+            if (NativeAotExporter.Refusal(_settings.TargetPlatform()) is { } wrongSystem) g.TextStatus(wrongSystem, true);
+            g.TextWrapped(CompilationHelp[(int)CompilationType.NativeAot], dim: true);
+            g.TextWrapped("Every build downloads the engine's source code and the compiler (several hundred MB, and the .NET SDK if this computer has none), then deletes them. It takes several minutes.", dim: true);
+            return;
+        }
         if (!_builder.HasSources)
         {
             g.TextWrapped("The game runs without .NET installed: the engine in the player is already compiled, and .NET compiles your scripts when the game starts.", dim: true);
@@ -437,6 +444,7 @@ public sealed class BuildHelper : IDisposable
     public void Dispose()
     {
         _builder.Cancel();
+        _builder.Wait(TimeSpan.FromSeconds(30));
         _splashPreview.Dispose();
         _iconPreview.Dispose();
     }

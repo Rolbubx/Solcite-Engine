@@ -34,6 +34,10 @@ public static class Updater
         }
     }
 
+    /// <summary>The git tag of the running build's release (v0.1.0.42, or v0.2.0-beta.1: the suffix stays).</summary>
+    public static string CurrentTag =>
+        "v" + (Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0");
+
     /// <summary>The latest release if it is newer than this build, otherwise null (also null when offline).</summary>
     public static async Task<UpdateInfo?> CheckAsync(CancellationToken ct = default)
     {

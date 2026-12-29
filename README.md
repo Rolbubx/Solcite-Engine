@@ -320,9 +320,10 @@ Or install it from [Solcite Hub](#solcite-hub), which can also get .NET for you.
 
 ### Build from source
 
-Only needed to work on the engine, on macOS, or to build games with Native AOT. To only compile an editor, use
+Only needed to work on the engine or on macOS. To only compile an editor, use
 "Get", then "Build from source", in [Solcite Hub](#solcite-hub). The installed editor
-[builds finished games](docs/wiki/Exporting.md) for Windows and Linux by itself.
+[builds finished games](docs/wiki/Exporting.md) for Windows and Linux by itself, Native AOT included
+(with the C++ build tools installed).
 
 ```bash
 git clone https://github.com/Rolbubx/Solcite-Engine.git

@@ -31,15 +31,26 @@ build window stays open: change a setting and try again, or press **Back to the 
 
 ### From the installed editor
 
-There is nothing else to install. The editor puts your game into a ready-made player: the engine without the editor,
+For `ReadyToRun` there is nothing else to install. The editor puts your game into a ready-made player: the engine without the editor,
 and the .NET runtime. The game runs without .NET on the player's machine.
 
 - It builds for **Windows x64** and **Linux x64**, from either system. macOS needs the engine's source code.
 - The first build for a platform downloads its player (about 50 MB) into the editor's `Player/` folder. After that,
   building works offline. A new version of the editor downloads its own.
-- **Compilation type** is shown, but only `ReadyToRun` can be built: the player's engine is already compiled, and .NET compiles
-  your scripts when the game starts. `Native AOT` and `Standard` need the engine's source code, and **Build game** says so.
+- With `ReadyToRun` the player's engine is already compiled, and .NET compiles your scripts when the game starts.
+  `Standard` needs the engine's source code, and **Build game** says so.
 - A Linux game built on Windows must be made executable before it is started: `chmod +x MyGame`.
+
+#### Native AOT from the installed editor
+
+Choose `Native AOT` and press **Build game**. The editor downloads the source code of its own version into a temporary
+folder, compiles the engine and your game to machine code, then deletes everything it downloaded. Nothing is installed.
+
+- **Install once, by hand:** the C++ build tools. On Windows, "Build Tools for Visual Studio" with **Desktop development
+  with C++** (several GB). On Linux, `clang` and `zlib1g-dev`. Without them the build says so before downloading anything.
+- **Downloaded for each build:** the engine's source code (about 40 MB), the compiler's packages (several hundred MB),
+  and the .NET 8 SDK (about 200 MB) only if the computer has none.
+- It takes several minutes, needs the internet, and only builds for the system you are on.
 
 ### From the engine's source code
 

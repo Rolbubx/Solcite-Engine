@@ -218,7 +218,7 @@ public static class PlayerExporter
     }
 
     /// <summary>Prints the download's progress, every ten percent.</summary>
-    private sealed class Percent : IProgress<double>
+    internal sealed class Percent : IProgress<double>
     {
         private readonly Action<string> _print;
         private int _last;

@@ -25,6 +25,7 @@ public sealed class GameBuilder
     private readonly object _lock = new();
     private readonly List<string> _lines = new();
     private Process? _process;
+    private Thread? _worker;
     private CancellationTokenSource? _cancel;
     private Stopwatch _clock = new();
     private bool _cancelled;
@@ -67,12 +68,15 @@ public sealed class GameBuilder
         lock (_lock) return _lines.Skip(Math.Max(0, _lines.Count - count)).ToArray();
     }
 
-    /// <summary>With the engine's sources a game is built by <c>dotnet publish</c>; the installed editor has none and exports with a player.</summary>
+    /// <summary>
+    /// With the engine's sources a game is built by <c>dotnet publish</c>. The installed editor has none: it exports with a
+    /// player, or downloads them for the time of a Native AOT build.
+    /// </summary>
     public bool HasSources { get; } = ProjectPaths.Locate() != null;
 
-    /// <summary>Why this editor cannot build with <paramref name="type"/>, or null. A ready-made player is ReadyToRun only.</summary>
-    public static string? Refusal(bool hasSources, CompilationType type) => hasSources || type == CompilationType.ReadyToRun ? null
-        : $"{(type == CompilationType.NativeAot ? "Native AOT" : "Standard")} needs the engine's source code: the installed editor cannot build it. Pick ReadyToRun.";
+    /// <summary>Why this editor cannot build with <paramref name="type"/>, or null. The installed editor has no Standard build.</summary>
+    public static string? Refusal(bool hasSources, CompilationType type) => hasSources || type != CompilationType.Standard ? null
+        : "Standard needs the engine's source code: the installed editor cannot build it. Pick ReadyToRun or Native AOT.";
 
     /// <summary>Builds the project's saved game into <c>builds/</c> in the project. Returns why it could not start, or null.</summary>
     public string? Build(ProjectPaths project, BuildSettings settings)
@@ -91,7 +95,9 @@ public sealed class GameBuilder
 
         bool started = HasSources
             ? Start(PublishCommand(Path.Combine(project.GeneratedGame, "GeneratedGame.csproj"), rid, output), output)
-            : Start((print, cancel) => Export.PlayerExporter.Build(project, rid, output, print, cancel), output);
+            : settings.Compilation == CompilationType.NativeAot
+                ? Start((print, cancel) => Export.NativeAotExporter.Build(project, rid, output, print, cancel), output)
+                : Start((print, cancel) => Export.PlayerExporter.Build(project, rid, output, print, cancel), output);
         return started ? null : $"The build could not start. {Hint}";
     }
 
@@ -134,7 +140,10 @@ public sealed class GameBuilder
             _clock.Stop();
             ExitCode = process.ExitCode;
             State = _cancelled ? BuildState.Cancelled : process.ExitCode == 0 ? BuildState.Succeeded : BuildState.Failed;
-            if (State == BuildState.Failed) Hint = Explain();
+            if (State == BuildState.Failed)
+            {
+                lock (_lock) Hint = Explain(string.Join("\n", _lines));
+            }
             process.Dispose();
             _process = null;
         }) { IsBackground = true, Name = "Game build" }.Start();
@@ -151,7 +160,7 @@ public sealed class GameBuilder
         _clock = Stopwatch.StartNew();
         State = BuildState.Running;
 
-        new Thread(() =>
+        var worker = _worker = new Thread(() =>
         {
             var end = BuildState.Succeeded;
             try { work(Add, cancel.Token); }
@@ -165,9 +174,13 @@ public sealed class GameBuilder
             }
             _clock.Stop();
             State = end;
-        }) { IsBackground = true, Name = "Game export" }.Start();
+        }) { IsBackground = true, Name = "Game export" };
+        worker.Start();
         return true;
     }
+
+    /// <summary>Waits a while for a cancelled export to delete what it made, before the program ends.</summary>
+    public void Wait(TimeSpan most) => _worker?.Join(most);
 
     private void Reset(string outputFolder)
     {
@@ -200,10 +213,8 @@ public sealed class GameBuilder
     }
 
     /// <summary>Recognises the usual reasons a publish fails and says what to do.</summary>
-    private string? Explain()
+    internal static string? Explain(string text)
     {
-        string text;
-        lock (_lock) text = string.Join("\n", _lines);
         if (text.Contains("Platform linker not found") || text.Contains("vswhere") || text.Contains("ILCompiler") && text.Contains("clang"))
             return "Native AOT needs the C++ build tools (Windows: Visual Studio \"Desktop development with C++\"; Linux: clang and zlib1g-dev). Or pick another Compilation type.";
         if (text.Contains("NU1101") || text.Contains("NU1301") || text.Contains("Unable to load the service index"))

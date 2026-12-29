@@ -35,12 +35,12 @@ public sealed class BuildHelperTests : IDisposable
     }
 
     [Fact]
-    public void TheInstalledEditorOnlyBuildsReadyToRun()
+    public void TheInstalledEditorHasNoStandardBuild()
     {
         foreach (var type in Enum.GetValues<CompilationType>())
         {
             Assert.Null(GameBuilder.Refusal(hasSources: true, type));
-            Assert.Equal(type == CompilationType.ReadyToRun, GameBuilder.Refusal(hasSources: false, type) == null);
+            Assert.Equal(type != CompilationType.Standard, GameBuilder.Refusal(hasSources: false, type) == null);
         }
     }
 

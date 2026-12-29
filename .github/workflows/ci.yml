@@ -75,6 +75,30 @@ jobs:
           SOLCITE_PLAYER: ${{ github.workspace }}/out/player
         run: dotnet test tests/SolciteEngine.Tests --filter "FullyQualifiedName~PlayerExporterTests"
 
+  # The installed editor builds Native AOT from the sources it downloads: a real export from the sources of this commit.
+  native-aot:
+    name: Native AOT from the installed editor (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: C++ build tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Pack the sources as GitHub does
+        shell: bash
+        run: git archive --format=zip --prefix=source/ -o "$RUNNER_TEMP/source.zip" HEAD
+      - name: Export and start a game
+        env:
+          SOLCITE_SOURCE_ZIP: ${{ runner.temp }}/source.zip
+        run: dotnet test tests/SolciteEngine.Tests --filter "FullyQualifiedName~NativeAotExporterTests"
+
   test:
     name: Tests + release gate
     runs-on: ubuntu-latest

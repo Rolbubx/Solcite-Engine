@@ -435,7 +435,19 @@ public sealed class GameExporter
     /// <summary>A project folder as seen from GeneratedGame.csproj (MSBuild path with backslashes).</summary>
     private string Relative(string folder) => Path.GetRelativePath(_paths.GeneratedGame, folder).Replace('/', '\\');
 
-    private string ProjectFileFor(BuildSettings build, string? iconFile)
+    /// <summary>
+    /// Points the generated game's project at the engine in <paramref name="engineProject"/> (its SolciteEngine.csproj),
+    /// or with null back at what this editor writes on Save.
+    /// </summary>
+    internal static void UseEngine(ProjectPaths paths, string? engineProject)
+    {
+        var exporter = new GameExporter(Array.Empty<Scene>(), paths, new UiCanvas());
+        string? icon = File.Exists(Path.Combine(paths.GeneratedGame, IconFile)) ? IconFile : null;
+        File.WriteAllText(Path.Combine(paths.GeneratedGame, "GeneratedGame.csproj"),
+            exporter.ProjectFileFor(BuildSettings.Load(paths), icon, engineProject), new UTF8Encoding(false));
+    }
+
+    private string ProjectFileFor(BuildSettings build, string? iconFile, string? engine = null)
     {
         string engineProject, engineDirectory, customShaders = "";
         if (_paths.IsEngineSandbox)
@@ -443,9 +455,9 @@ public sealed class GameExporter
             engineProject = @"..\..\SolciteEngine.csproj";
             engineDirectory = @"..\..\";
         }
-        else if (_paths.EngineProject is { } csproj)
+        else if ((engine ?? _paths.EngineProject) is { } csproj)
         {
-            // A project of its own builds against the engine sources the editor was started from.
+            // A project of its own builds against the engine sources the editor was started from, or downloaded.
             engineProject = Path.GetRelativePath(_paths.GeneratedGame, csproj).Replace('/', '\\');
             engineDirectory = Path.GetRelativePath(_paths.GeneratedGame, Path.GetDirectoryName(csproj)!).Replace('/', '\\') + "\\";
             customShaders = $"""<Compile Include="{Relative(_paths.IsLegacy ? _paths.Scripts : _paths.Scenes)}\**\*.cs" />""" + "\n                " +
@@ -453,7 +465,7 @@ public sealed class GameExporter
         }
         else
         {
-            // The installed editor: it exports with a player (PlayerExporter) and does not use this file.
+            // The installed editor: it exports with a player (PlayerExporter), or downloads the engine (NativeAotExporter).
             engineProject = @"..\..\SolciteEngine.csproj";
             engineDirectory = @"..\..\";
         }
@@ -483,6 +495,8 @@ public sealed class GameExporter
                 "<!-- Native AOT: machine code only (no IL to decompile), no .NET install needed. Needs the C++ build tools (Windows: Desktop development with C++; Linux: clang and zlib1g-dev) -->",
                 "<SelfContained>true</SelfContained>",
                 "<PublishAot>true</PublishAot>",
+                "<!-- The Linux linker gets this file's path without quotes: the executable's name, which may hold spaces, stays out of it -->",
+                "<ExportsFile Condition=\"!$([MSBuild]::IsOSPlatform('Windows'))\">obj/native.exports</ExportsFile>",
                 optimize ? "<OptimizationPreference>Speed</OptimizationPreference>" : "<!-- not optimized -->",
             },
             CompilationType.Standard => new[]
