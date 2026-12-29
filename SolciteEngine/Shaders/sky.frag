@@ -86,19 +86,24 @@ float interleavedGradientNoise(vec2 p)
 vec3 airColor(vec3 dir, bool withSun);
 
 // Distant clouds are partly see-through (they fade with the haze), so the pale and brown strip of the horizon would
-// show as a band straight across them. From inside or above the layer, what lies behind a cloud is instead the air
-// from a little above the horizon, which has no strip. From below the layer nothing changes.
-const float BEHIND_CLOUDS_LEVEL = 0.07;   // about 4 degrees above the horizon
+// show as a band straight across them. From inside or above the layer, the strip behind a cloud is replaced by a plain
+// gradient between the sky just above and just below it. Outside the strip the sky behind is left as it is: anything
+// else there would ring every cloud edge seen against the ground.
+const float STRIP_TOP = 0.07;      // about 4 degrees above the horizon
+const float STRIP_BOTTOM = 0.08;   // below it, past the fade into the ground (HORIZON_BLEND)
 
 vec3 behindClouds(vec3 skyColor, vec3 dir, float coverage)
 {
-    float within = smoothstep(uCloudMin - 200.0, uCloudMin, uCameraPos.y);
-    float amount = within * smoothstep(0.0, 0.5, coverage);
+    float amount = smoothstep(uCloudMin - 200.0, uCloudMin, uCameraPos.y) * smoothstep(0.0, 0.5, coverage);
     float r = uPlanetRadius / (uPlanetRadius + uCameraHeight);
-    float level = -sqrt(max(1.0 - r * r, 0.0)) + BEHIND_CLOUDS_LEVEL;
-    if (amount <= 0.0 || dir.y >= level) return skyColor;
-    vec2 side = normalize(dir.xz) * sqrt(1.0 - level * level);
-    return mix(skyColor, airColor(vec3(side.x, level, side.y), false), amount);
+    float horizon = -sqrt(max(1.0 - r * r, 0.0));
+    float t = (dir.y - horizon + STRIP_BOTTOM) / (STRIP_TOP + STRIP_BOTTOM);   // 0..1 across the strip
+    if (amount <= 0.0 || t <= 0.0 || t >= 1.0) return skyColor;
+    vec2 flatDir = normalize(dir.xz);
+    float low = horizon - STRIP_BOTTOM, high = horizon + STRIP_TOP;
+    vec2 below = flatDir * sqrt(1.0 - low * low), above = flatDir * sqrt(1.0 - high * high);
+    vec3 plain = mix(airColor(vec3(below.x, low, below.y), false), airColor(vec3(above.x, high, above.y), false), t);
+    return mix(skyColor, plain, amount);
 }
 
 // Returns the sky colour seen through the clouds along dir (skyColor = the clear sky in that direction).
