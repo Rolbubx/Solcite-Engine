@@ -305,6 +305,8 @@ Unzip it where you want to keep it and run `SolciteHub`. The first start adds a 
   for versions without a ready-made package for your system.
 - **.NET included:** when .NET is missing (the runtime to open an editor, the SDK to compile one), the Hub offers to install it
   in its own folder, without administrator rights.
+- **Package links:** a `solcite://add?repo=owner/name` link adds a package to the editor's *My packages*, once you confirm. It
+  never installs it.
 
 The Hub is a separate app and needs nothing else to start. A project gets its picture
 once it has been saved or closed with editor 0.1.0.20 or newer.

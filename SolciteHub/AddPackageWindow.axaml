@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SolciteHub.AddPackageWindow"
+        Title="Solcite Hub" Width="480" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterScreen" Background="#1b1b1e">
+    <StackPanel Margin="24" Spacing="12">
+        <TextBlock Name="Heading" FontSize="18" FontWeight="SemiBold" Text="Add to My packages?" />
+        <Border Name="RepoBox" Classes="row" Margin="0">
+            <TextBlock Name="Repo" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+        </Border>
+        <TextBlock Name="Message" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Name="CloseButton" Content="Cancel" IsCancel="True" />
+            <Button Name="AddButton" Content="Add to My packages" Classes="accent" />
+        </StackPanel>
+    </StackPanel>
+</Window>

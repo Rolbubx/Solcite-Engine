@@ -549,7 +549,7 @@ public sealed partial class MapEditor : IDisposable
         {
             if (PackageImporter.IsPackageFile(file))
             {
-                InstallPackage(file);
+                AskToInstallPackage(file);
                 continue;
             }
 
@@ -574,25 +574,25 @@ public sealed partial class MapEditor : IDisposable
         }
     }
 
-    /// <summary>Installs a dropped SolcitePackage_*.zip into the project, then recompiles the scripts and reloads the shaders it brought.</summary>
-    private void InstallPackage(string file)
+    /// <summary>A dropped SolcitePackage_*.zip: the Packages window opens and asks before anything is installed.</summary>
+    private void AskToInstallPackage(string file)
     {
-        if (Paths == null)
+        if (Paths == null || Playing)
         {
-            Say("No project is open: open or create a project before importing a package.", error: true);
+            Say(Playing ? "Stop playing to install a package." : "No project is open: open or create a project before importing a package.", error: true);
             return;
         }
 
-        var result = PackageImporter.Install(file, Paths);
-        if (!result.Success)
+        var (package, message) = PackageImporter.Read(file);
+        if (package == null)
         {
-            Say(result.Message, error: true);
+            Say(message, error: true);
             return;
         }
-
-        if (result.ShadersChanged) _window.Renderer.Custom.AddDirectory(Paths.CustomShaders, first: true);
-        if (result.ScriptsChanged) CompileScripts(announceSuccess: false);
-        Say(result.Message);
+        if (message.Length > 0) Say(message);
+        _packagesOpen = true;
+        RefreshPackages();
+        _packageToInstall = package;
     }
 
     /// <summary>Copies a dropped sound file into the project's Sounds folder and places a <see cref="Sound"/> for it in the scene.</summary>

@@ -12,6 +12,9 @@ public sealed class HubPaths(string localData)
     /// <summary>The editor versions the Hub installed, one folder each.</summary>
     public string Editors => Path.Combine(HubData, "Editors");
 
+    /// <summary>The packages the user added (see <see cref="Core.MyPackages"/>); the editor reads it.</summary>
+    public string MyPackages => Path.Combine(LocalData, "SolciteEngine", "my-packages.json");
+
     /// <summary>The copies of .NET the Hub installed, one folder each.</summary>
     public string Dotnet => Path.Combine(HubData, "Dotnet");
 

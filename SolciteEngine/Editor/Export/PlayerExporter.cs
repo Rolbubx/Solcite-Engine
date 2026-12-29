@@ -133,6 +133,9 @@ public static class PlayerExporter
         // The same files, in the same places, as GeneratedGame.csproj (GameExporter)
         if (settings.Packing == AssetPacking.Loose) CopyFolder(Path.Combine(project.GeneratedGame, "Assets"), Path.Combine(output, "Assets", "Game"), cancel);
         else File.Copy(Path.Combine(project.GeneratedGame, AssetPack.FileName), Path.Combine(output, AssetPack.FileName), overwrite: true);
+        var warnings = new List<string>();
+        if (CreditsWriter.Write(project, warnings) is { } credits) File.WriteAllText(Path.Combine(output, CreditsWriter.FileName), credits);
+        foreach (var warning in warnings) print(warning);
         CopyFolder(project.CustomShaders, Path.Combine(output, "Shaders", "Custom"), cancel, IsReference);
         CopyFolder(project.Skybox, Path.Combine(output, "Assets", "Skybox"), cancel, IsReference);
         CopyFolder(project.Prefabs, Path.Combine(output, "Prefabs"), cancel, IsReference);

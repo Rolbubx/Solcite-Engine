@@ -90,22 +90,41 @@ Game.SpawnPrefab("Enemy", new Vector3(0f, 1f, 0f));   // a prefab you saved as "
 
 ## Packages
 
-A package shares scripts, shaders and assets between projects: a zip named `SolcitePackage_<name>.zip`
-(or `.solcitepackage`). Drop it on the editor window.
+A package shares scripts, shaders and assets between projects. The **Packages** button of the toolbar (the down arrow)
+lists those you can install and those the project has, and removes them.
+
+Every package goes into its own folder, `Third-party/<name>` in the Project panel. **Remove** moves it to
+`backups/Trash`. Installing it again updates it, and the version before goes to the Trash too, with what you changed in it.
+
+### Make one
+
+Right-click a folder in the Project panel and choose **Export as package...**. The file is written to
+`exports/SolcitePackage_<name>.zip` in the project, with every script, shader and asset of the folder. The Console says
+when the folder uses something that is outside it: move it in and export again. Exporting again raises the version.
+
+### Install a package file
+
+Drop a `SolcitePackage_<name>.zip` (or `.solcitepackage`) on the editor window. The editor asks first.
 
 ```
 SolcitePackage_Fx.zip
-  package.json     optional: { "version": "1.0", "description": "..." }
-  Scripts/  Shaders/  Models/  Textures/  Sounds/  Prefabs/  Skybox/
+  package.json     optional: { "version": "1.0", "description": "...", "author": "..." }
+  any folders and files
 ```
 
-- Each install is listed in `packages/<name>.json`. Installing again updates the package's own files.
-- An existing file of yours is never overwritten.
+- A package cannot bring a script, shader, prefab or material with the name of one the project already has.
+- Paths such as `"Assets/Weapons/shot.wav"` that name a file of the package are changed to where it is installed.
 - Programs (`.dll`, `.exe`) are refused.
-- **Package scripts run in your game: only import packages you trust.**
+- **Package scripts run in your game: only install packages you trust.**
+
+### Third-party packages
+
+The list also holds *My packages*: a `solcite://add?repo=owner/name` link opened with Solcite Hub adds to it. Nothing is
+downloaded yet: the editor only knows its sample packages. Their code must be under MIT, Apache-2.0, BSD or zlib, and
+their art may also be CC0 or CC-BY. An exported game gets a `CREDITS.txt` with their authors and licences.
 
 ## The Particles package
 
-`packages-src/SolcitePackage_Particles.zip` adds the `ParticleEmitter` script and two shaders. Add the script to an
+`packages-src/SolcitePackage_Particles.zip` (drop it on the editor) adds the `ParticleEmitter` script and two shaders. Add the script to an
 object and pick a preset (Fire, Smoke, Sparks, Explosion, Magic), or tune it in the Inspector. From code,
 `emitter.Burst(30)` throws particles and `ParticleEmitter.Explode(scene, position)` plays one explosion.

@@ -165,6 +165,7 @@ public sealed class GameExporter
     /// <summary>What the build settings decide: Game.cs, the project file, the icon and the splash picture.</summary>
     private void WriteBuildFiles(string folder, AssetShipper assets, BuildSettings build, List<string> warnings)
     {
+        if (CreditsWriter.Write(_paths, warnings) is { } credits) File.WriteAllText(Path.Combine(folder, CreditsWriter.FileName), credits);
         string? splashImage = null;
         if (build.Splash == SplashMode.Image)
         {
@@ -278,7 +279,7 @@ public sealed class GameExporter
                 if (Directory.Exists(made)) MoveWithRetry(made, old);
             }
             WritePack(build, assets, Path.Combine(staging, AssetPack.FileName), Path.Combine(folder, AssetPack.FileName));
-            foreach (var name in new[] { "Game.cs", "GeneratedGame.csproj", IconFile, AssetPack.FileName })
+            foreach (var name in new[] { "Game.cs", "GeneratedGame.csproj", IconFile, AssetPack.FileName, CreditsWriter.FileName })
             {
                 string made = Path.Combine(staging, name), target = Path.Combine(folder, name);
                 if (File.Exists(made)) File.Move(made, target, overwrite: true);
@@ -581,6 +582,8 @@ public sealed class GameExporter
             <ItemGroup>
                 <!-- Models, textures, sounds, meshes, shaders and UI images of the game: the game loads them from Assets/Game -->
                 {GAMEASSETS}
+                <!-- The authors and licences of the installed packages -->
+                <None Include="CREDITS.txt" Condition="Exists('CREDITS.txt')" CopyToOutputDirectory="PreserveNewest" />
                 <!-- The engine's own files -->
                 <None Include="{ENGINEDIR}Shaders\**\*.*" Exclude="{ENGINEDIR}Shaders\Custom\**" CopyToOutputDirectory="PreserveNewest" Link="Shaders\%(RecursiveDir)%(Filename)%(Extension)" />
                 <None Include="{ENGINEDIR}Assets\Fonts\**\*.*" CopyToOutputDirectory="PreserveNewest" Link="Assets\Fonts\%(RecursiveDir)%(Filename)%(Extension)" />

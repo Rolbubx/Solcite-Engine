@@ -14,6 +14,7 @@ public static class Program
             SelfUpdate.ApplyAndRestart(target, old);
             return;
         }
+        LinkRegistration.Register(HubPaths.ForCurrentUser());
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

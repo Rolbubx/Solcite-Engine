@@ -108,6 +108,14 @@ public sealed class ProjectPaths
     public IEnumerable<string> ScriptFiles => ScriptFolders.Where(Directory.Exists)
         .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories));
 
+    /// <summary>
+    /// The folder of the Project panel that holds the installed packages, one folder each. On disk it is in the assets, in
+    /// the shared scripts and in the shaders (see <see cref="ThirdPartyPackages"/>).
+    /// </summary>
+    public const string ThirdPartyFolder = "Third-party";
+
+    public string ThirdParty => Path.Combine(Assets, ThirdPartyFolder);
+
     public string Models => Path.Combine(Assets, "Models");
     public string Textures => Path.Combine(Assets, "Textures");
     public string Sounds => Path.Combine(Assets, "Sounds");

@@ -364,6 +364,8 @@ public sealed partial class MapEditor
                         Files!.MoveFolder(clicked, JoinFolder(ProjectFiles.ParentOf(clicked), name));
                         return null;
                     }));
+                if (g.MenuItem("Export as package...", icon: IconKind.ArrowUp))
+                    AskName(anchor, "Export as package", PackageExporter.CleanName(Path.GetFileName(clicked)), name => ExportPackage(clicked, name));
                 if (g.MenuItem("Delete folder...", icon: IconKind.Trash)) AskDelete(anchor, null, clicked);
             }
             g.Separator();
@@ -544,6 +546,18 @@ public sealed partial class MapEditor
         }
         if (thing == NewThing.Material && problem == null) InspectMaterial(name);
         return problem;
+    }
+
+    /// <summary>Writes the folder into a package file (open tabs are saved first) and shows where it is.</summary>
+    private string? ExportPackage(string folder, string name)
+    {
+        if (!SaveDocuments()) return "A file with unsaved edits could not be saved.";
+        var result = PackageExporter.Export(Paths!, folder, name);
+        if (!result.Success) return result.Message;
+        Say(result.Message);
+        foreach (var warning in result.Warnings ?? Array.Empty<string>()) Say(warning, error: true);
+        OpenExternally(Path.GetDirectoryName(result.File)!);
+        return null;
     }
 
     private static bool IsIdentifier(string name) =>

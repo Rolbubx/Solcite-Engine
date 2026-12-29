@@ -105,6 +105,7 @@ public sealed partial class MapEditor
         _window.DebugUI.DrawTriangleReport();
         DrawCollabOverlay();
         DrawBuildQuestion();
+        DrawPackagesWindow();
         DrawBuiltGame();
         DriveBuildAndExit();
         if (!CodeMode) DrawUiSelection();
@@ -255,6 +256,11 @@ public sealed partial class MapEditor
         if (WantsMenu("join")) g.TogglePopup("##joinproject", _projectsAnchor);
         DrawProjectPopup();
         DrawJoinPopup();
+
+        g.SameLine();
+        if (WantsMenu("packages")) _packagesOpen = true;
+        if (g.IconButton(IconKind.ArrowDown, "packages", active: _packagesOpen)) _packagesOpen = !_packagesOpen;
+        g.Tooltip("Packages: install and remove packages");
 
 
         g.SameLine();
