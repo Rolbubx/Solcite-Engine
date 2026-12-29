@@ -83,6 +83,24 @@ float interleavedGradientNoise(vec2 p)
     return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
 
+vec3 airColor(vec3 dir, bool withSun);
+
+// Distant clouds are partly see-through (they fade with the haze), so the pale and brown strip of the horizon would
+// show as a band straight across them. From inside or above the layer, what lies behind a cloud is instead the air
+// from a little above the horizon, which has no strip. From below the layer nothing changes.
+const float BEHIND_CLOUDS_LEVEL = 0.07;   // about 4 degrees above the horizon
+
+vec3 behindClouds(vec3 skyColor, vec3 dir, float coverage)
+{
+    float within = smoothstep(uCloudMin - 200.0, uCloudMin, uCameraPos.y);
+    float amount = within * smoothstep(0.0, 0.5, coverage);
+    float r = uPlanetRadius / (uPlanetRadius + uCameraHeight);
+    float level = -sqrt(max(1.0 - r * r, 0.0)) + BEHIND_CLOUDS_LEVEL;
+    if (amount <= 0.0 || dir.y >= level) return skyColor;
+    vec2 side = normalize(dir.xz) * sqrt(1.0 - level * level);
+    return mix(skyColor, airColor(vec3(side.x, level, side.y), false), amount);
+}
+
 // Returns the sky colour seen through the clouds along dir (skyColor = the clear sky in that direction).
 vec3 applyClouds(vec3 skyColor, vec3 dir)
 {
@@ -92,7 +110,7 @@ vec3 applyClouds(vec3 skyColor, vec3 dir)
         clouds = texture(uCloudBuffer, gl_FragCoord.xy / uCloudBufferScreen);
     else
         clouds = marchClouds(dir, fract(interleavedGradientNoise(gl_FragCoord.xy) + uCloudFrameNoise), 1.0);
-    return compositeClouds(skyColor, dir, clouds);
+    return compositeClouds(behindClouds(skyColor, dir, 1.0 - clouds.a), dir, clouds);
 }
 
 // Single-scattering atmosphere (Rayleigh + Mie), after Nishita et al. 1993.
