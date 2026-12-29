@@ -48,7 +48,8 @@ internal sealed class InstanceBatcher : IDisposable
     public static bool CanBatch(GameObject obj) =>
         obj is { Visible: true, Enabled: true, IsDestroyed: false, Wireframe: false, HiddenShape: false, IsPuddle: false } &&
         obj.Material.CustomShader.Length == 0 && obj.Model.Skeleton == null &&
-        !obj.HasCuts;   // its own choice of clusters: drawn by itself
+        !obj.HasCuts &&   // its own choice of clusters: drawn by itself
+        obj.PaintedBy is not { HasTextures: true };   // has its textures bound for it
 
     /// <summary>Queues every part of the object for the lit shader. False if it has to be drawn on its own.</summary>
     /// <param name="doubleSided">Draws both sides whatever <see cref="GameObject.CullFace"/> says.</param>

@@ -377,6 +377,7 @@ public sealed partial class Renderer : IDisposable
         get
         {
             yield return Lit;
+            if (_litTerrain != null) yield return _litTerrain;
             yield return Sky;
             yield return Depth;
             yield return Basic;
@@ -1767,12 +1768,49 @@ public sealed partial class Renderer : IDisposable
             return;
         }
 
+        if (obj.PaintedBy is { HasTextures: true } terrain && _frameScene != null)
+        {
+            DrawPaintedTerrain(obj, terrain, camera);
+            return;
+        }
+
         ApplyProbe(Lit, FindProbe(obj));
         obj.Draw(camera, Lit, Wireframe, inViewOnly: !_capturingProbe, doubleSided: _capturingIrradiance);   // a probe looks all around
         if (ClusterCuller.Current is { } after) after.Untested = false;
         ObjectsDrawn++;
         DrawCalls += obj.Model.Parts.Count;
     }
+
+    private Shader? _litTerrain;
+
+    /// <summary>
+    /// A terrain with painted textures: lit.frag built with TERRAIN_LAYERS, which reads the layers in place of the maps a
+    /// terrain has no use for (so it needs no more texture units than the plain one).
+    /// </summary>
+    private void DrawPaintedTerrain(GameObject obj, Terrain terrain, Camera camera)
+    {
+        var program = _litTerrain ??= new Shader(Path.Combine(_shaderDirectory, "lit.vert"), Path.Combine(_shaderDirectory, "lit.frag"),
+            "#define TERRAIN_LAYERS\n");
+        if (_frameCustom.Add(program))
+            SetFrameUniforms(_frameScene!, _frameView, _frameProjection, _frameViewPos, _frameShadows, _frameClip, program);
+        program.Use();
+        (terrain.GpuLayers ??= new TerrainLayerTextures()).Bind(terrain, TextureUnit.Texture1, TextureUnit.Texture2);
+        program.SetInt("uTerrainWeights", 1);
+        program.SetInt("uTerrainImages", 2);
+        program.SetInt("uTerrainLayerCount", terrain.Layers.Count);
+        program.SetVector2("uTerrainSize", new Vector2(terrain.Width, terrain.Depth));
+        program.SetFloat("uTerrainCells", terrain.Resolution);
+        for (int i = 0; i < terrain.Layers.Count; i++)
+            program.SetFloat(TerrainTileFields[i], 1f / MathF.Max(terrain.Layers[i].TileSize, 0.01f));
+        ApplyProbe(program, FindProbe(obj));
+        obj.Draw(camera, program, Wireframe, inViewOnly: !_capturingProbe, doubleSided: _capturingIrradiance);
+        Lit.Use();
+        ObjectsDrawn++;
+        DrawCalls += obj.Model.Parts.Count;
+        if (ClusterCuller.Current is { } after) after.Untested = false;
+    }
+
+    private static readonly string[] TerrainTileFields = Enumerable.Range(0, Terrain.MaxLayers).Select(i => $"uTerrainTiling[{i}]").ToArray();
 
     /// <summary>Queues the object for instancing, or draws it at once when it cannot be batched.</summary>
     private void DrawOrBatch(GameObject obj, Camera camera)
@@ -2094,6 +2132,7 @@ public sealed partial class Renderer : IDisposable
         _cloudPass.Dispose();
         foreach (var shader in Shaders) shader.Dispose();
         Custom.Dispose();
+        _litTerrain?.Dispose();
         Post.Dispose();
         Shadow.Dispose();
         _smlsAtlas?.Dispose();

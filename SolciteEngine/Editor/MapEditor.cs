@@ -551,6 +551,8 @@ public sealed partial class MapEditor : IDisposable
                 continue;
             }
 
+            if (DropTerrainTexture(file)) continue;
+
             if (AudioClip.IsAudioFile(file))
             {
                 ImportSound(file, at);

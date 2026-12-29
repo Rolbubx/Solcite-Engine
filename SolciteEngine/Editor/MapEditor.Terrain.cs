@@ -8,7 +8,7 @@ namespace SolciteEngine.Editor;
 
 public sealed partial class MapEditor
 {
-    private enum BrushKind { Raise, Lower, Smooth, Flatten, Noise, Paint, Grass, Water }
+    private enum BrushKind { Raise, Lower, Smooth, Flatten, Noise, Paint, Texture, Grass, Water }
 
     private float _grassDensity = 40f;
     private readonly Random _grassRandom = new();
@@ -89,10 +89,15 @@ public sealed partial class MapEditor
                 case BrushKind.Paint:
                     terrain.Paint(point, _brushRadius, _paintColor, _paintStrength, deltaTime);
                     break;
+                case BrushKind.Texture:
+                    // Shift takes the texture away, back to plain ground
+                    if (invert) terrain.Paint(point, _brushRadius, PaintSwatches[0].color, _paintStrength, deltaTime);
+                    else terrain.PaintTexture(point, _brushRadius, SelectedLayer(terrain), _paintStrength, deltaTime);
+                    break;
             }
             terrain.Apply();
             // Grass stays on the ground while it is sculpted.
-            if (_brush != BrushKind.Paint) Scene.Grass?.Reground(point.Xz, _brushRadius, (x, z) => terrain.GetHeight(x, z));
+            if (_brush is not (BrushKind.Paint or BrushKind.Texture)) Scene.Grass?.Reground(point.Xz, _brushRadius, (x, z) => terrain.GetHeight(x, z));
         }
         else if (_stroking)
         {
@@ -635,7 +640,11 @@ public sealed partial class MapEditor
 
             g.Spacing(2f);
             g.Slider("Radius (m)", _brushRadius, 0.5f, 40f, v => _brushRadius = v, "0.0");
-            if (_brush == BrushKind.Paint)
+            if (_brush == BrushKind.Texture)
+            {
+                DrawTextureBrush(terrain);
+            }
+            else if (_brush == BrushKind.Paint)
             {
                 g.Slider("Paint strength", _paintStrength, 0.2f, 10f, v => _paintStrength = v, "0.0");
                 g.Text("Palette");

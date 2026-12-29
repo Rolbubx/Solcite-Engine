@@ -132,6 +132,8 @@ public static class SceneFile
         foreach (var entry in Items(data, "terrains"))
         {
             var terrain = new Terrain(Get(entry, "width", 0f), Get(entry, "depth", 0f), Get(entry, "resolution", 0));
+            if (entry["layers"] is JsonArray)
+                terrain.SetLayers(Items(entry, "layers").Select(l => new TerrainLayer(Get(l, "name", "Layer"), Get(l, "texture", "builtin:grass"), Get(l, "size", 4f))).ToList());
             if (Get(entry, "data", "") is { Length: > 0 } file) terrain.LoadData(file);
             SceneIds.Set(terrain, Get(entry, "guid", ""));
             if (entry["object"] is JsonObject o) Apply(terrain.Object, o, numbered, reportMissing);

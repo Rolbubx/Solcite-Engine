@@ -10,7 +10,7 @@ namespace SolciteEngine.Core;
 /// <see cref="GameObject"/> (<see cref="Object"/>) with a triangle-mesh collider, so objects can stand on it
 /// and <c>MoveAndSlide</c> works. Add it with <c>scene.Add(terrain)</c>.
 /// </summary>
-public sealed class Terrain : IDisposable
+public sealed partial class Terrain : IDisposable
 {
     private readonly float[] _heights;
     private readonly int _stride;
@@ -27,6 +27,7 @@ public sealed class Terrain : IDisposable
         Resolution = Math.Clamp(resolution, 8, 512);
         _stride = Resolution + 1;
         _heights = new float[_stride * _stride];
+        _weights = new float[_stride * _stride * MaxLayers];
         Array.Fill(_heights, baseHeight);
 
         var vertices = new Vertex[_stride * _stride];
@@ -55,6 +56,7 @@ public sealed class Terrain : IDisposable
             Name = "Terrain",
             Tag = "terrain",
         };
+        Object.PaintedBy = this;
         Object.Material.SpecularStrength = 0.04f;
         Object.Material.Shininess = 8f;
     }
@@ -203,15 +205,21 @@ public sealed class Terrain : IDisposable
         FinishEdit();
     }
 
-    /// <summary>Blends the vertex colours under the brush towards <paramref name="color"/> (sRGB).</summary>
+    /// <summary>
+    /// Blends the vertex colours under the brush towards <paramref name="color"/> (sRGB), taking away the textures painted
+    /// there (<see cref="PaintTexture"/>).
+    /// </summary>
     public void Paint(Vector3 center, float radius, Color4 color, float strength, float deltaTime)
     {
         var target = new Vector4(color.R, color.G, color.B, 1f);
         ForEachInBrush(center, radius, (x, z, weight, _, _) =>
         {
+            float t = Math.Clamp(weight * strength * deltaTime, 0f, 1f);
             ref var vertex = ref Vertices[z * _stride + x];
-            vertex.Color = Vector4.Lerp(vertex.Color, target, Math.Clamp(weight * strength * deltaTime, 0f, 1f));
+            vertex.Color = Vector4.Lerp(vertex.Color, target, t);
+            FadeTextures(z * _stride + x, t);
         });
+        if (HasTextures) WeightsVersion++;
     }
 
     /// <summary>Goes up each time the heights may have changed (<see cref="Apply"/>).</summary>
@@ -259,9 +267,11 @@ public sealed class Terrain : IDisposable
     // Kept from before the project was renamed: existing data files start with these bytes.
     private const string DataMagic = "GT67TERR";
     private const int DataVersion = 1;
+    private const int TexturedDataVersion = 2;   // the same, then the layer weights
 
     /// <summary>
-    /// Writes heights and colours to a small binary file (header, float32 heights row by row, then RGBA bytes).
+    /// Writes heights and colours to a small binary file (header, float32 heights row by row, then RGBA bytes, then the
+    /// texture weights if any are painted; the layers themselves are not in it).
     /// The Save button ships one per terrain instead of pasting huge base64 strings into the generated code.
     /// </summary>
     public void SaveData(string file)
@@ -269,10 +279,12 @@ public sealed class Terrain : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
         using var writer = new BinaryWriter(File.Create(file));
         writer.Write(DataMagic.ToCharArray());
-        writer.Write(DataVersion);
+        var weights = WeightBytes();
+        writer.Write(weights == null ? DataVersion : TexturedDataVersion);
         writer.Write(_stride);
         writer.Write(MemoryMarshal.AsBytes<float>(_heights));
         writer.Write(ColorBytes());
+        if (weights != null) writer.Write(weights);
     }
 
     /// <summary>Loads a file written by <see cref="SaveData"/> (a relative path is relative to the executable).</summary>
@@ -283,13 +295,14 @@ public sealed class Terrain : IDisposable
         if (new string(reader.ReadChars(DataMagic.Length)) != DataMagic)
             throw new InvalidDataException($"'{path}' is not a terrain data file.");
         int version = reader.ReadInt32();
-        if (version != DataVersion)
-            throw new InvalidDataException($"'{path}' has terrain data version {version}, expected {DataVersion}.");
+        if (version != DataVersion && version != TexturedDataVersion)
+            throw new InvalidDataException($"'{path}' has terrain data version {version}, expected {DataVersion} or {TexturedDataVersion}.");
         int stride = reader.ReadInt32();
         if (stride != _stride)
             throw new InvalidDataException($"'{path}' holds a {stride - 1}-cell terrain but this one has {Resolution} cells per side.");
         var heights = reader.ReadBytes(_heights.Length * sizeof(float));
         var colors = reader.ReadBytes(_stride * _stride * 4);
+        ImportWeights(version == TexturedDataVersion ? reader.ReadBytes(_weights.Length) : null);
         Import(heights, colors);
     }
 
@@ -372,6 +385,8 @@ public sealed class Terrain : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        GpuLayers?.Dispose();
+        GpuLayers = null;
         Object.Destroy();
     }
 }

@@ -338,6 +338,9 @@ public sealed class GameObject
         else mesh.Draw(mesh.LodFor(LodError));
     }
 
+    /// <summary>The terrain this object is the ground of, whose textures it is drawn with; null for any other object.</summary>
+    internal Terrain? PaintedBy { get; set; }
+
     public bool IsTransparent => Material.IsTransparent || _model.Parts.Any(p => p.Material.IsTransparent);
 
     // ---- bounds ----------------------------------------------------------------------------------

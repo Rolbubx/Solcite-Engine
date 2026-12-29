@@ -124,6 +124,18 @@ public static class SceneWriter
             ["data"] = Data(context, "Terrains", Identifier(terrain.Object.Name) + ".terrain", terrain.SaveData),
             ["object"] = Common(context, terrain.Object),
         };
+        if (terrain.HasOwnLayers)
+        {
+            var layers = new JsonArray();
+            foreach (var layer in terrain.Layers)
+            {
+                string image = layer.Texture.StartsWith(TerrainTextures.Builtin, StringComparison.OrdinalIgnoreCase)
+                    ? layer.Texture
+                    : ShipImage(context, layer.Texture, $"Terrain '{terrain.Object.Name}'");
+                layers.Add((JsonNode)new JsonObject { ["name"] = layer.Name, ["texture"] = image, ["size"] = SceneFile.ToNode(layer.TileSize) });
+            }
+            data["layers"] = layers;
+        }
         return data;
     }
 

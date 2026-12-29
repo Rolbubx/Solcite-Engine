@@ -306,6 +306,21 @@ public sealed class SceneFileTests : IDisposable
     public void ADamagedSceneIsRefusedNotHalfLoaded(string text) => Assert.Throws<SceneFileException>(() => Read(text));
 
     [Fact]
+    public void ATexturedTerrainComesBackWithItsLayers()
+    {
+        var scene = new Scene { Simulate = false };
+        var terrain = new Terrain(20f, 20f, 16);
+        terrain.SetLayer(1, terrain.Layers[1] with { TileSize = 9f });
+        terrain.PaintTexture(Vector3.Zero, 5f, 1, 10f, 1f);
+        scene.Add(terrain);
+
+        var loaded = Read(Write(scene)).Terrains.Single();
+
+        Assert.Equal(terrain.Layers, loaded.Layers);
+        Assert.Equal(1, loaded.GetLayerAt(0f, 0f));
+    }
+
+    [Fact]
     public void ALostTerrainFileIsNotSilentlyFlat()
     {
         var scene = new Scene { Simulate = false };

@@ -459,6 +459,19 @@ public sealed partial class Gui
     }
 
     /// <summary>A small colour button (palettes). Returns true when clicked.</summary>
+    /// <summary>A small square picture to choose from, outlined like <see cref="ColorSwatch"/>.</summary>
+    internal bool ImageSwatch(string id, SKImage image, float size, bool selected)
+    {
+        var rect = AllocItem(size, size);
+        int sid = GetId(id);
+        bool clicked = ButtonBehavior(sid, rect, out bool hovered, out _);
+        float hv = Fade(sid, hovered);
+        ImageRect(rect, image, SKColors.White, Theme.Rounding);
+        StrokeRect(Canvas, rect.Deflate(0.5f), Theme.Rounding, selected ? Theme.TextStrong : Lerp(Theme.Border, Theme.BorderHover, hv));
+        if (selected) StrokeRect(Canvas, rect.Inflate(2f), Theme.Rounding, Theme.Accent);
+        return clicked;
+    }
+
     public bool ColorSwatch(string id, OpenTK.Mathematics.Color4 color, float width, float height, bool selected)
     {
         var rect = AllocItem(width, height);

@@ -16,9 +16,23 @@ terrain.Paint(point, 6f, Color4.Orange, strength: 3f, deltaTime: 0.5f);
 terrain.Apply();        // update the mesh
 terrain.FinishEdit();   // rebuild collision, at the end of a stroke
 float height = terrain.GetHeight(3f, 4f);
+
+// Textures
+terrain.PaintTexture(point, 6f, layer: 2, strength: 3f, deltaTime: 0.5f);   // 2 = rock
+terrain.SetLayer(3, new TerrainLayer("Moss", "Assets/Textures/moss.png", TileSize: 3f));
+terrain.Apply();
+int under = terrain.GetLayerAt(3f, 4f);   // -1 = no texture (for footstep sounds...)
 ```
 
-Do not rotate or scale a terrain. It is coloured per vertex (no texture layers yet).
+Do not rotate or scale a terrain.
+
+### Textures
+
+The **Texture** brush paints grass, dirt, rock, sand or snow, which come with the engine. Hold Shift to remove them;
+the **Paint** brush covers them with a plain colour. Each layer has a tile size (metres covered by one copy of the image).
+To use your own image, choose a layer and drop a .png or .jpg onto the window: it is copied to `S_Assets/Textures`.
+A terrain holds up to 8 layers.
+A terrain with a custom shader does not show its textures.
 
 ## Grass
 

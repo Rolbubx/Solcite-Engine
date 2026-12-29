@@ -65,8 +65,10 @@ uniform bool uDepthLaid;      // the depth prepass has cut this surface already
 uniform bool uHasSpecular;
 uniform bool uHasNormal;
 uniform sampler2D uDiffuseMap;
+#ifndef TERRAIN_LAYERS
 uniform sampler2D uSpecularMap;
 uniform sampler2D uNormalMap;
+#endif
 
 // reflection probe (a photo of the scene, blurred per roughness level) serving this object
 uniform bool uHasProbe;
@@ -87,8 +89,10 @@ uniform vec3 uEmissive;
 uniform bool uHasMR;
 uniform bool uHasAO;
 uniform bool uHasEmissive;
+#ifndef TERRAIN_LAYERS
 uniform sampler2D uMRMap;        // g = roughness, b = metallic
 uniform sampler2D uAoMap;        // r = occlusion
+#endif
 uniform sampler2D uEmissiveMap;
 
 
@@ -313,6 +317,49 @@ vec3 tangentNormal(sampler2D map, vec2 uv)
 
 //@USER_DECLARATIONS@
 
+#ifdef TERRAIN_LAYERS
+// ---- a terrain's painted textures (Core/Terrain.Layers.cs) ----------------------------------------
+uniform sampler2DArray uTerrainWeights;   // one texel per grid point, four layers to a slice
+uniform sampler2DArray uTerrainImages;    // one slice per layer
+uniform int uTerrainLayerCount;
+uniform vec2 uTerrainSize;
+uniform float uTerrainCells;
+uniform float uTerrainTiling[8];          // copies per metre
+
+// The ground colour here: the painted colour, covered by the textures as much as their weights say. Laid flat on the
+// world, and from the sides where the ground is steep, so that cliffs are not stretched.
+vec3 terrainColor(vec3 paint)
+{
+    vec2 at = (fs.localPos.xz / uTerrainSize + 0.5) * uTerrainCells;
+    vec2 uv = (at + 0.5) / (uTerrainCells + 1.0);
+    vec4 first = texture(uTerrainWeights, vec3(uv, 0.0)), second = texture(uTerrainWeights, vec3(uv, 1.0));
+
+    vec3 side = pow(abs(normalize(fs.normal)), vec3(8.0));
+    side /= side.x + side.y + side.z;
+    float bias = exp2(uMipBias);
+    vec3 p = fs.worldPos, dx = SURFACE_POSITION_X * bias, dy = SURFACE_POSITION_Y * bias;
+
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int i = 0; i < uTerrainLayerCount; ++i)
+    {
+        float w = i < 4 ? first[i] : second[i - 4];
+        if (w <= 0.002) continue;
+        float tiling = uTerrainTiling[i], layer = float(i);
+        vec3 texel = vec3(0.0);
+        if (side.y > 0.02) texel += side.y * textureGrad(uTerrainImages, vec3(p.xz * tiling, layer), dx.xz * tiling, dy.xz * tiling).rgb;
+        if (side.x > 0.02) texel += side.x * textureGrad(uTerrainImages, vec3(p.zy * tiling, layer), dx.zy * tiling, dy.zy * tiling).rgb;
+        if (side.z > 0.02) texel += side.z * textureGrad(uTerrainImages, vec3(p.xy * tiling, layer), dx.xy * tiling, dy.xy * tiling).rgb;
+        sum += w * texel / (step(0.02, side.x) * side.x + step(0.02, side.y) * side.y + step(0.02, side.z) * side.z);
+        total += w;
+    }
+    // Broad light and dark patches, so that the repeats do not show from far away
+    sum *= 0.86 + 0.28 * valueNoise(p.xz * 0.11);
+    // Rounding can make the weights add up to a little over 1
+    return total > 1.0 ? sum / total : paint * (1.0 - total) + sum;
+}
+#endif
+
 #include "gi_probes.glsl"
 #include "gi_detail.glsl"
 
@@ -321,7 +368,11 @@ void main()
 #ifdef SOFTWARE_RASTER
     if (!softwareSurface()) discard;
 #endif
+#ifdef TERRAIN_LAYERS
+    vec4 base = uColor * vec4(terrainColor(fs.color.rgb), fs.color.a);
+#else
     vec4 base = vec4(uColor.rgb, uColor.a) * vec4(fs.color.rgb, fs.color.a);
+#endif
     if (uHasDiffuse)
     {
         vec4 texel = SURFACE_TEXTURE(uDiffuseMap, fs.uv);
@@ -356,6 +407,7 @@ void main()
     vec3 albedo = base.rgb;
     vec3 n = normalize(fs.normal);
     if (!SURFACE_FRONT) n = -n;
+#ifndef TERRAIN_LAYERS
     if (uHasNormal)
     {
         vec3 t = normalize(fs.tangent - n * dot(n, fs.tangent));
@@ -363,9 +415,14 @@ void main()
         vec3 tn = tangentNormal(uNormalMap, fs.uv);
         n = normalize(mat3(t, b, n) * tn);
     }
+#endif
 
     vec3 v = normalize(uViewPos - fs.worldPos);
+#ifdef TERRAIN_LAYERS
+    vec3 specColor = vec3(uSpecularStrength);
+#else
     vec3 specColor = (uHasSpecular ? SURFACE_TEXTURE(uSpecularMap, fs.uv).rgb : vec3(1.0)) * uSpecularStrength;
+#endif
 
     // Custom shaders (.shader files) fill these in; the plain lit shader leaves them at their defaults
     vec3 userEmission = vec3(0.0);
@@ -528,7 +585,11 @@ void main()
     bool foliage = uHasDiffuse && textureLod(uDiffuseMap, vec2(0.5), 16.0).a < 0.9;
 
     // PBR inputs: metallic and roughness (scaled by the glTF map), reflectance at normal incidence, occlusion
+#ifdef TERRAIN_LAYERS
+    vec4 mr = vec4(1.0);
+#else
     vec4 mr = uHasMR ? SURFACE_TEXTURE(uMRMap, fs.uv) : vec4(1.0);
+#endif
     float metallic = uDebugView == 6 ? 0.0 : clamp(uMetallic * mr.b, 0.0, 1.0);
     float rough = clamp(uRoughness * mr.g, 0.0, 1.0);
     if (decalAmount > 0.0 && uDebugView != 6)
@@ -539,7 +600,11 @@ void main()
     }
     rough *= sqrt((userShin + 2.0) / (shin + 2.0));   // wet surfaces get glossier
     rough = clamp(rough, 0.03, 1.0);
+#ifdef TERRAIN_LAYERS
+    float occlusion = 1.0;
+#else
     float occlusion = uHasAO ? SURFACE_TEXTURE(uAoMap, fs.uv).r : 1.0;
+#endif
     vec3 f0 = mix(clamp(specColor * 0.08, 0.0, 0.3), albedo, metallic);
     vec3 diffuseColor = albedo * (1.0 - metallic);
 

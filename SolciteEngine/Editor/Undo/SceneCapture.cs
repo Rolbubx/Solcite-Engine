@@ -227,6 +227,10 @@ public static class SceneCapture
     private static void Terrain(EditState state, Terrain terrain)
     {
         state.Resources.Add(terrain);
+        var layers = System.Text.Json.JsonSerializer.Serialize(terrain.Layers);
+        state.Add(terrain, "layers", layers, v => terrain.SetLayers(System.Text.Json.JsonSerializer.Deserialize<TerrainLayer[]>(v)!));
+        state.Add(terrain, "textures", new EditState.Blob(Convert.ToBase64String(terrain.WeightBytes() ?? Array.Empty<byte>())),
+            v => terrain.ImportWeights(Convert.FromBase64String(v.Text)));
         state.Add(terrain, "heights", new EditState.Blob(terrain.ExportHeights()), v => terrain.Import(v.Text));
         state.Add(terrain, "colors", new EditState.Blob(terrain.ExportColors()), v => terrain.Import(terrain.ExportHeights(), v.Text));
     }
