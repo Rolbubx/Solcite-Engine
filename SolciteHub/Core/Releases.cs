@@ -22,13 +22,71 @@ public sealed class Releases(HubPaths paths)
 {
     internal const string Repository = "Rolbubx/Solcite-Engine";
 
-    public async Task<List<EditorRelease>> ListAsync()
+    internal HttpClient Http { get; init; } = Download.Http;
+
+    /// <summary>The waits before asking again when GitHub does not answer: one per new attempt.</summary>
+    internal IReadOnlyList<TimeSpan> RetryDelays { get; init; } = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)];
+
+    private string ListFile => Path.Combine(paths.HubData, "releases.json");
+
+    /// <summary>
+    /// The releases GitHub lists now, also kept for <see cref="Remembered"/>. A server or network failure is tried again,
+    /// after <paramref name="retrying"/> is told. A refusal (the hourly limit, for one) is not: asking again would not help.
+    /// </summary>
+    public async Task<List<EditorRelease>> ListAsync(Action? retrying = null)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                string json = await RequestListAsync();
+                var releases = Parse(json, Dotnet.Platform);
+                Remember(json);
+                return releases;
+            }
+            catch (Exception e) when (attempt < RetryDelays.Count && IsPassing(e))
+            {
+                retrying?.Invoke();
+                await Task.Delay(RetryDelays[attempt]);
+            }
+        }
+    }
+
+    private async Task<string> RequestListAsync()
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repository}/releases?per_page=100");
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
-        using var response = await Download.Http.SendAsync(request);
+        // The downloads' own timeout is far too long for a list someone is waiting for
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var response = await Http.SendAsync(request, timeout.Token);
         response.EnsureSuccessStatusCode();
-        return Parse(await response.Content.ReadAsStringAsync(), Dotnet.Platform);
+        return await response.Content.ReadAsStringAsync(timeout.Token);
+    }
+
+    private static bool IsPassing(Exception e) =>
+        e is TaskCanceledException or HttpRequestException { StatusCode: null or >= System.Net.HttpStatusCode.InternalServerError };
+
+    private void Remember(string json)
+    {
+        try
+        {
+            Directory.CreateDirectory(paths.HubData);
+            File.WriteAllText(ListFile + ".tmp", json);
+            File.Move(ListFile + ".tmp", ListFile, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the list is shown all the same
+    }
+
+    /// <summary>The last list GitHub gave, and when. Null when there is none, or it cannot be read.</summary>
+    public (List<EditorRelease> Releases, DateTime SavedUtc)? Remembered()
+    {
+        try
+        {
+            if (!File.Exists(ListFile)) return null;
+            return (Parse(File.ReadAllText(ListFile), Dotnet.Platform), File.GetLastWriteTimeUtc(ListFile));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException
+                                      or InvalidOperationException or FormatException) { return null; }
     }
 
     /// <summary>The releases, the newest version first, with their editor and Hub zips for this platform if there are any.</summary>

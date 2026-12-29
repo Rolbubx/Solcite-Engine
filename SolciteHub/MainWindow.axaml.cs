@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private List<EditorInstall> _installs = new();
     private List<ReleaseRow> _available = new();
     private bool _installingDotnet;
+    private bool _loadingReleases;
 
     public MainWindow() : this(HubPaths.ForCurrentUser()) { }
 
@@ -126,19 +127,56 @@ public partial class MainWindow : Window
 
     private async Task LoadReleasesAsync()
     {
-        if (_available.Any(r => r.Busy)) return;
+        // Retries take a while: a click on Refresh meanwhile must not start a second load
+        if (_loadingReleases || _available.Any(r => r.Busy)) return;
+        _loadingReleases = true;
         ReleaseStatus.Text = "Looking for releases on GitHub...";
         ReleaseStatus.IsVisible = true;
         try
         {
-            var releases = await _releases.ListAsync();
-            ShowReleases(releases);
-            ShowHubUpdate(SelfUpdate.IsPackaged ? SelfUpdate.Newer(SelfUpdate.CurrentVersion, releases) : null);
+            var releases = await _releases.ListAsync(() =>
+            {
+                ReleaseStatus.Text = "GitHub is not answering, trying again...";
+                ReleaseStatus.IsVisible = true;
+            });
+            ShowLoadedReleases(releases);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException)
         {
-            ReleaseStatus.Text = $"Could not get the releases: {e.Message}";
+            ShowReleasesError(e);
         }
+        finally
+        {
+            _loadingReleases = false;
+        }
+    }
+
+    private void ShowLoadedReleases(List<EditorRelease> releases)
+    {
+        // An install may have started from the list on screen: replacing its row would lose its progress
+        if (_available.Any(r => r.Busy)) { ReleaseStatus.IsVisible = false; return; }
+        ShowReleases(releases);
+        ShowHubUpdate(SelfUpdate.IsPackaged ? SelfUpdate.Newer(SelfUpdate.CurrentVersion, releases) : null);
+    }
+
+    /// <summary>Without GitHub the last list it gave stays usable, and says how old it is.</summary>
+    internal void ShowReleasesError(Exception error)
+    {
+        string reason = error switch
+        {
+            HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests } =>
+                "GitHub refused the request (too many in the last hour, perhaps)",
+            HttpRequestException { StatusCode: { } status } => $"GitHub is not answering (error {(int)status})",
+            HttpRequestException => "GitHub cannot be reached (check your connection)",
+            TaskCanceledException => "GitHub took too long to answer",
+            _ => "GitHub sent a list the Hub cannot read"
+        };
+        var saved = _releases.Remembered();
+        if (saved is { } last && !_available.Any(r => r.Busy)) ShowLoadedReleases(last.Releases);
+        ReleaseStatus.Text = saved is { } list
+            ? $"{reason}. This is the list from {list.SavedUtc.ToLocalTime():g}. Click Refresh to try again."
+            : $"{reason}. Click Refresh to try again.";
+        ReleaseStatus.IsVisible = true;
     }
 
     /// <summary>The stable versions in sight, the others folded under their type.</summary>
