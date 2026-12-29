@@ -84,6 +84,17 @@ In code: `child.SetParent(parent)`, `light.AttachTo(obj)`, `sound.AttachTo(obj)`
 
 While playing you look through the game camera. **Free view** flies around; **Player view** goes back.
 
+## The Project panel
+
+All your files are in one tree under **Assets**: models, textures, sounds, prefabs, scripts and shaders, in any folder you like.
+
+- **Right-click** an empty spot (or press **+**) to create a folder, a C# or C script, or a shader.
+- **Right-click** a file or a folder to rename or delete it. Deleted files go to `backups/Trash` in the project.
+- **Drag** a file or a folder onto another folder to move it. Scenes keep finding what you moved.
+- **Drop files** from your computer onto the panel to add them to the open folder.
+- Renaming a script, a shader or a prefab updates the objects that use it and saves the scenes.
+- A path written by hand in your own code (`"Assets/Sounds/..."`) is not rewritten: change it after moving the file.
+
 ## The code editor
 
 Double-click a script or a shader in the Project panel to open it in a tab next to **Scene**.

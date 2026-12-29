@@ -20,8 +20,10 @@ public sealed class PrefabLibrary
     public PrefabLibrary(ProjectPaths? paths, ScriptWorkspace scripts)
     {
         _paths = paths;
-        if (paths != null && !Prefab.SearchFolders.Contains(ProjectFolder, StringComparer.OrdinalIgnoreCase))
-            Prefab.SearchFolders.Insert(0, ProjectFolder);
+        // Its Prefabs folder first, then anywhere else in its assets (the Project panel moves them freely)
+        if (paths != null)
+            foreach (var folder in new[] { paths.Assets, paths.Prefabs })
+                if (!Prefab.SearchFolders.Contains(folder, StringComparer.OrdinalIgnoreCase)) Prefab.SearchFolders.Insert(0, folder);
 
         // Prefabs get the live-compiled version of their scripts (the same classes the Inspector attaches).
         var fallback = Prefab.ScriptTypeResolver;
@@ -73,7 +75,11 @@ public sealed class PrefabLibrary
             foreach (var folder in folders)
             {
                 Directory.CreateDirectory(folder);
-                File.WriteAllText(Path.Combine(folder, name + Prefab.Extension), json);
+                // One that was moved to another folder of the assets is replaced where it is
+                string file = Path.Combine(folder, name + Prefab.Extension);
+                if (_paths != null && folder == ProjectFolder && !File.Exists(file) && Directory.Exists(_paths.Assets))
+                    file = Directory.EnumerateFiles(_paths.Assets, name + Prefab.Extension, SearchOption.AllDirectories).FirstOrDefault() ?? file;
+                File.WriteAllText(file, json);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -199,14 +205,14 @@ public sealed class PrefabLibrary
     /// </summary>
     private string? ModelPath(Model model)
     {
-        string source = model.SourcePath!;
+        string source = AssetMoves.Follow(model.SourcePath!);
         if (GamePath(source) is { } known) return known;
 
         string folder = Path.GetFileNameWithoutExtension(source);
         string modelDirectory = Path.GetDirectoryName(source)!;
         try
         {
-            foreach (var file in model.SourceFiles.Append(source).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var file in model.SourceFiles.Select(AssetMoves.Follow).Append(source).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 string inside = Path.GetRelativePath(modelDirectory, file);
                 if (inside.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(inside)) inside = Path.GetFileName(file);
@@ -225,7 +231,7 @@ public sealed class PrefabLibrary
     private string? AssetPath(string? file, string category)
     {
         if (string.IsNullOrEmpty(file)) return null;
-        string full = Path.IsPathRooted(file) ? file : ModelCache.ResolvePath(file);
+        string full = ModelCache.ResolvePath(file);
         if (!File.Exists(full)) return null;
         if (GamePath(full) is { } known) return known;
 

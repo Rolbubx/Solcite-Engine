@@ -458,6 +458,7 @@ public sealed class GameExporter
             engineDirectory = @"..\..\";
         }
         return ProjectFile.Replace("{SKYBOX}", Relative(_paths.Skybox)).Replace("{PREFABS}", Relative(_paths.Prefabs))
+            .Replace("{ASSETS}", Relative(_paths.Assets))
             .Replace("{ENGINEDIR}", engineDirectory).Replace("{ENGINE}", engineProject).Replace("{CUSTOMSHADERS}", customShaders)
             .Replace("{CSCRIPTS}", CScriptItems())
             .Replace("{PUBLISH}", PublishProperties(build.Compilation, build.IsOptimized, build.Kind))
@@ -572,6 +573,7 @@ public sealed class GameExporter
                 {CUSTOMSHADERS}
                 <None Include="{SKYBOX}\**\*.*" Exclude="{SKYBOX}\**\*.reference" CopyToOutputDirectory="PreserveNewest" Link="Assets\Skybox\%(RecursiveDir)%(Filename)%(Extension)" />
                 <None Include="{PREFABS}\**\*.*" Exclude="{PREFABS}\**\*.reference" CopyToOutputDirectory="PreserveNewest" Link="Prefabs\%(RecursiveDir)%(Filename)%(Extension)" />
+                <None Include="{ASSETS}\**\*.prefab" Exclude="{PREFABS}\**\*.prefab" CopyToOutputDirectory="PreserveNewest" Link="Prefabs\%(Filename)%(Extension)" />
             </ItemGroup>
 
         </Project>

@@ -399,6 +399,12 @@ public sealed partial class Gui
     /// <summary>True if the mouse is over the most recently drawn item.</summary>
     public bool IsLastItemHovered => IsHovered(_lastItemRect);
 
+    /// <summary>True on the frame the right button is let go over the most recently drawn item: open its menu.</summary>
+    public bool LastItemRightClicked => IsHovered(_lastItemRect) && Input.MouseReleased[1];
+
+    /// <summary>The same anywhere in the window being drawn, on an item or not.</summary>
+    public bool WindowRightClicked => _window != null && _hoveredWindow == _window.Id && Input.MouseReleased[1];
+
     /// <summary>The screen rectangle of the most recently drawn item.</summary>
     public UiRect LastItemRect => _lastItemRect;
 }

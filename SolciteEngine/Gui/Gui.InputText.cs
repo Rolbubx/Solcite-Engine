@@ -60,8 +60,21 @@ public sealed partial class Gui
         return changed;
     }
 
+    private int _focusRequest;
+
+    /// <summary>Gives the keyboard to the text box <paramref name="id"/> (drawn next, in the same window), with its text selected.</summary>
+    public void FocusTextInput(string id) => _focusRequest = GetId(id);
+
     private bool TextEditCore(int id, UiRect rect, string shown, bool numeric, string? hint, out string result)
     {
+        if (_focusRequest == id)
+        {
+            _focusRequest = 0;
+            StartEditing(id, shown, true);
+            _anchor = 0;
+            _caret = _edit.Length;
+            _caretBlinkStart = Time;
+        }
         bool focused = _focusId == id;
         bool hovered = IsHovered(rect) && (_activeId == 0 || _activeId == id);
         var font = Fonts.Get(Theme.FontSize);

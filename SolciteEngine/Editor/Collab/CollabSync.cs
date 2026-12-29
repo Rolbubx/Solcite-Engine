@@ -709,7 +709,7 @@ internal sealed class CollabSync
     private string? AssetRef(string? file)
     {
         if (string.IsNullOrEmpty(file) || _paths == null) return null;
-        string full = Path.IsPathRooted(file) ? file : ModelCache.ResolvePath(file);
+        string full = ModelCache.ResolvePath(file);
         return File.Exists(full) ? _paths.ToProjectRelative(full) : null;
     }
 

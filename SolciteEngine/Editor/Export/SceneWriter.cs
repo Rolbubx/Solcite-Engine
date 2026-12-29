@@ -356,8 +356,9 @@ public static class SceneWriter
                 Path.Combine(AppContext.BaseDirectory, "Shaders", "Custom"),
                 Path.Combine(AppContext.BaseDirectory, "Assets", "Game", "Shaders"),
             }
-            .Select(folder => Path.Combine(folder, name + ShaderLibrary.Extension))
-            .FirstOrDefault(File.Exists);
+            .Where(Directory.Exists)
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*" + ShaderLibrary.Extension, SearchOption.AllDirectories))
+            .FirstOrDefault(f => string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase));
         return file != null && context.Assets.ShipFile(file, "Shaders") != null;
     }
 

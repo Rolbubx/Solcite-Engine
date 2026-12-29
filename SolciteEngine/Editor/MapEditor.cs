@@ -540,6 +540,8 @@ public sealed partial class MapEditor : IDisposable
     /// <summary>Model files dropped onto the window from the file manager.</summary>
     public void OnFileDrop(string[] files)
     {
+        if (DropIntoProject(files)) return;   // let go over the Project panel: into the folder shown
+
         MarkEdited();
         var at = _window.GetMouseWorldPosition();
         int offset = 0;
@@ -597,13 +599,15 @@ public sealed partial class MapEditor : IDisposable
     private void ImportSound(string file, Vector3 at)
     {
         string fileName = Path.GetFileName(file);
-        string relative = "Assets/Sounds/" + fileName;
+        // A sound that is already in the project stays where it is, whatever its folder
+        string? inProject = Paths?.ToProjectRelative(file) is { } known && known.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) ? known : null;
+        string relative = inProject ?? "Assets/Sounds/" + fileName;
         try
         {
             // Into the project (kept) and the build output (so it plays right now, before the next build)
             foreach (var folder in new[] { Paths?.Sounds, Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds") })
             {
-                if (folder == null) continue;
+                if (folder == null || inProject != null) continue;
                 string target = Path.Combine(folder, fileName);
                 if (string.Equals(Path.GetFullPath(file), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);

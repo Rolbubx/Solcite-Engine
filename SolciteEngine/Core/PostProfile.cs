@@ -109,7 +109,7 @@ public sealed class ScreenShaderUse
     public ScreenShaderUse(string name) => Name = name;
 
     /// <summary>The shader's name (its file name without .shader).</summary>
-    public string Name { get; }
+    public string Name { get; internal set; }
 
     public bool Enabled { get; set; } = true;
 

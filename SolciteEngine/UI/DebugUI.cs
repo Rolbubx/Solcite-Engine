@@ -661,7 +661,7 @@ public sealed class DebugUI : IDisposable
         _skyShaderChoice = Math.Max(0, names.FindIndex(n => skybox.CustomShader != null && string.Equals(n, skybox.CustomShader.Name, StringComparison.OrdinalIgnoreCase)));
         if (g.Combo("Shader", ref _skyShaderChoice, names))
             skybox.CustomShader = _skyShaderChoice <= 0 ? null : new ScreenShaderUse(names[_skyShaderChoice]);
-        if (names.Count == 1) g.TextWrapped("No sky shaders yet: Project > Shaders > New sky shader.", dim: true);
+        if (names.Count == 1) g.TextWrapped("No sky shaders yet: right-click in the Project panel > Sky shader.", dim: true);
 
         if (skybox.CustomShader is { } use)
         {
@@ -857,7 +857,7 @@ public sealed class DebugUI : IDisposable
         var library = _window.Renderer.Custom;
         g.SeparatorText("Screen shaders");
         if (volume.ScreenShaders.Count == 0)
-            g.TextWrapped("Shaders for the whole picture, run after the effects below: PS1, CRT, or your own (Project > Shaders > New screen shader).", dim: true);
+            g.TextWrapped("Shaders for the whole picture, run after the effects below: PS1, CRT, or your own (right-click in the Project panel > Screen shader).", dim: true);
 
         for (int i = 0; i < volume.ScreenShaders.Count; i++)
         {

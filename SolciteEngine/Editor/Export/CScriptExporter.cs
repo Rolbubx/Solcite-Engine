@@ -13,7 +13,7 @@ internal static class CScriptExporter
     public const string LibraryFolder = "c-scripts";
 
     public static IReadOnlyList<string> Files(ProjectPaths project) =>
-        project.ScriptFolders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder))
+        project.ScriptFolders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
             .Where(ScriptWorkspace.IsC).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>The C# class of the script in a built game. Its parameters are read from the C file.</summary>

@@ -2,7 +2,7 @@
 
 ## Your first script
 
-A script is a C# class that inherits `Script`. Create it in **Project > Scripts**, then add it to an object with
+A script is a C# class that inherits `Script`. Create it with a right-click in the **Project** panel > **C# script**, then add it to an object with
 **Add script** in the Inspector.
 
 ```csharp

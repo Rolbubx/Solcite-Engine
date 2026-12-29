@@ -136,6 +136,11 @@ public static class PlayerExporter
         CopyFolder(project.CustomShaders, Path.Combine(output, "Shaders", "Custom"), cancel, IsReference);
         CopyFolder(project.Skybox, Path.Combine(output, "Assets", "Skybox"), cancel, IsReference);
         CopyFolder(project.Prefabs, Path.Combine(output, "Prefabs"), cancel, IsReference);
+        foreach (var prefab in PrefabsElsewhere(project))
+        {
+            Directory.CreateDirectory(Path.Combine(output, "Prefabs"));
+            File.Copy(prefab, Path.Combine(output, "Prefabs", Path.GetFileName(prefab)), overwrite: true);
+        }
 
         if (windows)
         {
@@ -145,6 +150,15 @@ public static class PlayerExporter
         else if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(exe, File.GetUnixFileMode(exe) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
         else print($"On Linux, make the game executable before starting it: chmod +x \"{Path.GetFileName(exe)}\"");
         print($"Exported to {output}");
+    }
+
+    /// <summary>The prefabs that were put in other folders of the assets than Prefabs.</summary>
+    private static IEnumerable<string> PrefabsElsewhere(ProjectPaths project)
+    {
+        if (!Directory.Exists(project.Assets)) return Array.Empty<string>();
+        string home = Path.GetFullPath(project.Prefabs) + Path.DirectorySeparatorChar;
+        return Directory.EnumerateFiles(project.Assets, "*" + SolciteEngine.Core.Prefab.Extension, SearchOption.AllDirectories)
+            .Where(f => !Path.GetFullPath(f).StartsWith(home, StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool IsReference(string name) => name.EndsWith(".reference", StringComparison.OrdinalIgnoreCase);

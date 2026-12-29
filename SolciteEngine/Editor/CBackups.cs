@@ -48,6 +48,14 @@ internal static class CBackups
     public static List<(DateTime Time, string File)> Versions(ProjectPaths? project, string file) =>
         project == null || !Covers(file) ? new() : All(Folder(project, file));
 
+    /// <summary>The versions of a file follow it when it is moved or renamed.</summary>
+    public static void Moved(ProjectPaths project, string from, string to)
+    {
+        if (!Covers(from)) return;
+        string old = Folder(project, from), now = Folder(project, to);
+        if (Directory.Exists(old) && !Directory.Exists(now)) Directory.Move(old, now);
+    }
+
     // By its place in the project: two scenes may each have a "common.h"
     private static string Folder(ProjectPaths project, string file)
     {

@@ -65,7 +65,7 @@ Effects after tone mapping (LDR):
 ## Custom shaders
 
 A `.shader` file in `Shaders/Custom` changes how a surface looks. Lighting, shadows, fog and rain keep working.
-Create one with **Project > Shaders > New shader**, then pick it in the Inspector or with `Self.SetShader("Name")`.
+Create one with a right-click in the **Project** panel > **Shader (objects)**, then pick it in the Inspector or with `Self.SetShader("Name")`.
 Files reload when saved.
 
 ```glsl

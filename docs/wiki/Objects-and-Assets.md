@@ -70,7 +70,7 @@ Separate roughness-only or metalness-only images (FBX/OBJ) are not read yet.
 A prefab is a saved object with its children, material, shader, tag, collision and scripts.
 
 - **Make one**: select an object, type a name in the Inspector's **Prefab** section, press **Save as prefab**.
-- **Place copies**: in **Project > Prefabs**, click one or drag it into the view.
+- **Place copies**: in the **Project** panel, click one or drag it into the view.
 - **Edit all copies**: change one, then **Apply**. Each keeps its name, place and rotation.
 - **Revert** drops a copy's changes. **Unlink** detaches it.
 

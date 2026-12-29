@@ -77,7 +77,7 @@ public sealed class ScriptWorkspace : IDisposable
             _watcher = new FileSystemWatcher(_paths.IsLegacy ? _paths.Scripts : _paths.Scenes, "*.cs")
             {
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
-                IncludeSubdirectories = !_paths.IsLegacy,
+                IncludeSubdirectories = true,
                 EnableRaisingEvents = true,
             };
             _watcher.Filters.Add("*.c");
@@ -129,11 +129,11 @@ public sealed class ScriptWorkspace : IDisposable
     public IEnumerable<string> Files =>
         _paths == null
             ? Enumerable.Empty<string>()
-            : _paths.ScriptFolders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs").Concat(CFilesIn(folder)))
+            : _paths.ScriptFolders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories).Concat(CFilesIn(folder)))
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
 
     // "*.c" alone would also give ".cs" files on Windows, where a pattern matches longer extensions
-    private static IEnumerable<string> CFilesIn(string folder) => Directory.EnumerateFiles(folder, "*.c").Where(IsC);
+    private static IEnumerable<string> CFilesIn(string folder) => Directory.EnumerateFiles(folder, "*.c", SearchOption.AllDirectories).Where(IsC);
 
     internal static bool IsC(string file) => file.EndsWith(".c", StringComparison.OrdinalIgnoreCase);
 
@@ -230,7 +230,7 @@ public sealed class ScriptWorkspace : IDisposable
     {
         if (_paths == null) return;
         foreach (var folder in _paths.ScriptFolders.Where(Directory.Exists))
-            foreach (var file in Directory.EnumerateFiles(folder).Where(CBackups.Covers))
+            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(CBackups.Covers))
                 CBackups.Keep(_paths, file);
     }
 
@@ -280,7 +280,7 @@ public sealed class ScriptWorkspace : IDisposable
     }
 
     /// <summary>Creates Scripts/&lt;name&gt;.cs from the template. Returns the new path or null (with a reason).</summary>
-    public string? CreateScript(string name, out string error)
+    public string? CreateScript(string name, out string error, string subfolder = "")
     {
         error = "";
         string extension = ".cs";
@@ -290,6 +290,7 @@ public sealed class ScriptWorkspace : IDisposable
         if (name.Length == 0 || char.IsDigit(name[0])) { error = "Use a name that starts with a letter."; return null; }
 
         string folder = SceneFolder?.Invoke() is { } scene ? _paths.ScriptsOf(scene) : _paths.Scripts;
+        folder = Path.GetFullPath(Path.Combine(folder, subfolder));
         string file = Path.Combine(folder, name + extension);
         // One class per name, whatever the language
         if (Files.FirstOrDefault(f => string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase)) is { } taken)

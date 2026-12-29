@@ -19,7 +19,7 @@ Press **Play**. Move with **WASD** or the arrows, run with **Shift**, jump with 
 
 ## 3. Add the game rules
 
-In the bottom panel, open **Project > Scripts**, type the name `Rules` and press **New script**.
+In the bottom panel, open **Project**, right-click an empty spot, choose **C# script** and name it `Rules`.
 Replace its content with this:
 
 ```csharp

@@ -957,7 +957,7 @@ public sealed partial class MapEditor
             g.PopId();
         }
 
-        if (Scripts.Types.Count == 0) g.TextDim("No project scripts compiled yet (Project > Scripts, or the Console for errors).");
+        if (Scripts.Types.Count == 0) g.TextDim("No project scripts compiled yet (right-click in the Project panel, or the Console for errors).");
 
         var addable = Scripts.AllTypes.ToList();
         var names = addable.Select(t => t.Name).ToList();
@@ -1024,7 +1024,7 @@ public sealed partial class MapEditor
             if (string.Equals(clean, obj.PrefabName, StringComparison.OrdinalIgnoreCase)) ApplyToPrefab(obj, clean);
             else SaveAsPrefab(obj, clean);
         }
-        g.Tooltip("Save this object, its children and scripts as Prefabs/<name>.prefab, to place copies from Project > Prefabs\nor spawn them from scripts with Game.SpawnPrefab(\"name\", position).");
+        g.Tooltip("Save this object, its children and scripts as Prefabs/<name>.prefab, to place copies from the Project panel\nor spawn them from scripts with Game.SpawnPrefab(\"name\", position).");
         if (replaces) g.TextStatus($"A prefab called '{clean}' exists: it will be replaced.", true);
     }
 

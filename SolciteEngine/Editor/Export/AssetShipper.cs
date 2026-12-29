@@ -35,7 +35,7 @@ public sealed class AssetShipper
     /// <summary>Ships a model file and every file it needs (textures, .bin, materials). Returns the path the game loads it from, or null.</summary>
     public string? ShipModel(Model model)
     {
-        string source = model.SourcePath!;
+        string source = AssetMoves.Follow(model.SourcePath!);
         if (_shipped.TryGetValue(source, out var known)) return known;
 
         try
@@ -51,7 +51,7 @@ public sealed class AssetShipper
 
             string modelDirectory = Path.GetDirectoryName(source)!;
             string target = Path.Combine(_assetsRoot, "Models", folder);
-            foreach (var file in model.SourceFiles)
+            foreach (var file in model.SourceFiles.Select(AssetMoves.Follow))
             {
                 string inside = Path.GetRelativePath(modelDirectory, file);
                 if (inside.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(inside))
@@ -72,7 +72,7 @@ public sealed class AssetShipper
     /// <summary>Ships one file into <c>Assets/&lt;category&gt;</c> (a sound, a texture, a UI image). Returns the game path, or null if it cannot be read.</summary>
     public string? ShipFile(string file, string category)
     {
-        string full = Path.IsPathRooted(file) ? file : ModelCache.ResolvePath(file);
+        string full = ModelCache.ResolvePath(file);
         if (!File.Exists(full)) return null;
         if (_shipped.TryGetValue(full, out var known)) return known;
 

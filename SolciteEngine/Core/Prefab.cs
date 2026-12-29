@@ -38,14 +38,16 @@ public static class Prefab
     /// <summary>The names of every prefab found in <see cref="SearchFolders"/>.</summary>
     public static IEnumerable<string> Names =>
         SearchFolders.Where(Directory.Exists)
-            .SelectMany(folder => Directory.EnumerateFiles(folder, "*" + Extension))
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*" + Extension, SearchOption.AllDirectories))
             .Select(Path.GetFileNameWithoutExtension)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)!;
 
     /// <summary>The prefab's file, or null if there is none.</summary>
     public static string? FindFile(string name) =>
-        SearchFolders.Select(folder => Path.Combine(folder, name + Extension)).FirstOrDefault(File.Exists);
+        SearchFolders.Select(folder => Path.Combine(folder, name + Extension)).FirstOrDefault(File.Exists)
+        ?? SearchFolders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*" + Extension, SearchOption.AllDirectories))
+            .FirstOrDefault(f => string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase));
 
     public static bool Exists(string name) => FindFile(name) != null;
 

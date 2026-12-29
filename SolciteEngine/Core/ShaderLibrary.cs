@@ -159,7 +159,7 @@ public sealed class ShaderLibrary : IDisposable
         foreach (var directory in _searchDirectories)
         {
             if (!Directory.Exists(directory)) continue;
-            foreach (var file in Directory.EnumerateFiles(directory, "*" + Extension))
+            foreach (var file in Directory.EnumerateFiles(directory, "*" + Extension, SearchOption.AllDirectories))
             {
                 string name = Path.GetFileNameWithoutExtension(file);
                 if (!seen.Add(name)) continue;   // an earlier folder wins

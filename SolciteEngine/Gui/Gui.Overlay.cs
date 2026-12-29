@@ -53,7 +53,7 @@ public sealed partial class Gui
     public void Tooltip(string text)
     {
         var rect = _lastItemRect;
-        if (_window == null || !IsHovered(rect) || IsDragging || _dragPayload != null)
+        if (_window == null || !IsHovered(rect) || IsDragging || _dragPayload != null || (_popupId != 0 && _window.Id != PopupWindowId))
         {
             if (_tipKey == HashCode.Combine(rect.X, rect.Y, rect.Width)) _tipKey = 0;
             return;

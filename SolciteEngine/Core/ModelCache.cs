@@ -83,7 +83,7 @@ public static class ModelCache
     /// <summary>Relative paths are resolved against the open project, then against the executable folder, where assets are copied.</summary>
     public static string ResolvePath(string path)
     {
-        if (Path.IsPathRooted(path)) return path;
+        if (Path.IsPathRooted(path)) return AssetMoves.Follow(path);
         // A shipped game keeps its assets in Assets.pak: a file in it is unpacked when first asked for.
         if (Pack != null && Pack.Contains(path) && Pack.Extract(path) is { } unpacked) return unpacked;
         if (ProjectRoot != null)
@@ -94,6 +94,7 @@ public static class ModelCache
                 normalized.StartsWith(game, StringComparison.OrdinalIgnoreCase) && ProjectGameAssets != null ? Path.Combine(ProjectGameAssets, normalized[game.Length..])
                 : normalized.StartsWith(assets, StringComparison.OrdinalIgnoreCase) && ProjectAssets != null ? Path.Combine(ProjectAssets, normalized[assets.Length..])
                 : Path.Combine(ProjectRoot, normalized);
+            inProject = AssetMoves.Follow(inProject);
             if (File.Exists(inProject) || Directory.Exists(inProject)) return Path.GetFullPath(inProject);
         }
         return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, path));
