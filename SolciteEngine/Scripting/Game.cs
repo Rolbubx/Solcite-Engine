@@ -189,6 +189,53 @@ public sealed class Game
         }
     }
 
+    // ---- display ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// True when the game covers the whole screen. In the editor the value is kept but the editor's window does not
+    /// change: try it in the built game.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// if (Game.WasKeyPressed(Keys.F11)) Game.Fullscreen = !Game.Fullscreen;
+    /// </code>
+    /// </example>
+    public bool Fullscreen
+    {
+        get => _window.Fullscreen;
+        set => _window.Fullscreen = value;
+    }
+
+    /// <summary>
+    /// The size of the game's picture, in a window or in full screen. In full screen the screen takes the closest mode
+    /// it has. Built game only, like <see cref="Fullscreen"/>.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// Game.SetResolution(1920, 1080);
+    /// </code>
+    /// </example>
+    public void SetResolution(int width, int height) => _window.SetResolution(width, height);
+
+    /// <summary>The width of the game's picture, in pixels.</summary>
+    public int ResolutionWidth => _window.Resolution.X;
+
+    /// <summary>The height of the game's picture, in pixels.</summary>
+    public int ResolutionHeight => _window.Resolution.Y;
+
+    /// <summary>The sizes the player's screen can show, smallest first: what a resolution menu lists.</summary>
+    public IReadOnlyList<Vector2i> ScreenResolutions => _window.ScreenResolutions;
+
+    /// <summary>
+    /// True: each frame waits for the screen (no tearing). False: as many frames as the computer can draw. Restored
+    /// when the editor stops playing.
+    /// </summary>
+    public bool VSync
+    {
+        get => _window.VSyncOn;
+        set => _window.VSyncOn = value;
+    }
+
     /// <summary>
     /// True (the default) lets WASD/QE fly the camera. Set it to false when your scripts use those keys or move the
     /// camera themselves. Restored when the editor stops playing.
@@ -545,6 +592,7 @@ public sealed class Game
         if (_freeCameraBefore is { } free) _window.FreeCamera = free;
         _freeCameraBefore = null;
         CursorLocked = false;
+        _window.ResetDisplay();
         _window.Gamepads.Silence();
     }
 }

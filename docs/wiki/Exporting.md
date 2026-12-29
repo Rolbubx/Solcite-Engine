@@ -16,6 +16,7 @@ them too.
 | Assets | `Loose files` (default); `Compressed pack, fast` or `smallest` (one `Assets.pak`) |
 | Executable name | also the title of the game's window; empty keeps `GeneratedGame`, with the project's name as the title |
 | Icon | a png, jpg or ico, used for the Windows exe and the game window |
+| Display | full screen or window, resolution, VSync: how the game starts |
 | Splash screen | the engine's, your own picture, or none |
 
 With a pack, the game unpacks files into a cache on the player's machine as they are needed.

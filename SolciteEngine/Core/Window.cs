@@ -15,7 +15,7 @@ namespace SolciteEngine.Core;
 /// Application window: owns the scene, camera, renderer and UI, and runs the update/render loop.
 /// F1 toggles mouse capture, F3 shows the debug overlay, F5 reloads shaders. Hold right mouse to look around.
 /// </summary>
-public sealed class Window : GameWindow
+public sealed partial class Window : GameWindow
 {
     private readonly GLDebugger _glDebugger = new();
     private readonly int _maxFrames;
@@ -138,6 +138,7 @@ public sealed class Window : GameWindow
         })
     {
         GL.LoadBindings(new GLFWBindingsContext());
+        _defaultSize = new Vector2i(width, height);
         _maxFrames = maxFrames;
         Game = new Scripting.Game(this);
         Scenes = new SceneManager(this);
@@ -163,7 +164,8 @@ public sealed class Window : GameWindow
 #endif
         Log.Info($"OpenGL {GL.GetString(StringName.Version)} | {GL.GetString(StringName.Renderer)}");
 
-        VSync = UncappedFps ? VSyncMode.Off : VSyncMode.On;
+        VSync = UncappedFps || !StartWithVSync ? VSyncMode.Off : VSyncMode.On;
+        ApplyDisplay();   // the build's full screen and resolution, before anything is drawn
         MountAssetPack();   // before anything loads an asset (the splash picture, the icon...)
         LoadWindowIcon();
 
@@ -453,6 +455,7 @@ public sealed class Window : GameWindow
         Scene.Update(gameDt);
         Editor?.Update(dt);
         Scenes.ProcessPending();
+        if (_displayDirty) ApplyDisplay();   // once, whatever the scripts changed this frame
         UpdateMs = Smoothed(UpdateMs, started, System.Diagnostics.Stopwatch.GetTimestamp());
     }
 

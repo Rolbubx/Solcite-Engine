@@ -186,6 +186,7 @@ public sealed class BuildHelper : IDisposable
         DrawPlatform(g, ref changed);
         DrawAssets(g, ref changed);
         DrawExecutable(g, ref changed);
+        DrawDisplay(g, ref changed);
         DrawSplashScreen(g, ref changed);
         if (changed) _settings.Save(_project);
     }
@@ -288,6 +289,40 @@ public sealed class BuildHelper : IDisposable
         }
         DrawPicture(g, _iconPreview, _settings.ResolveIcon(_project), 72f, out _iconBox);
         g.TextWrapped("The Windows exe's icon and the game window's icon. Drop a picture onto the frame above (square, 256 x 256 or more is best).", dim: true);
+    }
+
+    private static readonly (int Width, int Height)[] Sizes = { (0, 0), (1280, 720), (1366, 768), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160) };
+
+    private void DrawDisplay(Gui.Gui g, ref bool changed)
+    {
+        g.SeparatorText("Display");
+        bool fullscreen = _settings.Fullscreen;
+        if (g.Checkbox("Start in full screen", ref fullscreen))
+        {
+            _settings.Fullscreen = fullscreen;
+            changed = true;
+        }
+
+        // A size typed into build.json that is not in the list stays, shown as its own entry
+        var sizes = Sizes.ToList();
+        var current = (_settings.Width, _settings.Height);
+        if (!sizes.Contains(current)) sizes.Add(current);
+        var names = sizes.Select(s => s.Width > 0 && s.Height > 0 ? $"{s.Width} x {s.Height}"
+            : fullscreen ? "The screen's own" : "1280 x 720 (default)").ToArray();
+        int size = sizes.IndexOf(current);
+        if (g.Combo("Resolution", ref size, names))
+        {
+            (_settings.Width, _settings.Height) = sizes[size];
+            changed = true;
+        }
+
+        bool vsync = _settings.VSync;
+        if (g.Checkbox("VSync", ref vsync))
+        {
+            _settings.VSync = vsync;
+            changed = true;
+        }
+        g.TextWrapped("How the game starts. A script can change them: Game.Fullscreen, Game.SetResolution(width, height), Game.VSync.", dim: true);
     }
 
     private void DrawSplashScreen(Gui.Gui g, ref bool changed)

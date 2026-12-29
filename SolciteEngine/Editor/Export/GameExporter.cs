@@ -193,7 +193,7 @@ public sealed class GameExporter
 
         var utf8 = new UTF8Encoding(false);
         WriteCScripts(folder, build, warnings);
-        File.WriteAllText(Path.Combine(folder, "Game.cs"), EntryPoint(_paths.Name, build.WindowTitle(_paths.Name), build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build.PackPrefetch), utf8);
+        File.WriteAllText(Path.Combine(folder, "Game.cs"), EntryPoint(_paths.Name, build.WindowTitle(_paths.Name), build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build), utf8);
         File.WriteAllText(Path.Combine(folder, "GeneratedGame.csproj"), ProjectFileFor(build, iconFile), utf8);
     }
 
@@ -338,14 +338,17 @@ public sealed class GameExporter
         SceneWriter.Data(context, SceneFile.Folder, name, path => File.WriteAllText(path, SceneWriter.ToText(data), new UTF8Encoding(false)));
 
     /// <summary>Game.cs. There is nothing of the levels in it, so a change to a script never stops it from compiling.</summary>
-    private static string EntryPoint(string gameName, string title, SplashMode splash, string? splashImage, string? icon, bool prefetch) =>
+    private static string EntryPoint(string gameName, string title, SplashMode splash, string? splashImage, string? icon, BuildSettings build) =>
         GameCode.Replace("\r\n", "\n")
             .Replace("{GAME}", Str(gameName))
             .Replace("{TITLE}", Str(title))
             .Replace("{SPLASH}", splash.ToString())
             .Replace("{SPLASHIMAGE}", splash == SplashMode.Image && splashImage != null ? $"window.Splash.ImagePath = {Str(splashImage)};" : "// the default picture")
             .Replace("{ICON}", icon != null ? $"window.IconPath = {Str(icon)};" : "// no icon")
-            .Replace("{PREFETCH}", prefetch ? "true" : "false");
+            .Replace("{PREFETCH}", build.PackPrefetch ? "true" : "false")
+            .Replace("{FULLSCREEN}", build.Fullscreen ? "true" : "false")
+            .Replace("{RESOLUTION}", build.Width > 0 && build.Height > 0 ? $"window.SetResolution({build.Width}, {build.Height});" : "// the default size")
+            .Replace("{VSYNC}", build.VSync ? "true" : "false");
 
     private static string Str(string s) => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(s, quote: true);
 
@@ -371,6 +374,9 @@ public sealed class GameExporter
                     {SPLASHIMAGE}
                     {ICON}
                     window.PackPrefetch = {PREFETCH};   // with an Assets.pak: unpack in the background
+                    window.Fullscreen = {FULLSCREEN};
+                    {RESOLUTION}
+                    window.StartWithVSync = {VSYNC};
         #if !DEBUG
                     window.DebugTools = false;   // no debug window (F2) for the players
         #endif

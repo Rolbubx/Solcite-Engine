@@ -16,7 +16,6 @@ public sealed class DebugUI : IDisposable
 
     private readonly Window _window;
     private float _smoothedFrameTime = 1f / 60f;
-    private bool _vsync = true;
     private int _tab;
 
     /// <summary>Hidden by default in a game; F2 shows it.</summary>
@@ -964,7 +963,8 @@ public sealed class DebugUI : IDisposable
 
         g.SeparatorText("Display");
         g.LabelValue("Anti-aliasing", renderer.MsaaSamples > 0 ? $"MSAA {renderer.MsaaSamples}x" : "off");
-        if (g.Toggle("VSync", ref _vsync)) _window.VSync = _vsync ? VSyncMode.On : VSyncMode.Off;
+        bool vsync = _window.VSync != VSyncMode.Off;
+        if (g.Toggle("VSync", ref vsync)) _window.VSync = vsync ? VSyncMode.On : VSyncMode.Off;
 
         g.SeparatorText("Performance");
         DrawPerformance();

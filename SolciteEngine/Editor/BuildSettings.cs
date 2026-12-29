@@ -84,6 +84,18 @@ public sealed class BuildSettings
     /// <summary>With <see cref="SplashMode.Image"/>: the picture, relative to the project's assets folder (or a full path).</summary>
     public string SplashImage { get; set; } = "";
 
+    /// <summary>The game starts in full screen.</summary>
+    public bool Fullscreen { get; set; }
+
+    /// <summary>The size the game starts in. 0: a 1280 x 720 window, or the desktop's size in full screen.</summary>
+    public int Width { get; set; }
+
+    /// <inheritdoc cref="Width"/>
+    public int Height { get; set; }
+
+    /// <summary>Each frame waits for the screen.</summary>
+    public bool VSync { get; set; } = true;
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
 
     public static BuildSettings Load(ProjectPaths? paths)

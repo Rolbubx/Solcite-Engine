@@ -151,6 +151,10 @@ if (Game.WasMousePressed(MouseButton.Left) && !Game.IsMouseOverUi && Game.MouseH
 Also: `WasKeyReleased`, `IsMouseDown`, `WasMouseReleased`, `MousePosition`, `MouseDelta`, `MouseScroll`,
 `MouseWorldPosition`, `CursorLocked`. Set `Game.FreeCamera = false` if WASD should not fly the camera.
 
+**Display**: `Game.Fullscreen`, `Game.SetResolution(1920, 1080)`, `Game.ResolutionWidth` / `ResolutionHeight`,
+`Game.VSync`, and `Game.ScreenResolutions` for a resolution menu. Full screen and resolution change the built game, not
+the editor's window.
+
 For controllers, see [Gamepads](Gamepads.md).
 
 ## Time
