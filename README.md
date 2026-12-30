@@ -425,5 +425,6 @@ SolciteEngine is source-available, under the [SolciteEngine License](LICENSE):
   them in your games, free or paid. You cannot copy them, change them or reuse them in another engine or project.
 - **The rest of the engine**: free to reuse, on MIT terms.
 - **Your games** are yours.
+- **Your contributions** stay yours, and what you create cannot be made Proprietary.
 
 Third-party libraries and fonts keep their own licenses.

@@ -6,6 +6,7 @@ the games you make with it, but you cannot take them out, copy them, change them
 Every proprietary file is listed here, and says so in its header.
 
 To make another feature Proprietary: put `Proprietary (NAME)` in the header of its files, and list them here.
+This never applies to what someone else contributed (part 3 of the license).
 
 ## SAAIL: Solcite Adaptive Approximate Indirect Lighting
 

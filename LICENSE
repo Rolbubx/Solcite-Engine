@@ -1,5 +1,5 @@
 SolciteEngine License
-Version 1.0
+Version 1.1
 
 Copyright (c) 2026 Jibril El Kholti (the "Owner"). All rights reserved, except
 for the rights given below.
@@ -91,11 +91,27 @@ updates of the Game included.
 
 3. CONTRIBUTIONS
 
-You keep the copyright on what you contribute. By sending a contribution to the
-Owner's repository, you state that you have the right to do so, and you give the
-Owner a perpetual, irrevocable, worldwide, free license to use, modify,
-distribute and sublicense it, and to release it under any license, including
-as part of the Proprietary Components.
+3.1 Your rights. You keep the copyright on what you contribute. By sending a
+contribution to the Owner's repository, you state that you have the right to do
+so, and you give the Owner, like everyone else, a perpetual, irrevocable,
+worldwide, free license to use, copy, modify, merge, publish, distribute,
+sublicense and sell it under the terms of part 1.
+
+3.2 What you create stays open. The Owner may not make your contribution
+Proprietary: not by marking it "Proprietary", not by listing it in
+PROPRIETARY.md, not by moving or copying it into a Proprietary Component, and
+not by releasing it only under terms that give fewer rights than part 1.
+Because that would be mean.
+
+3.3 Changes to Proprietary Components. A change that you make to a Proprietary
+Component that already exists (see 2.1 d) is part of that component, and 3.2
+does not apply to it. For such a change, you give the Owner a perpetual,
+irrevocable, worldwide, free license to use, modify, distribute and sublicense
+it, and to release it under any license. A new file or feature of your own does
+not become such a change because it works with a Proprietary Component.
+
+3.4 A promise that lasts. A later version of this license cannot take 3.2 away
+from a contribution already sent.
 
 
 4. YOUR GAMES AND THIRD-PARTY MATERIAL
