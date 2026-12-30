@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
@@ -24,7 +27,9 @@ public readonly record struct NetItem(NetEventKind Kind, int From, JsonObject? B
 /// relays. A guest must open with a <c>hello</c> carrying the session code, otherwise the host answers <c>reject</c> and
 /// hangs up. Everything is read and written on background threads; the editor drains <see cref="TryDequeue"/> from its
 /// own thread, so the scene is never touched from here.
-/// The traffic is plain TCP (not encrypted): meant for a LAN, a VPN or an SSH tunnel.
+/// The traffic is encrypted with TLS. The host makes a new self-signed certificate for each session and the guest does
+/// not check it: someone listening learns nothing, but someone able to intercept the connection and answer in the host's
+/// place is not detected, so a VPN or an SSH tunnel is still the way to cross an untrusted network.
 /// </summary>
 public sealed class CollabNet : IDisposable
 {
@@ -37,6 +42,7 @@ public sealed class CollabNet : IDisposable
     {
         public int Id;
         public TcpClient Client = null!;
+        public SslStream Stream = null!;   // set once the TLS handshake is done
         public readonly Channel<byte[]> Out = Channel.CreateUnbounded<byte[]>();
         public volatile bool Authed;
         public volatile bool Rejected;   // wrong code: a "reject" is being flushed, then the connection closes
@@ -47,6 +53,7 @@ public sealed class CollabNet : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly string _code;
     private TcpListener? _listener;
+    private X509Certificate2? _certificate;   // host only
     private int _nextId;
     private volatile string _status = "";
     private volatile bool _disposed;
@@ -77,7 +84,7 @@ public sealed class CollabNet : IDisposable
     /// <summary>Listens on every interface (so the others on the network can reach it). Port 0 picks a free one.</summary>
     public static CollabNet StartHost(int port, string code)
     {
-        var net = new CollabNet(true, code);
+        var net = new CollabNet(true, code) { _certificate = NewCertificate() };
         net._listener = new TcpListener(IPAddress.Any, port);
         net._listener.Start();
         net.Port = ((IPEndPoint)net._listener.LocalEndpoint).Port;
@@ -149,6 +156,26 @@ public sealed class CollabNet : IDisposable
         }
 
         var peer = new Peer { Id = 0, Client = client, Authed = true };
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+            timeout.CancelAfter(8000);
+            peer.Stream = new SslStream(client.GetStream());
+            await peer.Stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            {
+                TargetHost = "solcite-collab",
+                // Self-signed and new at each session: there is nothing to check it against (see the class summary).
+                RemoteCertificateValidationCallback = (_, _, _, _) => true,
+            }, timeout.Token);
+        }
+        catch (Exception)
+        {
+            client.Close();
+            _status = "Could not connect: no encrypted connection (is the host on the same version of Solcite?)";
+            _incoming.Enqueue(new NetItem(NetEventKind.Closed, 0, null, _status));
+            return;
+        }
+
         _peers[0] = peer;
         _status = "Connected";
         Send(0, new JsonObject { ["t"] = "hello", ["code"] = _code, ["name"] = name, ["v"] = Protocol });
@@ -157,11 +184,18 @@ public sealed class CollabNet : IDisposable
 
     private async Task RunPeer(Peer peer)
     {
-        _ = Task.Run(() => WriteLoop(peer));
         string reason = "Disconnected.";
         try
         {
-            var stream = peer.Client.GetStream();
+            if (IsHost)
+            {
+                // A handshake that stalls is cut by the same 10 s limit as a missing hello.
+                peer.Stream = new SslStream(peer.Client.GetStream());
+                await peer.Stream.AuthenticateAsServerAsync(
+                    new SslServerAuthenticationOptions { ServerCertificate = _certificate }, _stop.Token);
+            }
+            _ = Task.Run(() => WriteLoop(peer));
+            var stream = peer.Stream;
             var buffer = new byte[64 * 1024];
             var line = new MemoryStream();
             bool open = true;
@@ -285,7 +319,7 @@ public sealed class CollabNet : IDisposable
     {
         try
         {
-            var stream = peer.Client.GetStream();
+            var stream = peer.Stream;
             await foreach (var bytes in peer.Out.Reader.ReadAllAsync(_stop.Token))
                 await stream.WriteAsync(bytes, _stop.Token);
         }
@@ -328,6 +362,17 @@ public sealed class CollabNet : IDisposable
         _stop.Cancel();
         try { _listener?.Stop(); } catch (Exception) { /* not started */ }
         foreach (var peer in _peers.Values) Drop(peer);
+        _certificate?.Dispose();
+    }
+
+    private static X509Certificate2 NewCertificate()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=solcite-collab", key, HashAlgorithmName.SHA256);
+        var now = DateTimeOffset.UtcNow;
+        using var made = request.CreateSelfSigned(now.AddDays(-1), now.AddYears(1));
+        // Reloaded from PKCS#12: Windows cannot serve TLS with a key that only lives in memory.
+        return new X509Certificate2(made.Export(X509ContentType.Pkcs12));
     }
 
     /// <summary>A short code the host shows and the guests type (no look-alike characters).</summary>

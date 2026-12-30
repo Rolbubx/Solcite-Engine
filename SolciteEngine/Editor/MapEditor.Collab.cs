@@ -140,7 +140,7 @@ public sealed partial class MapEditor
         Say($"Hosting '{Scene.Name}'. Session ID: {id}, passkey: {passkey}. " + (_discovery != null
             ? "Guests on your network join with the ID and passkey alone."
             : "Automatic discovery is unavailable (port 8778 is taken): guests must enter your address too.") +
-            $" Port {_net.Port}; plain TCP, so use a LAN, a VPN or an SSH tunnel.");
+            $" Port {_net.Port}; encrypted (on an untrusted network, use a VPN or an SSH tunnel).");
     }
 
     /// <summary>Joins with the Project ID and passkey: the host is found on the network by its ID, unless an address was given.</summary>
@@ -603,7 +603,7 @@ public sealed partial class MapEditor
         if (_net == null)
         {
             g.TextWrapped("Host this scene so others can edit it with you, live. Share the Session ID and the passkey; they join with the " +
-                          "'Join project' button next to Projects. Connections are plain TCP: use a LAN, a VPN or an SSH tunnel.", dim: true);
+                          "'Join project' button next to Projects. Connections are encrypted; on an untrusted network, use a VPN or an SSH tunnel.", dim: true);
             g.Spacing(4f);
             g.InputText("Your name", ref _collabName, "shown to the others");
 

@@ -36,7 +36,9 @@ host's address.
 Objects, lights, water and the environment are shared live. Terrains, sounds and UI are not; share project files
 with git. Ports: 8777 (TCP) and 8778 (UDP).
 
-**The connection is not encrypted.** Use a LAN, a VPN or an SSH tunnel.
+The connection is **encrypted** (TLS), so someone listening on the network cannot read it. The guest does not check
+who the host is, though: someone able to intercept the connection could answer in the host's place. Across a network
+you do not trust, use a VPN or an SSH tunnel. Everyone in a session needs a version of Solcite with encryption.
 
 ## Agents tab
 

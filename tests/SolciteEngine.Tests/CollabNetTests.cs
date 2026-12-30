@@ -1,5 +1,8 @@
 using OpenTK.Mathematics;
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Text.Json.Nodes;
 using SolciteEngine.Editor.Collab;
 
@@ -91,6 +94,63 @@ public class CollabNetTests
         var item = Next(guest, 10_000);
         Assert.Equal(NetEventKind.Closed, item.Kind);
         Assert.StartsWith("Could not connect", item.Reason);
+    }
+
+    [Fact]
+    public async Task NothingReadableGoesOverTheWire()
+    {
+        using var host = CollabNet.StartHost(0, "SECRET-CODE-42");
+        // A relay that keeps a copy of everything, as someone listening on the network would
+        var relay = new TcpListener(IPAddress.Loopback, 0);
+        relay.Start();
+        var seen = new MemoryStream();
+        async Task Pump(NetworkStream from, NetworkStream to)
+        {
+            var buffer = new byte[4096];
+            try
+            {
+                int n;
+                while ((n = await from.ReadAsync(buffer)) > 0)
+                {
+                    lock (seen) seen.Write(buffer, 0, n);
+                    await to.WriteAsync(buffer.AsMemory(0, n));
+                }
+            }
+            catch (Exception) { /* the test is over */ }
+        }
+        using var toHost = new TcpClient();
+        var relaying = Task.Run(async () =>
+        {
+            using var fromGuest = await relay.AcceptTcpClientAsync();
+            await toHost.ConnectAsync(IPAddress.Loopback, host.Port);
+            await Task.WhenAny(Pump(fromGuest.GetStream(), toHost.GetStream()), Pump(toHost.GetStream(), fromGuest.GetStream()));
+        });
+
+        var guest = CollabNet.Join("127.0.0.1", ((IPEndPoint)relay.LocalEndpoint).Port, "SECRET-CODE-42", "Ada-Lovelace");
+        var hello = Next(host);
+        Assert.Equal("Ada-Lovelace", hello.Body!["name"]!.GetValue<string>());
+        host.Send(hello.From, new JsonObject { ["t"] = "welcome", ["note"] = "a-private-scene" });
+        Assert.Equal("a-private-scene", Next(guest).Body!["note"]!.GetValue<string>());
+        guest.Dispose();
+        await relaying.WaitAsync(TimeSpan.FromSeconds(5));
+        relay.Stop();
+
+        string wire;
+        lock (seen) wire = Encoding.Latin1.GetString(seen.ToArray());
+        Assert.DoesNotContain("SECRET-CODE-42", wire);
+        Assert.DoesNotContain("Ada-Lovelace", wire);
+        Assert.DoesNotContain("a-private-scene", wire);
+    }
+
+    [Fact]
+    public void AnUnencryptedGuest_IsNotHeard()
+    {
+        using var host = CollabNet.StartHost(0, "ABC234");
+        using var old = new TcpClient("127.0.0.1", host.Port);
+        old.GetStream().Write("{\"t\":\"hello\",\"code\":\"ABC234\",\"name\":\"Old\"}\n"u8);
+        Thread.Sleep(500);
+        Assert.False(host.TryDequeue(out _));
+        Assert.Equal(0, host.GuestCount);
     }
 
     [Fact]
