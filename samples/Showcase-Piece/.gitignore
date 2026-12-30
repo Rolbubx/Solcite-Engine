@@ -1,0 +1,6 @@
+cache/
+renders/
+generated-game/bin/
+generated-game/obj/
+generated-game.new/
+generated-game.old/
