@@ -422,7 +422,8 @@ The [wiki](docs/wiki/Home.md) covers [projects](docs/wiki/Getting-Started.md#cre
 SolciteEngine is source-available, under the [SolciteEngine License](LICENSE):
 
 - **SAAIL, ASAIL, SAOS and everything else marked Proprietary** ([list](PROPRIETARY.md)): use them inside SolciteEngine and ship
-  them in your games, free or paid. You cannot copy them, change them or reuse them in another engine or project.
+  them in your games, free or paid. You cannot copy them, change them or reuse them in another engine or project. You may only change SAAIL and ASAIL for your own
+  game, to fix bugs or optimise them, without redistributing them.
 - **The rest of the engine**: free to reuse, on MIT terms.
 - **Your games** are yours.
 - **Your contributions** stay yours, and what you create cannot be made Proprietary.

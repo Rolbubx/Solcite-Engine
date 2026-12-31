@@ -1,7 +1,8 @@
 # Proprietary components
 
 The components below are **Proprietary** under part 2 of the [LICENSE](LICENSE). You can use them inside SolciteEngine and in
-the games you make with it, but you cannot take them out, copy them, change them or use them in anything else.
+the games you make with it, but you cannot take them out, copy them, change them or use them in anything else. One exception: for your own game, you may change
+SAAIL and ASAIL to fix bugs or to optimise them, but not redistribute them outside that game (part 2.1 e of the license).
 
 Every proprietary file is listed here, and says so in its header.
 

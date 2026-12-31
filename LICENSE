@@ -1,5 +1,5 @@
 SolciteEngine License
-Version 1.1
+Version 1.2
 
 Copyright (c) 2026 Jibril El Kholti (the "Owner"). All rights reserved, except
 for the rights given below.
@@ -52,21 +52,26 @@ of a Game.
 non-transferable license to:
   a) read their source code;
   b) build and run them as part of SolciteEngine;
-  c) distribute them, unmodified and only as a built-in part of a Game, whether
-     the Game is free or sold. This includes the shader files the Game needs to
+  c) distribute them, unmodified (except as e) allows) and only as a built-in
+     part of a Game, whether the Game is free or sold. This includes the shader files the Game needs to
      run. The people who receive the Game may run them as part of it, and
      nothing more;
   d) modify them only to prepare a contribution to the Owner's repository, and
-     share that modification only for this purpose.
+     share that modification only for this purpose;
+  e) modify SAAIL and ASAIL for your own Game, to fix bugs, critical or not, or
+     to optimise them. The modified version stays a Proprietary Component. You
+     may share it with the people who make that Game with you, and distribute it
+     only built into that Game, as c) says. You may not redistribute it in any
+     other way, except as d) allows.
 
 2.2 What you may not do. Without written permission from the Owner, you may
 not:
   a) copy, extract or reuse all or part of them in another engine, application,
      library or project, whether commercial or not;
   b) modify, translate or port them, or make works derived from them, except as
-     2.1 d) allows;
+     2.1 d) and e) allow;
   c) publish, distribute, sublicense, rent or sell them, alone or in an engine,
-     a fork, an editor or a tool, except as 2.1 c) and d) allow;
+     a fork, an editor or a tool, except as 2.1 c), d) and e) allow;
   d) remove or change their "Proprietary" marks or copyright notices;
   e) use the names SAAIL, ASAIL, SAOS or SMLS for another product, or to suggest that
      the Owner endorses one. You may say that your Game uses them.
