@@ -130,6 +130,51 @@ public sealed class HubTests : IDisposable
     }
 
     [Fact]
+    public void AnOpenEditorIsKeptAsOldUntilClosed()
+    {
+        EditorInstall Make(string version)
+        {
+            string folder = Path.Combine(_paths.Editors, version);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, EditorInstalls.ExecutableName), "");
+            File.WriteAllText(Path.Combine(folder, "installed-version.txt"), "v" + version);
+            return new EditorInstall(folder, version, InstallSource.Hub);
+        }
+        var old = Make("1.0");
+        var replacement = Make("1.1");
+        bool open = true;
+        var editors = new EditorInstalls(_paths, _state) { IsRunning = _ => open };
+        editors.SetDefault(old);
+
+        Assert.False(editors.Retire(old, replacement));
+        editors.DeleteClosed();
+
+        Assert.True(editors.IsDefault(replacement));
+        var kept = Assert.Single(editors.Find(), i => i.Old);
+        Assert.Equal(old.Folder, kept.Folder);
+        Assert.Equal("1.1", editors.Pick(editors.Find(), "1.0")?.Version);
+
+        open = false;
+        editors.DeleteClosed();
+
+        Assert.False(Directory.Exists(old.Folder));
+        Assert.Empty(HubState.Load(_paths).OldInstalls);
+    }
+
+    [Fact]
+    public void SeesThatTheLicenseChanged()
+    {
+        var one = new EditorInstall(MakeProject("one"), "1.0", InstallSource.Hub);
+        var two = new EditorInstall(MakeProject("two"), "1.1", InstallSource.Hub);
+        File.WriteAllText(Path.Combine(one.Folder, "LICENSE"), "Version 1.1\n");
+        Assert.False(EditorInstalls.LicenseChanged(one, two));   // nothing to compare with
+        File.WriteAllText(Path.Combine(two.Folder, "LICENSE"), "Version 1.1\r\n");
+        Assert.False(EditorInstalls.LicenseChanged(one, two));   // line endings alone are no change
+        File.WriteAllText(Path.Combine(two.Folder, "LICENSE"), "Version 1.2\n");
+        Assert.True(EditorInstalls.LicenseChanged(one, two));
+    }
+
+    [Fact]
     public void RefusesABadNewProject()
     {
         Assert.NotNull(ProjectLibrary.CheckNewProject(_root, "../.."));

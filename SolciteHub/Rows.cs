@@ -52,7 +52,7 @@ public sealed class InstallRow(EditorInstall install, bool isDefault)
     public bool IsDefault { get; } = isDefault;
     public string Folder => Install.Folder;
 
-    public string Title => $"SolciteEngine {Install.Version}" + (Install.Channel == ReleaseChannel.Stable ? "" : $"  ·  {ReleaseChannels.Label(Install.Channel)}") + Install.Source switch
+    public string Title => Install.Old ? $"SolciteOld {Install.Version}  ·  still open, deleted once closed" : $"SolciteEngine {Install.Version}" + (Install.Channel == ReleaseChannel.Stable ? "" : $"  ·  {ReleaseChannels.Label(Install.Channel)}") + Install.Source switch
     {
         InstallSource.WindowsInstaller => "  ·  Windows installer",
         InstallSource.Downloader => "  ·  Downloader",

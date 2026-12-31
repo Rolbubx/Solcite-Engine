@@ -7,6 +7,9 @@ public enum InstallSource { Hub, WindowsInstaller, Downloader, Located }
 /// <summary>An editor found on this machine.</summary>
 public sealed record EditorInstall(string Folder, string Version, InstallSource Source, ReleaseChannel Channel = ReleaseChannel.Stable)
 {
+    /// <summary>Replaced by an update while it was open: left alone until closed, then deleted.</summary>
+    public bool Old { get; init; }
+
     public (Version, ReleaseChannel, int) Order => ReleaseChannels.Order(Version, Channel);
     public string Executable => Path.Combine(Folder, EditorInstalls.ExecutableName);
 }
@@ -44,7 +47,8 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
         {
             if (!IsEditorFolder(folder) || !seen.Add(folder)) return;
             string version = ReadVersion(folder);
-            found.Add(new EditorInstall(folder, version, source, ReadChannel(folder, version)));
+            bool old = source == InstallSource.Hub && state.OldInstalls.Contains(folder, HubPaths.PathComparer);
+            found.Add(new EditorInstall(folder, version, source, ReadChannel(folder, version)) { Old = old });
         }
 
         if (Directory.Exists(paths.Editors))
@@ -86,14 +90,14 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
 
     /// <summary>The install an update starts from. <paramref name="installs"/> is the newest first, as <see cref="Find"/> gives them.</summary>
     public static EditorInstall? Current(IReadOnlyList<EditorInstall> installs) =>
-        installs.FirstOrDefault(i => i.Channel == ReleaseChannel.Stable) ?? installs.FirstOrDefault();
+        installs.FirstOrDefault(i => i.Channel == ReleaseChannel.Stable && !i.Old) ?? installs.FirstOrDefault(i => !i.Old);
 
     /// <summary>
     /// The install an update replaces: the current one, if the Hub installed it. Null otherwise: the others are not the Hub's to delete.
     /// </summary>
     public static EditorInstall? Replaced(IReadOnlyList<EditorInstall> installs) =>
         Current(installs) is { } current
-            ? installs.FirstOrDefault(i => i.Source == InstallSource.Hub && i.Version == current.Version)
+            ? installs.FirstOrDefault(i => i.Source == InstallSource.Hub && !i.Old && i.Version == current.Version)
             : null;
 
     /// <summary>Deletes <paramref name="old"/>, after handing its place as the default to <paramref name="replacement"/>.</summary>
@@ -101,6 +105,63 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
     {
         if (IsDefault(old)) SetDefault(replacement);
         Remove(old);
+    }
+
+    /// <summary>Whether a program runs from this install. Deleting it then would break the work in it.</summary>
+    internal Func<EditorInstall, bool> IsRunning { get; init; } = Running;
+
+    private static bool Running(EditorInstall install)
+    {
+        string program = Path.GetFullPath(install.Executable);
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExecutableName)))
+            using (process)
+            {
+                try
+                {
+                    if (HubPaths.PathComparer.Equals(process.MainModule?.FileName, program)) return true;
+                }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }   // gone, or not ours
+            }
+        return false;
+    }
+
+    /// <summary>
+    /// <see cref="Replace"/>, unless <paramref name="old"/> is open: it is then kept as it is (renaming its files would stop it
+    /// from restarting itself), shown as SolciteOld, and deleted by <see cref="DeleteClosed"/>. False in that case.
+    /// </summary>
+    public bool Retire(EditorInstall old, EditorInstall replacement)
+    {
+        if (!IsRunning(old)) { Replace(old, replacement); return true; }
+        if (IsDefault(old)) SetDefault(replacement);
+        if (!state.OldInstalls.Contains(old.Folder, HubPaths.PathComparer)) state.OldInstalls.Add(old.Folder);
+        state.Save(paths);
+        return false;
+    }
+
+    /// <summary>Deletes the old installs that are closed now.</summary>
+    public void DeleteClosed()
+    {
+        if (state.OldInstalls.Count == 0) return;
+        var installs = Find();
+        foreach (var folder in state.OldInstalls.ToList())
+        {
+            var install = installs.FirstOrDefault(i => i.Old && HubPaths.PathComparer.Equals(i.Folder, folder));
+            if (install != null)
+            {
+                if (IsRunning(install)) continue;
+                try { Remove(install); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }   // next time
+            }
+            state.OldInstalls.Remove(folder);
+            state.Save(paths);
+        }
+    }
+
+    /// <summary>Whether two installs come with different licenses. False when either has none to compare.</summary>
+    public static bool LicenseChanged(EditorInstall before, EditorInstall after)
+    {
+        string one = Path.Combine(before.Folder, "LICENSE"), two = Path.Combine(after.Folder, "LICENSE");
+        return File.Exists(one) && File.Exists(two) && File.ReadAllText(one).ReplaceLineEndings() != File.ReadAllText(two).ReplaceLineEndings();
     }
 
     /// <summary>Deletes a version the Hub installed; a located folder is only forgotten. Other installs are left alone.</summary>
@@ -123,13 +184,14 @@ public sealed class EditorInstalls(HubPaths paths, HubState state)
         }
         else return;
 
+        state.OldInstalls.RemoveAll(f => HubPaths.PathComparer.Equals(f, install.Folder));
         if (IsDefault(install)) state.DefaultInstall = null;
         state.Save(paths);
     }
 
     /// <summary>The editor for a project: the version that opened it last, else the default one, else the newest stable one, else the newest.</summary>
     public EditorInstall? Pick(IReadOnlyList<EditorInstall> installs, string? projectVersion) =>
-        installs.FirstOrDefault(i => projectVersion != null && i.Version == projectVersion)
+        installs.FirstOrDefault(i => !i.Old && projectVersion != null && i.Version == projectVersion)
         ?? installs.FirstOrDefault(IsDefault)
         ?? Current(installs);
 

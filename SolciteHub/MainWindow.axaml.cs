@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     private readonly SelfUpdate _selfUpdate;
     private EditorRelease? _hubUpdate;
     private bool _updatingHub;
+    private bool _updatingAll;
+    private bool _updateFailed;
     private News? _news;
 
     private List<ProjectRow> _projects = new();
@@ -45,7 +47,11 @@ public partial class MainWindow : Window
         _selfUpdate = new SelfUpdate(paths);
         _selfUpdate.CleanUp();
         HubVersion.Text = $"Version {SelfUpdate.CurrentVersion}";
-        HubUpdateButton.Click += async (_, _) => await UpdateHubAsync();
+        UpdateAllButton.Click += async (_, _) => await UpdateAllClickedAsync();
+        AutoUpdateBox.IsChecked = _state.AutoUpdate;
+        AutoUpdateBox.Click += async (_, _) => await AutoUpdateClickedAsync();
+        LicenseButton.IsVisible = _state.NewLicense != null;
+        LicenseButton.Click += (_, _) => ReadNewLicense();
 
         Search.TextChanged += (_, _) => ShowProjects();
         AddButton.Click += async (_, _) => await AddProjectAsync();
@@ -71,7 +77,12 @@ public partial class MainWindow : Window
         Reload();
         // Back from the editor: new pictures, versions and projects
         Activated += (_, _) => Reload();
-        Opened += async (_, _) => await LoadReleasesAsync();
+        Opened += async (_, _) =>
+        {
+            await LoadReleasesAsync();
+            // Not after a failed Hub update: the message would be lost, and it would fail again
+            if (_state.AutoUpdate && !_updateFailed) await UpdateAllAsync();
+        };
         Opened += async (_, _) => await LoadNewsAsync();
     }
 
@@ -86,6 +97,7 @@ public partial class MainWindow : Window
 
     private void Reload() => Try(() =>
     {
+        _editors.DeleteClosed();
         // The releases know best: one may have been marked or unmarked as a beta since it was installed
         _installs = _editors.Find()
             .Select(i => _available.FirstOrDefault(r => r.Release.Version == i.Version) is { } r ? i with { Channel = r.Release.Channel } : i)
@@ -108,6 +120,7 @@ public partial class MainWindow : Window
         var update = EditorInstalls.Update(_installs, _available.Select(r => r.Release));
         // Not during an install: it would start a second one
         UpdateButton.IsVisible = update != null && !_available.Any(r => r.Busy);
+        ShowUpdateAll();
         if (update == null) return;
         UpdateButton.Content = $"Update to {update.Version}";
         ToolTip.SetTip(UpdateButton, EditorInstalls.Replaced(_installs) is { } old
@@ -412,8 +425,9 @@ public partial class MainWindow : Window
 
         try
         {
-            _editors.Replace(old, installed);
-            Say($"Updated from SolciteEngine {old.Version} to {release.Version}.");
+            Say(_editors.Retire(old, installed)
+                ? $"Updated from SolciteEngine {old.Version} to {release.Version}."
+                : StillOpen(release, old));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -506,42 +520,162 @@ public partial class MainWindow : Window
     {
         if (_updatingHub) return;
         _hubUpdate = update;
-        HubUpdateButton.IsVisible = update != null;
-        if (update == null) return;
-        HubUpdateButton.Content = $"Update Hub to {update.Version}";
-        ToolTip.SetTip(HubUpdateButton, $"Downloads Solcite Hub {update.Version}, then restarts the Hub");
+        ShowUpdateAll();
     }
 
-    internal void UpdateFailed(string error) => Say($"Could not update the Hub (close its other windows and try again): {error}", error: true);
+    internal void UpdateFailed(string error)
+    {
+        _updateFailed = true;
+        Say($"Could not update the Hub (close its other windows and try again): {error}", error: true);
+    }
 
     private bool Installing => _installingDotnet || _available.Any(r => r.Busy);
 
-    /// <summary>Downloads the newer Hub, starts it and closes this one: it takes this one's place and opens again.</summary>
-    private Task UpdateHubAsync() => TryAsync(async () =>
+    /// <summary>The one button: there when the Hub or the editor has a newer release.</summary>
+    private void ShowUpdateAll()
     {
-        if (_hubUpdate is not { } release || Environment.ProcessPath is not { } program) return;
-        if (Installing) { Say("Wait for the install to finish first.", error: true); return; }
+        if (_updatingHub) return;   // it shows the download
+        var editor = EditorInstalls.Update(_installs, _available.Select(r => r.Release));
+        UpdateAllButton.IsVisible = (_hubUpdate != null || editor != null) && !_updatingAll && !Installing;
+        UpdateAllButton.Content = "Update all";
+        var what = new List<string>();
+        if (_hubUpdate != null) what.Add($"Solcite Hub {_hubUpdate.Version} (the Hub restarts)");
+        if (editor != null) what.Add($"SolciteEngine {editor.Version}");
+        ToolTip.SetTip(UpdateAllButton, $"Installs {string.Join(" and ", what)}");
+    }
+
+    /// <summary>What has to be accepted before anything is updated without showing its license.</summary>
+    private async Task<bool> AgreeToAutoUpdateAsync()
+    {
+        if (_state.AutoUpdate) return true;
+        bool yes = await AskWindow.ShowAsync(this, "Update automatically?",
+            "The Hub will check at each start, and install the newer Hub and editor on its own.\n\n" +
+            "The SolciteEngine License can change from one version to the next. By turning this on, you agree that it may change, " +
+            "and that each automatic update accepts the license of the version it installs, without showing it first. " +
+            "The Hub tells you when the editor's license changed. You can turn this off at any time.",
+            "I accept");
+        if (yes)
+        {
+            _state.AutoUpdate = true;
+            _state.Save(_paths);
+        }
+        AutoUpdateBox.IsChecked = _state.AutoUpdate;
+        return yes;
+    }
+
+    private Task AutoUpdateClickedAsync() => TryAsync(async () =>
+    {
+        if (AutoUpdateBox.IsChecked != true)
+        {
+            _state.AutoUpdate = false;
+            _state.Save(_paths);
+        }
+        else if (await AgreeToAutoUpdateAsync()) await UpdateAllAsync();
+    });
+
+    private Task UpdateAllClickedAsync() => TryAsync(async () =>
+    {
+        if (!await AgreeToAutoUpdateAsync()) return;
+        _state.TriedHub = null;   // asked for: tried again even if it failed before
+        await UpdateAllAsync();
+    });
+
+    /// <summary>
+    /// The Hub first: it restarts, and the new one goes on with the editor. An editor that is open is not touched
+    /// (<see cref="EditorInstalls.Retire"/>). Only called once the user agreed.
+    /// </summary>
+    private async Task UpdateAllAsync()
+    {
+        if (_updatingAll || Installing) return;
+        _updatingAll = true;
+        ShowUpdateAll();
+        try
+        {
+            if (_hubUpdate is { } hub && _state.TriedHub != hub.Version)
+            {
+                bool restarting = false;
+                await TryAsync(async () =>
+                {
+                    restarting = await UpdateHubAsync();
+                });
+                if (restarting) return;
+            }
+            await TryAsync(UpdateEditorAsync);
+        }
+        finally
+        {
+            _updatingAll = false;
+            Reload();
+        }
+    }
+
+    private async Task UpdateEditorAsync()
+    {
+        Reload();
+        if (Installing || EditorInstalls.Update(_installs, _available.Select(r => r.Release)) is not { } release) return;
+        var row = _available.First(r => r.Release == release);
+        var previous = EditorInstalls.Current(_installs)!;
+        var old = EditorInstalls.Replaced(_installs);
+        // Installed already by the Installs page, beside an older one: nothing to download
+        if (!row.CanInstall) return;
+        Say($"Updating to SolciteEngine {release.Version}... (progress in Installs)");
+        if (!await InstallAsync(row, DownloadEditorAsync)) return;
+        if (_installs.FirstOrDefault(i => i.Source == InstallSource.Hub && i.Version == release.Version) is not { } installed) return;
+
+        if (EditorInstalls.LicenseChanged(previous, installed))
+        {
+            _state.NewLicense = ReleaseDetails.LicenseUrl(release);
+            _state.Save(_paths);
+            LicenseButton.IsVisible = true;
+        }
+        if (old == null) Say($"SolciteEngine {release.Version} is installed. {previous.Version} is still there: the Hub did not install it.");
+        else Say(_editors.Retire(old, installed)
+            ? $"Updated from SolciteEngine {old.Version} to {release.Version}."
+            : StillOpen(release, old));
+    }
+
+    private static string StillOpen(EditorRelease release, EditorInstall old) =>
+        $"SolciteEngine {release.Version} is installed. {old.Version} is open: it is kept as SolciteOld until you close it.";
+
+    private void ReadNewLicense() => Try(() =>
+    {
+        if (_state.NewLicense is { } url) Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+        _state.NewLicense = null;
+        _state.Save(_paths);
+        LicenseButton.IsVisible = false;
+    });
+
+    /// <summary>Downloads the newer Hub, starts it and closes this one: it takes this one's place and opens again. Whether it did.</summary>
+    private async Task<bool> UpdateHubAsync()
+    {
+        if (_hubUpdate is not { } release || Environment.ProcessPath is not { } program) return false;
+        if (Installing) { Say("Wait for the install to finish first.", error: true); return false; }
 
         SelfUpdate.CheckWritable(program);
         _updatingHub = true;
-        HubUpdateButton.IsEnabled = false;
+        UpdateAllButton.IsVisible = true;
+        UpdateAllButton.IsEnabled = false;
         try
         {
-            HubUpdateButton.Content = "Downloading...";
+            UpdateAllButton.Content = "Downloading...";
             string unpacked = await _selfUpdate.DownloadAsync(release,
-                new Progress<double>(p => { if (_updatingHub) HubUpdateButton.Content = $"Downloading {p:P0}"; }));
+                new Progress<double>(p => { if (_updatingHub) UpdateAllButton.Content = $"Downloading {p:P0}"; }));
             // One may have started during the download: closing now would cut it off
-            if (Installing) { Say("Wait for the install to finish, then update the Hub.", error: true); return; }
+            if (Installing) { Say("Wait for the install to finish, then update the Hub.", error: true); return false; }
+            // Noted only once it is about to be applied: a download that failed is tried again at the next start
+            _state.TriedHub = release.Version;
+            _state.Save(_paths);
             Process.Start(SelfUpdate.ApplyStartInfo(unpacked, program, Environment.ProcessId))?.Dispose();
             Close();
+            return true;
         }
         finally
         {
             _updatingHub = false;
-            HubUpdateButton.IsEnabled = true;
-            ShowHubUpdate(_hubUpdate);
+            UpdateAllButton.IsEnabled = true;
+            ShowUpdateAll();
         }
-    });
+    }
 
     // ---- .NET -----------------------------------------------------------------------------------
 

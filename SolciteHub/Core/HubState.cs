@@ -65,6 +65,21 @@ public sealed class HubState
     /// <summary>The program the Hub's shortcuts were made for (<see cref="Shortcuts"/>).</summary>
     public string? ShortcutTarget { get; set; }
 
+    /// <summary>
+    /// Whether the Hub updates itself and the editor on its own. Only ticked once the user agreed that the license may change
+    /// and that an automatic update accepts the new one.
+    /// </summary>
+    public bool AutoUpdate { get; set; }
+
+    /// <summary>The Hub version the last automatic update tried: it is not tried twice, or a failed one would restart for ever.</summary>
+    public string? TriedHub { get; set; }
+
+    /// <summary>The license of an automatic update differs from the one before: its page, until the user has seen it.</summary>
+    public string? NewLicense { get; set; }
+
+    /// <summary>Editor folders replaced while they were open: deleted once closed.</summary>
+    public List<string> OldInstalls { get; set; } = new();
+
     public static HubState Load(HubPaths paths)
     {
         try

@@ -41,7 +41,10 @@
         <Border Background="#141417" Padding="12">
             <DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Spacing="6">
-                <Button Name="HubUpdateButton" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
+                <Button Name="LicenseButton" Content="New license: read it" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontSize="12" IsVisible="False" />
+                <Button Name="UpdateAllButton" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
+                <CheckBox Name="AutoUpdateBox" Content="Update automatically" FontSize="12"
+                          ToolTip.Tip="When the Hub starts, it installs the newer Hub and editor on its own" />
                 <TextBlock Name="HubVersion" Classes="dim" FontSize="12" HorizontalAlignment="Center" />
             </StackPanel>
             <StackPanel Spacing="4">
