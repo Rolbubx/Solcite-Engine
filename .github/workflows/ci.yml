@@ -338,11 +338,31 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # The releases page shows the Hub only. The editor, players and installers go in a second release, tagged
+      # "v<version>-hidden" (the Hub, the editor and the downloader look for it). It stays a draft until the Hub's release
+      # is out, so that the latter's notes are not compared with it.
+      - name: Put the editor aside
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.publish.outputs.version }}-hidden
+        run: |
+          mkdir hub
+          mv dist/SolciteHub-*.zip hub/
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --title "$TAG" \
+              --notes "Editor files of this version, for Solcite Hub. Download the Hub instead: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/latest"
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.publish.outputs.version }}
           target_commitish: ${{ github.sha }}
-          files: dist/*
+          files: hub/*
           # A v0.2.0-beta.1 tag is a beta: Solcite Hub folds it away, and "latest" stays on the stable one
           prerelease: ${{ contains(needs.publish.outputs.version, '-') }}
           generate_release_notes: true
+
+      - name: Publish the editor's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "v${{ needs.publish.outputs.version }}-hidden" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease

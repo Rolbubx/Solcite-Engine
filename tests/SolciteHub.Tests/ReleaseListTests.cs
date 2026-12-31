@@ -27,6 +27,19 @@ public sealed class ReleaseListTests : IDisposable
         new(new HubPaths(_root)) { Http = new HttpClient(github), RetryDelays = [TimeSpan.Zero, TimeSpan.Zero] };
 
     [Fact]
+    public void TakesTheEditorFromTheHiddenReleaseOfAVersion()
+    {
+        static string Release(string tag, bool pre, string asset) =>
+            $$"""{"tag_name":"{{tag}}","draft":false,"prerelease":{{(pre ? "true" : "false")}},"published_at":"2026-01-01T00:00:00Z","assets":[{"name":"{{asset}}","size":1,"browser_download_url":"https://x/{{tag}}/{{asset}}"}]}""";
+        string json = $"[{Release("v0.2.0-hidden", true, "SolciteEngine-Editor-linux-x64.zip")},{Release("v0.2.0", false, "SolciteHub-linux-x64.zip")}]";
+
+        var release = Assert.Single(Core.Releases.Parse(json, "linux-x64"));
+        Assert.Equal(("0.2.0", ReleaseChannel.Stable), (release.Version, release.Channel));
+        Assert.Equal("https://x/v0.2.0-hidden/SolciteEngine-Editor-linux-x64.zip", release.DownloadUrl);
+        Assert.Equal("https://x/v0.2.0/SolciteHub-linux-x64.zip", release.HubUrl);
+    }
+
+    [Fact]
     public async Task AsksAgainWhenGitHubIsUnavailable()
     {
         var github = new GitHub(HttpStatusCode.ServiceUnavailable, HttpStatusCode.BadGateway, HttpStatusCode.OK);

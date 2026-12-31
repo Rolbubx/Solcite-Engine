@@ -19,6 +19,9 @@ public static class Updater
     /// <summary>"owner/repo" whose releases are checked.</summary>
     public const string Repository = "Rolbubx/Solcite-Engine";
 
+    /// <summary>After a version's tag: the release that holds its editor and player packages (.github/workflows/ci.yml).</summary>
+    public const string HiddenSuffix = "-hidden";
+
     private static readonly HttpClient Http = CreateClient();
 
     private static string AppDir => AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -55,15 +58,18 @@ public static class Updater
             var tag = root.GetProperty("tag_name").GetString() ?? "";
             if (!TryParseVersion(tag, out var latest) || latest <= CurrentVersion) return null;
 
-            var assets = new List<(string Name, string Url, long Size)>();
-            foreach (var a in root.GetProperty("assets").EnumerateArray())
+            var pick = PickAsset(Zips(root));
+            if (pick.Url == null)
             {
-                var name = a.GetProperty("name").GetString() ?? "";
-                if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                    assets.Add((name, a.GetProperty("browser_download_url").GetString() ?? "", a.GetProperty("size").GetInt64()));
+                // The release of a version holds the Hub only: its editor is in the "-hidden" one beside it
+                using var hidden = await Http.GetAsync($"https://api.github.com/repos/{Repository}/releases/tags/{tag}{HiddenSuffix}", ct).ConfigureAwait(false);
+                if (hidden.IsSuccessStatusCode)
+                {
+                    using var packages = JsonDocument.Parse(await hidden.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+                    pick = PickAsset(Zips(packages.RootElement));
+                }
             }
-            var pick = PickAsset(assets);
-            if (pick.Url.Length == 0)
+            if (string.IsNullOrEmpty(pick.Url))
             {
                 Log.Warn($"Release {tag} has no .zip asset for this platform.");
                 return null;
@@ -185,6 +191,18 @@ public static class Updater
 #else
     private const string Kind = "game";
 #endif
+
+    private static List<(string Name, string Url, long Size)> Zips(JsonElement release)
+    {
+        var assets = new List<(string Name, string Url, long Size)>();
+        foreach (var a in release.GetProperty("assets").EnumerateArray())
+        {
+            var name = a.GetProperty("name").GetString() ?? "";
+            if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                assets.Add((name, a.GetProperty("browser_download_url").GetString() ?? "", a.GetProperty("size").GetInt64()));
+        }
+        return assets;
+    }
 
     private static (string Name, string Url, long Size) PickAsset(List<(string Name, string Url, long Size)> assets)
     {

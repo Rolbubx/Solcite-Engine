@@ -38,7 +38,7 @@ public static class PlayerExporter
     public static string PlayerFolder(string rid) => Path.Combine(PlayersFolder, Updater.CurrentVersion.ToString(), rid);
 
     public static string DownloadUrl(string rid) =>
-        $"https://github.com/{Updater.Repository}/releases/download/v{Updater.CurrentVersion}/SolciteEngine-Player-{rid}.zip";
+        $"https://github.com/{Updater.Repository}/releases/download/v{Updater.CurrentVersion}{Updater.HiddenSuffix}/SolciteEngine-Player-{rid}.zip";
 
     /// <summary>Downloads the player if it is not there yet, then exports the saved game into <paramref name="output"/>.</summary>
     public static void Build(ProjectPaths project, string rid, string output, Action<string> print, CancellationToken cancel)

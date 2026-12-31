@@ -39,18 +39,15 @@ try
     string releaseTag = doc.RootElement.GetProperty("tag_name").GetString() ?? "?";
     string os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
     string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
-    string? assetUrl = null, assetName = null;
-    long size = 0;
-    foreach (var a in doc.RootElement.GetProperty("assets").EnumerateArray())
+    var (assetName, assetUrl, size) = FindEditor(doc.RootElement, os, arch);
+    if (assetUrl == null)
     {
-        string name = a.GetProperty("name").GetString() ?? "";
-        string n = name.ToLowerInvariant();
-        if (n.EndsWith(".zip") && n.Contains("editor") && n.Contains(os) && n.Contains(arch))
+        // The release of a version holds the Hub only: its editor is in the "-hidden" one beside it
+        using var hidden = await http.GetAsync($"https://api.github.com/repos/{Repository}/releases/tags/{releaseTag}-hidden");
+        if (hidden.IsSuccessStatusCode)
         {
-            assetName = name;
-            assetUrl = a.GetProperty("browser_download_url").GetString();
-            size = a.GetProperty("size").GetInt64();
-            break;
+            using var packages = JsonDocument.Parse(await hidden.Content.ReadAsStringAsync());
+            (assetName, assetUrl, size) = FindEditor(packages.RootElement, os, arch);
         }
     }
     if (assetUrl == null) return Fail($"Release {releaseTag} has no editor package for {os}-{arch}.");
@@ -114,6 +111,18 @@ try
 catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException or TaskCanceledException or JsonException or InvalidDataException or KeyNotFoundException)
 {
     return Fail(e.Message.Contains("being used by another process") ? "A file is in use: close SolciteEngine and try again." : e.Message);
+}
+
+static (string? Name, string? Url, long Size) FindEditor(JsonElement release, string os, string arch)
+{
+    foreach (var a in release.GetProperty("assets").EnumerateArray())
+    {
+        string name = a.GetProperty("name").GetString() ?? "";
+        string n = name.ToLowerInvariant();
+        if (n.EndsWith(".zip") && n.Contains("editor") && n.Contains(os) && n.Contains(arch))
+            return (name, a.GetProperty("browser_download_url").GetString(), a.GetProperty("size").GetInt64());
+    }
+    return default;
 }
 
 static string DefaultFolder() =>

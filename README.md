@@ -19,8 +19,8 @@ Sculpt a world, script it, press Play and ship it.
 
 [![A sailboat gliding past a lighthouse at sunset, made with SolciteEngine](docs/hero.jpg)](https://github.com/Rolbubx/Solcite-Engine/releases/latest)
 
-**[Windows installer](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteEngine-Editor-win-x64.msi)** ·
-**[Linux](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteEngine-Editor-linux-x64.zip)** ·
+**[Hub for Windows](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteHub-win-x64.zip)** ·
+**[Hub for Linux](https://github.com/Rolbubx/Solcite-Engine/releases/latest/download/SolciteHub-linux-x64.zip)** ·
 **[Solcite Hub](#solcite-hub)** ·
 **[Documentation](docs/wiki/Home.md)**
 
@@ -318,10 +318,11 @@ once it has been saved or closed with editor 0.1.0.20 or newer.
 
 ### Install the editor
 
-Download it from the [latest release](https://github.com/Rolbubx/Solcite-Engine/releases/latest). It requires the
-.NET 8 runtime or newer.
+Install it from [Solcite Hub](#solcite-hub), which can also get .NET for you. The editor requires the .NET 8 runtime
+or newer.
 
-Or install it from [Solcite Hub](#solcite-hub), which can also get .NET for you.
+The releases show the Hub only. The editor's own files (zips, Windows installer, Linux downloader) are in the release of
+the same version tagged `-hidden`, on the [releases page](https://github.com/Rolbubx/Solcite-Engine/releases).
 
 ### Build from source
 

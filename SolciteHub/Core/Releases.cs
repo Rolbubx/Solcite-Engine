@@ -22,6 +22,12 @@ public sealed class Releases(HubPaths paths)
 {
     internal const string Repository = "Rolbubx/Solcite-Engine";
 
+    /// <summary>
+    /// The release of a version holds the Hub only. Its editor is in a second one, tagged with this after the version's tag:
+    /// that one is not a version of its own.
+    /// </summary>
+    internal const string HiddenSuffix = "-hidden";
+
     internal HttpClient Http { get; init; } = Download.Http;
 
     /// <summary>The waits before asking again when GitHub does not answer: one per new attempt.</summary>
@@ -94,14 +100,19 @@ public sealed class Releases(HubPaths paths)
     {
         var releases = new List<EditorRelease>();
         using var doc = JsonDocument.Parse(json);
-        foreach (var release in doc.RootElement.EnumerateArray())
+        var published = doc.RootElement.EnumerateArray().Where(r => !r.GetProperty("draft").GetBoolean())
+            .Select(r => (Release: r, Tag: r.GetProperty("tag_name").GetString() ?? "")).ToList();
+        var hidden = published.Where(p => p.Tag.EndsWith(HiddenSuffix, StringComparison.OrdinalIgnoreCase))
+            .ToLookup(p => p.Tag[..^HiddenSuffix.Length], p => p.Release);
+        foreach (var (release, tag) in published)
         {
-            if (release.GetProperty("draft").GetBoolean()) continue;
-            string tag = release.GetProperty("tag_name").GetString() ?? "", version = tag.TrimStart('v');
+            if (tag.EndsWith(HiddenSuffix, StringComparison.OrdinalIgnoreCase)) continue;
+            string version = tag.TrimStart('v');
             if (!IsSafeVersion(version)) continue;
             string? url = null, hubUrl = null;
             long size = 0, hubSize = 0;
-            foreach (var asset in release.GetProperty("assets").EnumerateArray())
+            // Versions published before the split have everything in one release
+            foreach (var asset in hidden[tag].Prepend(release).SelectMany(r => r.GetProperty("assets").EnumerateArray()))
             {
                 string name = (asset.GetProperty("name").GetString() ?? "").ToLowerInvariant();
                 if (name == $"solcitehub-{platform}.zip")

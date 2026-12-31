@@ -8,7 +8,9 @@
 
 ## Install on Windows
 
-Download `SolciteEngine-Editor-win-x64.msi` from the latest release and run it.
+The easiest way is [Solcite Hub](../../README.md#solcite-hub), from the latest release.
+
+For the installer, download `SolciteEngine-Editor-win-x64.msi` from the newest release tagged `-hidden` and run it.
 It installs for you only (no admin rights) into `%LocalAppData%\Programs\SolciteEngine`, and adds Start menu and
 desktop shortcuts. It replaces an older SolciteEngine it finds.
 
@@ -16,7 +18,7 @@ For a silent install: `msiexec /i SolciteEngine-Editor-win-x64.msi /qn`.
 
 ## Install on Linux
 
-Download `SolciteEngine-Editor-linux-x64.zip` from the latest release, unzip it and run `SolciteEngine`.
+Use [Solcite Hub](../../README.md#solcite-hub), or download `SolciteEngine-Editor-linux-x64.zip` from the newest release tagged `-hidden`, unzip it and run `SolciteEngine`.
 
 ## Build from source (needed on macOS)
 
