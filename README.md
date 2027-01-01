@@ -295,6 +295,8 @@ Unzip it where you want to keep it and run `SolciteHub`. The first start adds a 
 - **Projects:** each with a picture of its last view, its name, folder, type (Game or Animation), engine version and when you
   last opened it. Create one, add an existing folder or drop it on the window, and open it with the version you choose.
   Tick [Version Control](docs/wiki/Tools.md#a-new-project-on-github) to push a new project to a private GitHub repository.
+- **Join project:** work live in a project someone is hosting, with their Project ID and passkey, plus their IP address if you
+  are not on the same network. See [Working together](docs/wiki/Tools.md#working-together).
 - **Installs:** download editor versions from the releases, keep several side by side, pick a default and uninstall the ones
   you no longer want. Only stable versions are in sight: betas, alphas and release candidates are folded under **Beta versions** and the like, and
   **Update** never installs one. A release is one when it is ticked *pre-release* on GitHub, or tagged like `v0.2.0-beta.1`. When a newer release is out, **Update** installs it in place of your newest version. Editors you installed with the MSI or the downloader are found too.

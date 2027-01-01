@@ -71,7 +71,7 @@
         <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="24,20,24,12">
             <!-- Projects -->
             <Grid Name="ProjectsPage" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding #ProjectsTab.IsChecked}">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                     <TextBlock Classes="title" Text="Projects" VerticalAlignment="Center" />
                     <TextBox Name="Search" Grid.Column="1" Width="220" Watermark="Search" VerticalContentAlignment="Center">
                         <TextBox.InnerLeftContent>
@@ -79,7 +79,8 @@
                         </TextBox.InnerLeftContent>
                     </TextBox>
                     <Button Name="AddButton" Grid.Column="2" Content="Add..." Margin="8,0" />
-                    <Button Name="NewButton" Grid.Column="3" Content="+  New project" Classes="accent" />
+                    <Button Name="JoinButton" Grid.Column="3" Content="Join project" Margin="0,0,8,0" ToolTip.Tip="Work live in a project someone else is hosting" />
+                    <Button Name="NewButton" Grid.Column="4" Content="+  New project" Classes="accent" />
                 </Grid>
 
                 <Border Name="NewPanel" Grid.Row="1" Classes="row" Margin="0,12,0,0" IsVisible="False">
@@ -119,8 +120,32 @@
                     </Grid>
                 </Border>
 
-                <!-- What's new (Hub-What-New.md). Makes room for the New project form -->
-                <Panel Grid.Row="2" IsVisible="{Binding !#NewPanel.IsVisible}">
+                <Border Name="JoinPanel" Grid.Row="1" Classes="row" Margin="0,12,0,0" IsVisible="False">
+                    <Grid ColumnDefinitions="110,*,Auto,120" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+                        <TextBlock Grid.ColumnSpan="4" Classes="dim" FontSize="12" TextWrapping="Wrap"
+                                   Text="Ask the host for the Project ID and the passkey: they are under the cloud button of their editor. You work in a live copy of their scene." />
+                        <TextBlock Grid.Row="1" Text="Project ID" VerticalAlignment="Center" />
+                        <TextBox Name="JoinId" Grid.Row="1" Grid.Column="1" Watermark="ABCD-name" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Passkey" VerticalAlignment="Center" Margin="14,0,10,0" />
+                        <TextBox Name="JoinPasskey" Grid.Row="1" Grid.Column="3" Watermark="4 digits" MaxLength="4" />
+                        <TextBlock Grid.Row="2" Text="Host address" VerticalAlignment="Center" />
+                        <TextBox Name="JoinAddress" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Watermark="Leave empty on the same network, or an IP like 203.0.113.5:8777" />
+                        <TextBlock Grid.Row="3" Text="Work in" VerticalAlignment="Center" />
+                        <ComboBox Name="JoinProject" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" HorizontalAlignment="Stretch"
+                                  ToolTip.Tip="The shared scene is added to this project. Its own scenes are not touched." />
+                        <Grid Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="4" ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,14,0"
+                                       Text="Models, textures and scripts are not sent. If you have a copy of their project (from git), pick it above." />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <Button Name="CancelJoinButton" Content="Cancel" />
+                                <Button Name="JoinNowButton" Content="Join" Classes="accent" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- What's new (Hub-What-New.md). Makes room for the forms above -->
+                <Panel Name="NewsArea" Grid.Row="2">
                     <Border Name="NewsBanner" Height="168" Margin="0,16,0,0" CornerRadius="12" ClipToBounds="True" IsVisible="False"
                             Background="#232328" BorderBrush="#2D2D34" BorderThickness="1">
                         <Panel>
@@ -190,7 +215,7 @@
                         </ItemsControl>
                     </ScrollViewer>
                     <!-- After the list, so that it is on top of it and its button gets the clicks -->
-                    <Panel IsVisible="{Binding !#NewPanel.IsVisible}">
+                    <Panel Name="EmptyArea">
                         <StackPanel Name="NoProjects" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
                             <Image Source="{StaticResource Cube}" Width="80" Height="90" Margin="0,0,0,8" />
                             <TextBlock Text="Make your first project" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />

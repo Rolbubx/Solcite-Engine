@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private List<EditorInstall> _installs = new();
     private List<ReleaseRow> _available = new();
     private bool _installingDotnet;
+    private CancellationTokenSource? _joining;
     private bool _loadingReleases;
 
     public MainWindow() : this(HubPaths.ForCurrentUser()) { }
@@ -55,9 +56,14 @@ public partial class MainWindow : Window
 
         Search.TextChanged += (_, _) => ShowProjects();
         AddButton.Click += async (_, _) => await AddProjectAsync();
-        NewButton.Click += (_, _) => NewPanel.IsVisible = !NewPanel.IsVisible;
-        FirstProjectButton.Click += (_, _) => { NewPanel.IsVisible = true; NewName.Focus(); };
-        CancelNewButton.Click += (_, _) => NewPanel.IsVisible = false;
+        NewButton.Click += (_, _) => ShowForm(NewPanel.IsVisible ? null : NewPanel);
+        FirstProjectButton.Click += (_, _) => { ShowForm(NewPanel); NewName.Focus(); };
+        CancelNewButton.Click += (_, _) => ShowForm(null);
+        JoinButton.Click += (_, _) => ShowForm(JoinPanel.IsVisible ? null : JoinPanel);
+        CancelJoinButton.Click += (_, _) => ShowForm(null);
+        JoinNowButton.Click += async (_, _) => await JoinAsync();
+        foreach (var box in new[] { JoinId, JoinPasskey, JoinAddress })
+            box.KeyDown += async (_, e) => { if (e.Key == Key.Enter) await JoinAsync(); };
         BrowseButton.Click += async (_, _) => { if (await PickFolderAsync("Where to create the project") is { } f) NewLocation.Text = f; };
         CreateButton.Click += async (_, _) => await CreateProjectAsync();
         HideLogButton.Click += (_, _) => LogPanel.IsVisible = false;
@@ -300,12 +306,77 @@ public partial class MainWindow : Window
         if (!ready) return;
         var arguments = EditorInstalls.NewProjectArguments(location, ProjectLibrary.CleanName(name), AnimationTile.IsChecked == true, versionControl);
         EditorInstalls.Start(editor, dotnet, arguments.ToArray());
-        NewPanel.IsVisible = false;
+        ShowForm(null);
         NewName.Text = "";
         NewVersionControl.IsChecked = false;
         Say(versionControl
             ? $"SolciteEngine {editor.Version} is creating the project and its private GitHub repository. Progress and problems show in its window."
             : $"SolciteEngine {editor.Version} is creating the project. It shows up here once opened.");
+    });
+
+    /// <summary>Shows the New project or the Join project form in place of the news, or neither.</summary>
+    private void ShowForm(Control? form)
+    {
+        NewPanel.IsVisible = form == NewPanel;
+        JoinPanel.IsVisible = form == JoinPanel;
+        NewsArea.IsVisible = EmptyArea.IsVisible = form == null;
+        _joining?.Cancel();
+        if (form != JoinPanel) return;
+        JoinProject.ItemsSource = _projects.Where(p => !p.Info.Missing).Select(p => new JoinChoice(p))
+            .Prepend(new JoinChoice(null)).ToList();
+        JoinProject.SelectedIndex = 0;
+        JoinId.Focus();
+    }
+
+    /// <summary>Joins a project someone hosts: finds the host first, then starts the editor in the chosen project or a new one.</summary>
+    private Task JoinAsync() => TryAsync(async () =>
+    {
+        if (_joining != null) return;
+        if (JoinSession.Parse(JoinId.Text, JoinPasskey.Text, JoinAddress.Text, out var session) is { } problem) { Say(problem, error: true); return; }
+        if (_editors.Pick(_installs, (JoinProject.SelectedItem as JoinChoice)?.Row?.Info.EngineVersion) is not { } editor)
+        {
+            Say("Install an editor first (Installs).", error: true);
+            return;
+        }
+        var project = (JoinProject.SelectedItem as JoinChoice)?.Row;
+        string location = (NewLocation.Text ?? "").Trim();
+        if (project != null && !ProjectLibrary.IsProjectFolder(project.Path)) { Say("That project folder is gone.", error: true); return; }
+
+        // Joining the same session again goes back to the project made the first time
+        string? folder = project?.Path ?? session!.ProjectFolder(location);
+        if (!ProjectLibrary.IsProjectFolder(folder))
+        {
+            if (ProjectLibrary.CheckNewProject(location, session!.ProjectName) is { } error) { Say(error, error: true); return; }
+            folder = null;
+        }
+
+        var joining = _joining = new CancellationTokenSource();
+        JoinNowButton.IsEnabled = false;
+        try
+        {
+            Say(session!.Host == null ? $"Looking for {session.Id} on your network..." : $"Connecting to {session.Host}:{session.Port}...");
+            var (unreachable, reached) = await session.ReachAsync(joining.Token);
+            if (unreachable != null) { Say(unreachable, error: true); return; }
+
+            var (ready, dotnet) = await DotnetForAsync(editor);
+            joining.Token.ThrowIfCancellationRequested();
+            if (!ready) return;
+            var open = folder != null ? new List<string> { "--project", folder }
+                : EditorInstalls.NewProjectArguments(location, session.ProjectName, animation: false, versionControl: false);
+            EditorInstalls.Start(editor, dotnet, open.Concat(reached.Arguments).ToArray());
+            if (project != null) _library.MarkOpened(project.Path);
+            JoinPasskey.Text = "";
+            ShowForm(null);
+            Say($"Found the host. SolciteEngine {editor.Version} is joining {session.Id}: if it does not connect (a wrong passkey, for example), its Console tab says why.");
+            Reload();
+        }
+        catch (OperationCanceledException) { Say(null); }
+        finally
+        {
+            _joining = null;
+            joining.Dispose();
+            JoinNowButton.IsEnabled = true;
+        }
     });
 
     private Task OpenAsync(ProjectRow row, EditorInstall? editor = null) => TryAsync(async () =>

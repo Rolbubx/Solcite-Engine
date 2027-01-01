@@ -24,6 +24,11 @@
         <InternalsVisibleTo Include="SolciteHub.Tests" />
     </ItemGroup>
 
+    <!-- The engine's own search for a shared project on the network: both must speak the same protocol -->
+    <ItemGroup>
+        <Compile Include="..\SolciteEngine\Editor\Collab\CollabDiscovery.cs" Link="Core\CollabDiscovery.cs" />
+    </ItemGroup>
+
     <!-- The logo: the window's icon, and the picture of the Linux shortcut -->
     <ItemGroup>
         <AvaloniaResource Include="Assets\solcite-hub.ico" />

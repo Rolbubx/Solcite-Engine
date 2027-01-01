@@ -30,8 +30,15 @@ CLI (a setting of that repository only). GitHub limits LFS storage and bandwidth
 ## Working together
 
 One person presses the **cloud** button to host and gets a project ID and a 4-digit passkey. Up to 8 guests join
-from the launcher's **Join project** tab. On a local network the ID and passkey are enough; otherwise give the
-host's address.
+from **Join project**, in Solcite Hub or in the editor's launcher. On a local network the ID and passkey are enough;
+otherwise give the host's address (`203.0.113.5`, or `203.0.113.5:9000` if the port is not 8777).
+
+In the Hub, **Work in** picks the project you join from. Models, textures and scripts are not sent: pick your own copy of
+the project if you have one (from git). Otherwise the Hub makes a new empty project, and uses it again when you join the
+same ID. The Hub checks that a host answers before it starts the editor.
+
+Over the internet, the host must let TCP port 8777 through their firewall and forward it in their router, or both of you
+can join the same VPN (the safer choice, see below).
 
 Objects, lights, water and the environment are shared live. Terrains, sounds and UI are not; share project files
 with git. Ports: 8777 (TCP) and 8778 (UDP).

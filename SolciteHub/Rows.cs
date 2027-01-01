@@ -46,6 +46,12 @@ public sealed class ProjectRow(ProjectInfo info, Bitmap? thumbnail, bool hasEdit
     }
 }
 
+/// <summary>Where to work when joining a shared project: one of the projects, or a new one (null).</summary>
+public sealed record JoinChoice(ProjectRow? Row)
+{
+    public override string ToString() => Row == null ? "A new empty project" : Row.Name;
+}
+
 public sealed class InstallRow(EditorInstall install, bool isDefault)
 {
     public EditorInstall Install { get; } = install;
