@@ -1,5 +1,6 @@
 /// <summary>
-/// Arrow keys (and WASD when a game camera is in charge) walk relative to the camera, Shift runs, Space jumps. On a
+/// Walks relative to the camera with the input actions Move, Run and Jump (the Input window changes their keys). To start with:
+/// arrow keys (and WASD when a game camera is in charge) walk, Shift runs, Space jumps. On a
 /// controller: left stick walks, pushing it in or LT runs, A (Cross) jumps. Uses
 /// gravity and collides with everything solid (imported FBX/glTF models, terrain, primitives) through
 /// <c>MoveAndSlide</c>. Assets &gt; World &gt; Player adds a capsule with this script and a camera that follows it.
@@ -29,28 +30,17 @@ public class PlayerController : Script
         var forward = new Vector3(MathF.Cos(yaw), 0f, MathF.Sin(yaw));
         var right = Vector3.Cross(forward, Vector3.UnitY);
 
-        // WASD fly the editor camera unless a camera script (GameCamera) turned FreeCamera off.
-        bool wasd = !Game.FreeCamera;
-        var move = Vector3.Zero;
-        if (Game.IsKeyDown(Keys.Up) || (wasd && Game.IsKeyDown(Keys.W))) move += forward;
-        if (Game.IsKeyDown(Keys.Down) || (wasd && Game.IsKeyDown(Keys.S))) move -= forward;
-        if (Game.IsKeyDown(Keys.Right) || (wasd && Game.IsKeyDown(Keys.D))) move += right;
-        if (Game.IsKeyDown(Keys.Left) || (wasd && Game.IsKeyDown(Keys.A))) move -= right;
-
-        // Like WASD, the left stick belongs to the free camera while that one is on.
-        var pad = Game.Gamepad;
-        var stick = wasd ? pad.LeftStick : Vector2.Zero;
-
-        bool running = Game.IsKeyDown(Keys.LeftShift) || Game.IsKeyDown(Keys.RightShift) ||
-                       pad.IsDown(GamepadButton.LeftStick) || pad.IsDown(GamepadButton.LeftTrigger);
-        // keys push all the way, a stick pushed half way walks at half speed
-        float push = move.LengthSquared > 0f ? 1f : stick.Length;
-        if (move.LengthSquared == 0f) move = forward * stick.Y + right * stick.X;
+        // WASD and the left stick fly the editor camera unless a camera script (GameCamera) turned FreeCamera off:
+        // only the arrow keys walk then.
+        var input = Game.FreeCamera ? Arrows() : Game.Input("Move").Vector;
+        bool running = Game.Input("Run").IsDown;
+        float push = input.Length;   // a stick pushed half way walks at half speed
+        var move = forward * input.Y + right * input.X;
         if (move.LengthSquared > 0f)
         {
             move = Vector3.Normalize(move);
             TurnTowards(move, deltaTime);
-            move *= (running ? RunSpeed : Speed) * push;
+            move *= (running ? RunSpeed : Speed) * MathF.Min(push, 1f);
         }
 
         _velocity.X = move.X;
@@ -59,8 +49,12 @@ public class PlayerController : Script
 
         var result = Self.MoveAndSlide(_velocity * deltaTime, Radius, new Vector3(0f, SphereOffset, 0f));
         if (result.Grounded && _velocity.Y < 0f) _velocity.Y = 0f;
-        if (result.Grounded && (Game.WasKeyPressed(Keys.Space) || pad.WasPressed(GamepadButton.A))) _velocity.Y = JumpSpeed;
+        if (result.Grounded && Game.Input("Jump").WasPressed) _velocity.Y = JumpSpeed;
     }
+
+    private Vector2 Arrows() => new(
+        (Game.IsKeyDown(Keys.Right) ? 1f : 0f) - (Game.IsKeyDown(Keys.Left) ? 1f : 0f),
+        (Game.IsKeyDown(Keys.Up) ? 1f : 0f) - (Game.IsKeyDown(Keys.Down) ? 1f : 0f));
 
     /// <summary>Turns the object (its forward is -Z) smoothly towards <paramref name="direction"/>.</summary>
     private void TurnTowards(Vector3 direction, float deltaTime)

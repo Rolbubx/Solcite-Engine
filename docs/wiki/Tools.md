@@ -107,7 +107,7 @@ Refused requests: `401` bad token, `403` comes from a web page or wrong host, `4
 | `--build-helper` | open the project's build window instead of the editor |
 | `--render` | render a film; with `--render-size 1280x720`, `--render-fps`, `--render-seconds`, `--render-samples`, `--render-supersampling` |
 | `--mcp [port]` | start the MCP server |
-| `--menu <projects\|vcs\|collab\|join\|settings\|mcp\|build\|view>` | open a menu at start |
+| `--menu <projects\|vcs\|collab\|join\|settings\|mcp\|build\|view\|packages\|input\|agents\|files>` | open a menu at start |
 | `--nosplash` | no start-up screen |
 | `--novsync` | no frame rate cap |
 | `--frames N`, `--screenshot <file.png>` | quit after N frames, save the last one |

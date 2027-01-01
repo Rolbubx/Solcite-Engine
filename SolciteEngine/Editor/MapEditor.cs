@@ -357,6 +357,7 @@ public sealed partial class MapEditor : IDisposable
 
     public void OnKeyDown(Keys key)
     {
+        if (_inputWait != null) return;   // the Input window is waiting for this key
         var keyboard = _window.KeyboardState;
         bool ctrl = keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl) ||
                     keyboard.IsKeyDown(Keys.LeftSuper) || keyboard.IsKeyDown(Keys.RightSuper);
@@ -637,6 +638,7 @@ public sealed partial class MapEditor : IDisposable
         TickMaterials();
         TickHistory();
         TickAutoSave(deltaTime);
+        TickInputWindow();
 
         bool captured = _window.CursorState == CursorState.Grabbed;
         bool leftDown = _window.MouseState.IsButtonDown(MouseButton.Left);

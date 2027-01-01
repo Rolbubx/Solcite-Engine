@@ -68,7 +68,7 @@ public static class ProjectConverter
     {
         string root = old.Root;
         string oldAssets = old.Assets, oldScripts = old.Scripts, oldShaders = old.CustomShaders, oldGame = old.GeneratedGame;
-        string oldBuild = old.BuildSettingsFile, oldSettings = old.EditorSettingsFile;
+        string oldBuild = old.BuildSettingsFile, oldSettings = old.EditorSettingsFile, oldInput = old.InputFile;
 
         // The levels are read while everything is still where their paths say
         var scenes = new List<(string Name, JsonObject Data)>();
@@ -88,6 +88,7 @@ public static class ProjectConverter
         MoveFolder(oldAssets, project.Assets);
         MoveFile(oldBuild, project.BuildSettingsFile);
         MoveFile(oldSettings, project.EditorSettingsFile);
+        MoveFile(oldInput, project.InputFile);
         foreach (var folder in new[] { project.Models, project.Textures, project.Sounds, project.Skybox, project.Prefabs, project.CustomShaders,
                                        project.Scripts, Path.GetDirectoryName(project.VersionControlFile)! })
             Directory.CreateDirectory(folder);

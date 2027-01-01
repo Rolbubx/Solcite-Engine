@@ -17,6 +17,7 @@ press **Play** to try it, and ship it as a normal program.
 - [Physics](Physics.md): falling, pushing, collisions, triggers, joints.
 - [Animation](Animation.md): animated characters, root motion, IK, blend shapes.
 - [UI](UI.md): health bars, menus, buttons.
+- [Input actions](Input.md): Jump, Move and the like, on any key, which the player can change.
 - [Gamepads](Gamepads.md): controllers, rumble, DualSense triggers.
 - [Scenes and saves](Scenes-and-Saves.md): several levels, saving progress.
 - [Objects and assets](Objects-and-Assets.md): models, materials, prefabs, packages.

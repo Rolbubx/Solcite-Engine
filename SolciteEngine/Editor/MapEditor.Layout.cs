@@ -106,6 +106,7 @@ public sealed partial class MapEditor
         DrawCollabOverlay();
         DrawBuildQuestion();
         DrawPackagesWindow();
+        DrawInputWindow();
         DrawBuiltGame();
         DriveBuildAndExit();
         if (!CodeMode) DrawUiSelection();
@@ -261,6 +262,11 @@ public sealed partial class MapEditor
         if (WantsMenu("packages")) _packagesOpen = true;
         if (g.IconButton(IconKind.ArrowDown, "packages", active: _packagesOpen)) _packagesOpen = !_packagesOpen;
         g.Tooltip("Packages: install and remove packages");
+
+        g.SameLine();
+        if (WantsMenu("input")) _inputOpen = true;
+        if (g.IconButton(IconKind.Gamepad, "input", active: _inputOpen)) _inputOpen = !_inputOpen;
+        g.Tooltip("Input: the actions of the game (Jump, Move...) and their keys and buttons");
 
 
         g.SameLine();

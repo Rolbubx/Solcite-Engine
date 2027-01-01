@@ -252,7 +252,7 @@ public sealed partial class MapEditor
 
         g.SeparatorText("Canvas");
         g.Slider("UI scale", Ui.Scale, 0.5f, 2.5f, v => Ui.Scale = v);
-        g.TextWrapped("Scripts reach elements by name: Game.Ui.Find(\"Score\").Text = \"12\". Buttons can run actions: quit, show:Name, hide:Name, toggle:Name, cursor:on, cursor:off, or your own text.", dim: true);
+        g.TextWrapped("Scripts reach elements by name: Game.Ui.Find(\"Score\").Text = \"12\". Buttons can run actions: quit, rebind (the controls menu), show:Name, hide:Name, toggle:Name, cursor:on, cursor:off, or your own text.", dim: true);
     }
 
     private void DrawUiNode(UiElement element)
@@ -316,7 +316,7 @@ public sealed partial class MapEditor
                 g.Slider("Corner radius", e.CornerRadius, 0f, 40f, v => e.CornerRadius = v, "0");
                 g.SeparatorText("Action");
                 g.Input("On click", e.Action, v => e.Action = v, "quit, show:Name, hide:Name...");
-                g.TextWrapped("quit | show:Name | hide:Name | toggle:Name | cursor:on | cursor:off | anything else is sent to your scripts (Game.Ui.ActionTriggered).", dim: true);
+                g.TextWrapped("quit | rebind | show:Name | hide:Name | toggle:Name | cursor:on | cursor:off | anything else is sent to your scripts (Game.Ui.ActionTriggered).", dim: true);
                 break;
 
             case UiKind.ProgressBar:

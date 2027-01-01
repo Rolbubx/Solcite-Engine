@@ -73,6 +73,9 @@ public sealed class ProjectPaths
     /// <summary>The Build window's settings (compilation type, splash screen...), kept with the project so they are committed with it.</summary>
     public string BuildSettingsFile => Pick(BuildSettings.FileName, SettingsFolder, "S_Other", "other.json");
 
+    /// <summary>The input actions of the Input window (Jump, Move...), as readable JSON, committed with the project.</summary>
+    public string InputFile => Pick("input.json", SettingsFolder, "S_Other", "input.json");
+
     public string EditorSettingsFile => IsLegacy ? Path.Combine(Cache, "editor.settings.json") : Path.Combine(Root, SettingsFolder, "S_Editor", "editor_settings.json");
 
     public string VersionControlFile => Path.Combine(Root, SettingsFolder, "S_VCS", "vcs_info.json");

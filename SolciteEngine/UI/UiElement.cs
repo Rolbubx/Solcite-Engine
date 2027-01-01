@@ -112,7 +112,7 @@ public class UiElement
     public bool Visible { get; set; } = true;
     public bool Enabled { get; set; } = true;
 
-    /// <summary>What a button does: quit, show:Name, hide:Name, toggle:Name, cursor:on, cursor:off, or any text your script reacts to.</summary>
+    /// <summary>What a button does: quit, rebind (the controls menu), show:Name, hide:Name, toggle:Name, cursor:on, cursor:off, or any text your script reacts to.</summary>
     public string Action { get; set; } = "";
 
     public UiElement? Parent { get; private set; }

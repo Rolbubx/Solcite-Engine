@@ -7,7 +7,7 @@ using CursorState = OpenTK.Windowing.Common.CursorState;
 namespace SolciteEngine.Scripting;
 
 /// <summary>The small API scripts use to talk to the game: time, input, finding and spawning objects, timers, weather.</summary>
-public sealed class Game
+public sealed class Game : IInputReader
 {
     private readonly Window _window;
     private int _mouseFrame = -1, _mouseHitFrame = -1;
@@ -19,7 +19,11 @@ public sealed class Game
     private bool? _freeCameraBefore;
     private float _timeScale = 1f;
 
-    internal Game(Window window) => _window = window;
+    internal Game(Window window)
+    {
+        _window = window;
+        Inputs = new InputActions(this, this);
+    }
 
     public Scene Scene => _window.Scene;
     public Camera Camera => _window.Camera;
@@ -114,6 +118,37 @@ public sealed class Game
     internal int Frame { get; set; }
 
     // ---- input -----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Something the player can do, by name, whatever key or button does it: <c>Game.Input("Jump").WasPressed</c>,
+    /// <c>Game.Input("Move").Vector</c>. The actions are in the editor's Input window, and the player can rebind them.
+    /// </summary>
+    public InputAction Input(string action) => Inputs.Get(action);
+
+    /// <summary>Every input action, to add some from code, rebind them, or open the controls menu: <c>Game.Inputs.ShowMenu()</c>.</summary>
+    public InputActions Inputs { get; }
+
+    /// <summary>True while the input action is held. The same as <c>Input(action).IsDown</c>, like the four after it.</summary>
+    [SolExport]
+    public bool IsActionDown(string action) => Input(action).IsDown;
+
+    /// <summary>True only on the frame the input action went down.</summary>
+    [SolExport]
+    public bool WasActionPressed(string action) => Input(action).WasPressed;
+
+    /// <summary>True only on the frame the input action was released.</summary>
+    [SolExport]
+    public bool WasActionReleased(string action) => Input(action).WasReleased;
+
+    /// <summary>The input action as a number: 0 to 1, or -1 to 1 for an axis.</summary>
+    [SolExport]
+    public float ActionValue(string action) => Input(action).Value;
+
+    /// <summary>The direction of an input action such as Move: X to the right, Y up.</summary>
+    [SolExport]
+    public Vector2 ActionVector(string action) => Input(action).Vector;
+
+    internal float ViewHeight => _window.Viewport.Height;
 
     /// <summary>
     /// The controller in use (the last one touched). It is never null: with nothing plugged in it just rests.
@@ -578,6 +613,7 @@ public sealed class Game
         _timers.Clear();
         _newTimers.Clear();
         _addedLights.Clear();
+        Inputs.HideMenu();
         _window.Gamepads.Silence();
     }
 
@@ -591,6 +627,7 @@ public sealed class Game
         _addedLights.Clear();
         if (_freeCameraBefore is { } free) _window.FreeCamera = free;
         _freeCameraBefore = null;
+        Inputs.Reset();
         CursorLocked = false;
         _window.ResetDisplay();
         _window.Gamepads.Silence();

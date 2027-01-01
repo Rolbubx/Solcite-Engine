@@ -11,6 +11,8 @@ Xbox, PlayStation, Switch and other controllers work, up to 4 players. Plug them
 | Free camera | sticks move and look; triggers go down and up |
 | Menus | D-pad moves; **A** confirms; **B** leaves |
 
+To make one thing work on both the keyboard and a controller, use [input actions](Input.md).
+
 ## Read a controller
 
 ```csharp

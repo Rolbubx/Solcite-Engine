@@ -31,11 +31,14 @@ public sealed class UiCanvas : IDisposable
 
     private bool _stickHeld;
 
-    /// <summary>A button with a custom action (anything but quit/show/hide/toggle/cursor) was clicked.</summary>
+    /// <summary>A button with a custom action (anything but quit/rebind/show/hide/toggle/cursor) was clicked.</summary>
     public event Action<UiElement>? ActionTriggered;
 
     /// <summary>A button with the action "quit" was clicked.</summary>
     public event Action? QuitRequested;
+
+    /// <summary>A button with the action "rebind" was clicked: the window opens the controls menu.</summary>
+    internal event Action? RebindRequested;
 
     // ---- the tree --------------------------------------------------------------------------------
 
@@ -452,6 +455,12 @@ public sealed class UiCanvas : IDisposable
         if (action == "quit")
         {
             QuitRequested?.Invoke();
+            return;
+        }
+
+        if (action == "rebind")
+        {
+            RebindRequested?.Invoke();
             return;
         }
 

@@ -13,7 +13,7 @@ size. **UI scale** enlarges everything. Drop an image file on the window to use 
 
 ## Button actions
 
-A button's **Action** can be `quit`, `show:Name`, `hide:Name`, `toggle:Name`, `cursor:on`, `cursor:off`, or any
+A button's **Action** can be `quit`, `rebind` (the [controls menu](Input.md#let-the-player-choose-the-keys)), `show:Name`, `hide:Name`, `toggle:Name`, `cursor:on`, `cursor:off`, or any
 other text, which your code receives.
 
 ## Talk to the UI from scripts

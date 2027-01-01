@@ -55,6 +55,7 @@ public sealed class BuildHelperTests : IDisposable
         for (int i = 0; i < 2; i++) Assert.Empty(GameExporter.ApplyBuildSettings(_project));   // again: same names, nothing piles up
 
         Assert.Contains("Assets/Game/Splash/me.png", File.ReadAllText(Saved("Game.cs")));
+        Assert.Contains("Key:Space", File.ReadAllText(Saved("Game.cs")));   // the actions of the Input window
         Assert.Contains("new Window(\"My Game\"", File.ReadAllText(Saved("Game.cs")));
         Assert.Contains("<AssemblyName>My Game</AssemblyName>", File.ReadAllText(Saved("GeneratedGame.csproj")));
         Assert.Equal("the level", File.ReadAllText(Saved("Assets", "Scenes", "Main.scene")));

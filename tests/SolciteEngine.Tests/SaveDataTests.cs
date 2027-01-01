@@ -12,6 +12,7 @@ public class Progress
 }
 
 /// <summary>SaveData's folder is global: every save test lives in this one class so they never run in parallel.</summary>
+[Collection("SaveData")]   // the save folder is one for the whole process
 public sealed class SaveDataTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "solcite-tests-" + Guid.NewGuid().ToString("N"));

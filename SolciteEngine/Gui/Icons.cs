@@ -7,7 +7,7 @@ public enum IconKind
     None, Play, Stop, Pause, Gear, Compile, Select, Move, Rotate, Scale, Terrain, Light, Water, Cube, Sphere, Folder, File,
     Trash, Eye, EyeOff, Plus, Minus, Close, Check, ChevronRight, ChevronDown, ChevronUp, Search, Layout, Code, Camera,
     Cloud, Image, Text, Button, Slider, Checkbox, TextBox, Panel, ProgressBar, Copy, ArrowUp, ArrowDown, Refresh, Sound, Scene, Script,
-    ImageButton, Shape, Save,
+    ImageButton, Shape, Save, Gamepad,
 }
 
 /// <summary>Vector icons drawn with Skia paths in a square (so they scale and stay sharp at any size).</summary>
@@ -61,6 +61,13 @@ public static class Icons
                     Line(0.5f + MathF.Cos(a) * 0.29f, 0.5f + MathF.Sin(a) * 0.29f, 0.5f + MathF.Cos(a) * 0.4f, 0.5f + MathF.Sin(a) * 0.4f);
                 }
                 Circle(0.5f, 0.5f, 0.29f, stroke);
+                break;
+            case IconKind.Gamepad:
+                canvas.DrawRoundRect(new SKRect(P(0.1f, 0.28f).X, P(0.1f, 0.28f).Y, P(0.9f, 0.74f).X, P(0.9f, 0.74f).Y), 0.2f * size, 0.2f * size, stroke);
+                Line(0.24f, 0.51f, 0.42f, 0.51f);
+                Line(0.33f, 0.42f, 0.33f, 0.6f);
+                Circle(0.62f, 0.57f, 0.05f, fill);
+                Circle(0.73f, 0.45f, 0.05f, fill);
                 break;
             case IconKind.Save:   // a floppy disk
             {

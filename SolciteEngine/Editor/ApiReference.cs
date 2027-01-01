@@ -54,7 +54,9 @@ public sealed class ApiReference
         ["FixedJoint"] = "Physics", ["SpringJoint"] = "Physics", ["RaycastHit"] = "Physics", ["PhysicsHit"] = "Physics",
         ["PhysicsWorld"] = "Physics", ["ForceMode"] = "Physics", ["CollisionMode"] = "Physics", ["MoveResult"] = "Physics",
 
-        ["Keys"] = "Input", ["MouseButton"] = "Input", ["KeyAction"] = "Input",
+        ["Keys"] = "Input", ["MouseButton"] = "Input", ["KeyAction"] = "Input", ["InputAction"] = "Input", ["InputActions"] = "Input",
+        ["InputActionKind"] = "Input", ["InputBinding"] = "Input", ["InputSlot"] = "Input", ["InputPart"] = "Input", ["InputStick"] = "Input",
+        ["InputDevice"] = "Input",
 
         ["Animator"] = "Animation", ["AnimationClip"] = "Animation", ["NodeTrack"] = "Animation", ["Skeleton"] = "Animation",
         ["SkeletonPose"] = "Animation", ["MeshSkin"] = "Animation", ["VertexSkin"] = "Animation",
@@ -88,6 +90,7 @@ public sealed class ApiReference
         ["controller"] = new[] { "Gamepad", "joystick", "pad" },
         ["joystick"] = new[] { "Gamepad" },
         ["gamepad"] = new[] { "joystick", "pad" },
+        ["rebind"] = new[] { "InputAction", "InputActions" },
         ["jump"] = new[] { "AddForce", "AddImpulse", "velocity" },
         ["move"] = new[] { "Translate", "MoveAndSlide" },
         ["spin"] = new[] { "AngularVelocity", "Rotate" },

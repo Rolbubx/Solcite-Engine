@@ -215,6 +215,7 @@ There is nothing to set up. Import your textures, and SATS compresses them into 
 | [Build window](docs/wiki/Exporting.md#the-build-window) | **Build** opens a window with every setting: Deploy (no debug keys) or Debug, assets packed or loose, name, icon and splash screen. |
 | [Solcite Crash Report](docs/wiki/Exporting.md#solcite-crash-report) | A finished game that crashes writes a report the player can copy and send you. Nothing is sent automatically. |
 | [Sound](docs/wiki/Scripting.md#sound) | Mixed by OpenAL Soft: volume groups, sound variations, streamed music, Doppler, muffling behind walls, room, cave and underwater zones, binaural 3D for headphones. |
+| [Input actions](docs/wiki/Input.md) | `Game.Input("Jump")` works on any key or button you choose in the Input window, with a ready-made menu where players rebind them. |
 | [Controllers](#controllers) | Xbox, PlayStation, Switch and other gamepads, up to 4 players, menus included. |
 | [Rumble](#controllers) | Xbox and other controllers with motors now shake from your scripts, not only the DualSense. |
 | [Adaptive triggers](#dualsense-adaptive-triggers) | A DualSense's triggers resist, click or shake as your scripts say. |

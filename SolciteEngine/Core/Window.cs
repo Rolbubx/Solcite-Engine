@@ -178,6 +178,8 @@ public sealed partial class Window : GameWindow
         DebugUI = new DebugUI(this);
         DebugOverlay = new DebugOverlay(this);
         GameUi.QuitRequested += Close;
+        GameUi.RebindRequested += Game.Inputs.ShowMenu;
+        InputBinding.PrintedKey = key => GLFW.GetKeyName(key, 0);
         Viewport = new UiRect(0f, 0f, ClientSize.X, ClientSize.Y);
 
         // The start-up screen (logo, like other engines) first; smoke tests with --frames skip it.
@@ -337,6 +339,7 @@ public sealed partial class Window : GameWindow
 #if !GAME
         if (IsEditor)
         {
+            Game.Inputs.LoadProject(Project?.InputFile);   // the project's own file, not the copy of the last Save
             Editor = new MapEditor(this, Project);
             if (McpPort > 0) Editor.StartMcp(McpPort);
             if (CollabCommand != null) Editor.StartCollabFromCommandLine(CollabCommand);
@@ -422,9 +425,10 @@ public sealed partial class Window : GameWindow
         Game.Time += gameDt;
         Game.Frame++;
         Game.Simulated.Step(dt);
+        Game.Inputs.Update(dt);
 
         // The D-pad and A work the game's menus (before the scripts, so a press the menus use stays theirs).
-        if (Editor == null || (Editor.Playing && (!Editor.CodeMode || Game.Simulated.Gamepad != null)))
+        if (!Game.Inputs.Resting && (Editor == null || (Editor.Playing && (!Editor.CodeMode || Game.Simulated.Gamepad != null))))
             GameUi.Navigate(Game.Gamepad, Viewport, Game.Paused);
 
         // A menu in the game UI asked for the mouse: let go of the captured cursor.

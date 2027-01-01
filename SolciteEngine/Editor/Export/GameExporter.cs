@@ -194,7 +194,7 @@ public sealed class GameExporter
 
         var utf8 = new UTF8Encoding(false);
         WriteCScripts(folder, build, warnings);
-        File.WriteAllText(Path.Combine(folder, "Game.cs"), EntryPoint(_paths.Name, build.WindowTitle(_paths.Name), build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build), utf8);
+        File.WriteAllText(Path.Combine(folder, "Game.cs"), EntryPoint(_paths.Name, build.WindowTitle(_paths.Name), build.Splash == SplashMode.Image && splashImage == null ? SplashMode.Default : build.Splash, splashImage, iconGame, build, InputText()), utf8);
         File.WriteAllText(Path.Combine(folder, "GeneratedGame.csproj"), ProjectFileFor(build, iconFile), utf8);
     }
 
@@ -338,12 +338,16 @@ public sealed class GameExporter
     private static string WriteJson(ExportContext context, string name, JsonObject data) =>
         SceneWriter.Data(context, SceneFile.Folder, name, path => File.WriteAllText(path, SceneWriter.ToText(data), new UTF8Encoding(false)));
 
+    /// <summary>The actions of the Input window, or the usual ones: always written, so that a game keeps those it was made with.</summary>
+    private string InputText() => File.Exists(_paths.InputFile) ? File.ReadAllText(_paths.InputFile) : Scripting.InputActions.DefaultText;
+
     /// <summary>Game.cs. There is nothing of the levels in it, so a change to a script never stops it from compiling.</summary>
-    private static string EntryPoint(string gameName, string title, SplashMode splash, string? splashImage, string? icon, BuildSettings build) =>
+    private static string EntryPoint(string gameName, string title, SplashMode splash, string? splashImage, string? icon, BuildSettings build, string input) =>
         GameCode.Replace("\r\n", "\n")
             .Replace("{GAME}", Str(gameName))
             .Replace("{TITLE}", Str(title))
             .Replace("{SPLASH}", splash.ToString())
+            .Replace("{INPUT}", Str(input))
             .Replace("{SPLASHIMAGE}", splash == SplashMode.Image && splashImage != null ? $"window.Splash.ImagePath = {Str(splashImage)};" : "// the default picture")
             .Replace("{ICON}", icon != null ? $"window.IconPath = {Str(icon)};" : "// no icon")
             .Replace("{PREFETCH}", build.PackPrefetch ? "true" : "false")
@@ -386,6 +390,7 @@ public sealed class GameExporter
                 public static void Build(Window window)
                 {
                     global::SolciteEngine.Player.Data.SaveData.GameName = {GAME};   // DataSave/DataLoad use this game's save folder
+                    window.Game.Inputs.LoadGame({INPUT});   // the actions of the Input window, and the keys the player chose
                     SceneFile.LoadGame(window);
                 }
             }
