@@ -106,15 +106,18 @@ vec3 behindClouds(vec3 skyColor, vec3 dir, float coverage)
     return mix(skyColor, plain, amount);
 }
 
+// The clouds along dir: scattered light (rgb) and what still shows through them (a)
+vec4 cloudsAlong(vec3 dir)
+{
+    if (uCloudBuffered) return texture(uCloudBuffer, gl_FragCoord.xy / uCloudBufferScreen);
+    return marchClouds(dir, fract(interleavedGradientNoise(gl_FragCoord.xy) + uCloudFrameNoise), 1.0);
+}
+
 // Returns the sky colour seen through the clouds along dir (skyColor = the clear sky in that direction).
 vec3 applyClouds(vec3 skyColor, vec3 dir)
 {
     if (!uClouds) return skyColor;
-    vec4 clouds;
-    if (uCloudBuffered)
-        clouds = texture(uCloudBuffer, gl_FragCoord.xy / uCloudBufferScreen);
-    else
-        clouds = marchClouds(dir, fract(interleavedGradientNoise(gl_FragCoord.xy) + uCloudFrameNoise), 1.0);
+    vec4 clouds = cloudsAlong(dir);
     return compositeClouds(behindClouds(skyColor, dir, 1.0 - clouds.a), dir, clouds);
 }
 
@@ -276,6 +279,8 @@ void main()
         float cosView = clamp(-dir.y, 0.0, 1.0);
         float fresnel = uOceanF0 + (1.0 - uOceanF0) * pow(1.0 - cosView, 5.0);
         color = mix(uOceanColor, baseSky(vec3(dir.x, -dir.y, dir.z)), fresnel);
+        // Seen from inside or above the layer, the clouds lie between the camera and the sea
+        if (uClouds && uCameraPos.y > uCloudMin) color = compositeClouds(color, dir, cloudsAlong(dir));
     }
     else
     {

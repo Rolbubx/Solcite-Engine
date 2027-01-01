@@ -31,7 +31,7 @@ Scene.Skybox = new Skybox(new PhysicalSky { Clouds = new CloudLayer { Coverage =
 - **Type**: `CloudType`, 0 flat sheet, 1 tall cumulus.
 - **Variety**: `Variation`, `WeatherSize`, `Evolution` (how fast shapes change).
 - **Motion and light**: `WindDirection`, `WindSpeed`, `SunIntensity`, `AmbientIntensity`, `Anisotropy`, `Tint`, `Haze`.
-- **Quality**: `Steps`, `MaxSteps`, `LightSteps`, `MaxDistance`, `HalfResolution`, `TemporalBlend`.
+- **Quality**: `FineDetail` (cauliflower edges and a rim of light against the sun, slower), `Steps`, `MaxSteps`, `LightSteps`, `MaxDistance`, `HalfResolution`, `TemporalBlend`.
 
 Clouds cast shadows. The camera must stay below them.
 

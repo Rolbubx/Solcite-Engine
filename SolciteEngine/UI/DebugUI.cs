@@ -631,6 +631,7 @@ public sealed class DebugUI : IDisposable
                     if (g.DragInt("Seed", ref seed)) clouds.Seed = seed;
                     g.Slider("Sun light", clouds.SunIntensity, 0f, 6f, v => clouds.SunIntensity = v);
                     g.Slider("Ambient light", clouds.AmbientIntensity, 0f, 4f, v => clouds.AmbientIntensity = v);
+                    g.Check("Fine detail (slower)", clouds.FineDetail, v => clouds.FineDetail = v);
                     g.Check("Half resolution (temporal)", clouds.HalfResolution, v => clouds.HalfResolution = v);
                     g.PopId();
                 }

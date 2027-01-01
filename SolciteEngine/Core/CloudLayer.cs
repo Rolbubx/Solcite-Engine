@@ -113,6 +113,12 @@ public sealed class CloudLayer : IDisposable
 
     // ---- quality ---------------------------------------------------------------------------------
 
+    /// <summary>
+    /// Smaller billows on the edges ("cauliflower" outlines), a bright rim where the sun comes through them and cooler
+    /// shaded sides. Costs frames per second, mostly with many clouds close to the camera.
+    /// </summary>
+    public bool FineDetail { get; set; }
+
     /// <summary>Samples along a view ray looking straight up. More = smoother, slower.</summary>
     public int Steps { get; set; } = 32;
 
@@ -200,6 +206,7 @@ public sealed class CloudLayer : IDisposable
         shader.SetFloat("uCloudMaxDistance", MaxDistance);
         shader.SetFloat("uCloudHaze", Haze);
         shader.SetFloat("uCloudShapeTexels", ShapeTexels);
+        shader.SetBool("uCloudFine", FineDetail);
         shader.SetFloat("uCloudFrameNoise", FrameNoise);
 
         bool buffered = BufferTexture != 0;
