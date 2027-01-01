@@ -91,7 +91,7 @@ public sealed class SceneFileTests : IDisposable
         scene.Rain = new Rain { Intensity = 0.3f };
         scene.Wind.Strength = 0.9f;
         scene.AmbientColor = new Color4(0.1f, 0.2f, 0.3f, 1f);
-        scene.Skybox = new Skybox(new PhysicalSky { Brightness = 12f, Clouds = new CloudLayer() }) { TopColor = Color4.Red };
+        scene.Skybox = new Skybox(new PhysicalSky { Brightness = 12f, AutoAmbient = false, Clouds = new CloudLayer() }) { TopColor = Color4.Red };
         scene.Skybox.CustomShader = new ScreenShaderUse("Toon") { Enabled = false };
         scene.Skybox.CustomShader.Set("Bands", 4f);
         scene.Volume.Set("Bloom", "Intensity", 0.8f);
@@ -146,6 +146,7 @@ public sealed class SceneFileTests : IDisposable
         Assert.True(copy.CustomCollisions);
         Assert.Equal(15.5f, copy.Sun!.TimeOfDay);
         Assert.Equal(12f, copy.Skybox!.Physical!.Brightness);
+        Assert.False(copy.Skybox.Physical.AutoAmbient);
         Assert.Equal(4f, copy.Skybox.CustomShader!.Values["Bands"].X);
         Assert.Equal(0.8f, copy.Volume.Get("Bloom", "Intensity"));
 

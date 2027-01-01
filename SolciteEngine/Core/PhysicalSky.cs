@@ -41,6 +41,12 @@ public sealed class PhysicalSky : IDisposable
     public Color4 GroundAlbedo { get; set; } = new(0.3f, 0.3f, 0.32f, 1f);
     public bool Stars { get; set; } = true;
 
+    /// <summary>
+    /// True: the sky sets the scene's ambient light, which follows the sun. False: <see cref="Scene.AmbientColor"/> and
+    /// <see cref="Scene.AmbientIntensity"/> are yours; the light keeps the sky's shading (brighter from above).
+    /// </summary>
+    public bool AutoAmbient { get; set; } = true;
+
     /// <summary>How much of the sky's average colour becomes the scene's ambient light.</summary>
     public float AmbientScale { get; set; } = 0.6f;
 
@@ -92,15 +98,31 @@ public sealed class PhysicalSky : IDisposable
         _ambientLight = sky;
 
         float max = MathF.Max(sky.X, MathF.Max(sky.Y, MathF.Max(sky.Z, 1e-5f)));
-        scene.AmbientColor = MathUtil.ToSrgb(sky / max);
-        scene.AmbientIntensity = max;
+        if (AutoAmbient)
+        {
+            scene.AmbientColor = MathUtil.ToSrgb(sky / max);
+            scene.AmbientIntensity = max;
+        }
 
         scene.SkyHarmonics = ImageBasedLighting ? ComputeHarmonics(toSun, sun) : null;
+        if (!AutoAmbient && scene.SkyHarmonics is { } harmonics)
+            scene.SkyHarmonics = Tint(harmonics, sky, MathUtil.ToLinear(scene.AmbientColor) * scene.AmbientIntensity);
         scene.IblDiffuse = IblDiffuse;
         scene.IblSpecular = IblSpecular;
     }
 
     // ---- image-based lighting ----------------------------------------------------------------------
+
+    private readonly Vector3[] _tinted = new Vector3[9];
+
+    /// <summary>The sky's harmonics with the average colour <paramref name="wanted"/>; null (flat ambient) when the sky has no light to tint.</summary>
+    private Vector3[]? Tint(Vector3[] harmonics, Vector3 sky, Vector3 wanted)
+    {
+        if (MathF.Min(sky.X, MathF.Min(sky.Y, sky.Z)) < 1e-4f) return null;
+        var tint = new Vector3(wanted.X / sky.X, wanted.Y / sky.Y, wanted.Z / sky.Z);
+        for (int i = 0; i < 9; i++) _tinted[i] = harmonics[i] * tint;
+        return _tinted;
+    }
 
     private const int IblSamples = 64;
     private readonly Vector3[] _harmonics = new Vector3[9];

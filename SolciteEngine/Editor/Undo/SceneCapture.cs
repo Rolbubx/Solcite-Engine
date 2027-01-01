@@ -248,10 +248,8 @@ public static class SceneCapture
     {
         var sun = scene.Sun;
         var physical = scene.Skybox?.Physical;
-        bool skyLit = physical is { Enabled: true } && sun is { AtmosphericLighting: true };
-
         var skip = new List<string> { "Simulate", "ShowCollisionShapes" };
-        if (skyLit) skip.AddRange(new[] { "AmbientColor", "AmbientIntensity" });   // set by the sky
+        if (scene.AmbientFromSky) skip.AddRange(new[] { "AmbientColor", "AmbientIntensity" });   // set by the sky
         Parameters(state, scene, skip.ToArray());
 
         state.Add(scene, "sun", sun, v => scene.Sun = v);

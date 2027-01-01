@@ -419,8 +419,16 @@ public sealed class DebugUI : IDisposable
 
         if (g.CollapsingHeader("Ambient"))
         {
-            g.Rgb("Colour", scene.AmbientColor, v => scene.AmbientColor = v);
-            g.Slider("Intensity", scene.AmbientIntensity, 0f, 2f, v => scene.AmbientIntensity = v);
+            // The physical sky would write over an edit at once: editing takes over from it
+            var sky = scene.Sun is { AtmosphericLighting: true } ? scene.Skybox?.ActivePhysical : null;
+            void TakeOver() { if (sky != null) sky.AutoAmbient = false; }
+            if (sky != null)
+            {
+                g.Check("From the sky", sky.AutoAmbient, v => sky.AutoAmbient = v);
+                g.Tooltip("On: the sky sets the ambient light, and it follows the sun. Changing the colour or the intensity turns it off.");
+            }
+            g.Rgb("Colour", scene.AmbientColor, v => { TakeOver(); scene.AmbientColor = v; });
+            g.Slider("Intensity", scene.AmbientIntensity, 0f, 2f, v => { TakeOver(); scene.AmbientIntensity = v; });
         }
 
         if (g.CollapsingHeader("Sun"))
@@ -609,7 +617,7 @@ public sealed class DebugUI : IDisposable
                 g.Slider("Brightness", sky.Brightness, 1f, 60f, v => sky.Brightness = v, "0.0");
                 g.Slider("Haze", sky.MieCoefficient * 1000f, 2f, 100f, v => sky.MieCoefficient = v / 1000f, "0.0");
                 g.Slider("Haze anisotropy", sky.MieAnisotropy, 0f, 0.98f, v => sky.MieAnisotropy = v);
-                g.Slider("Ambient from sky", sky.AmbientScale, 0f, 2f, v => sky.AmbientScale = v);
+                if (sky.AutoAmbient) g.Slider("Ambient from sky", sky.AmbientScale, 0f, 2f, v => sky.AmbientScale = v);
                 g.Check("Stars", sky.Stars, v => sky.Stars = v);
                 if (sky.Clouds is { } clouds && g.CollapsingHeader("Clouds", defaultOpen: false))
                 {

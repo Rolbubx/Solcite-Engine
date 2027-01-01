@@ -15,6 +15,14 @@ Air settings: `Brightness`, `MieCoefficient`, `MieAnisotropy`, `RayleighCoeffici
 `AtmosphereHeight`, `GroundAlbedo`, `Stars`, `AmbientScale`, `NightAmbient`. Sky light on objects:
 `ImageBasedLighting`, `IblDiffuse`, `IblSpecular`.
 
+The sky also sets the scene's **ambient light**. To choose it yourself, change its colour or intensity in
+**Environment > Ambient**: this unticks **From the sky** (tick it again to go back). In a script:
+
+```csharp
+Scene.Skybox!.Physical!.AutoAmbient = false;
+Scene.AmbientColor = new Color4(1f, 0.6f, 0.4f, 1f);
+```
+
 Limits: twilight is darker than in reality, and the ground below the horizon is simplified.
 
 To draw your own sky, see [sky shaders](Effects-and-Shaders.md#sky-shaders).

@@ -74,6 +74,9 @@ public sealed class Scene : IDisposable
     public Color4 AmbientColor { get; set; } = new(0.6f, 0.7f, 0.9f, 1f);
     public float AmbientIntensity { get; set; } = 0.15f;
 
+    /// <summary>The physical sky sets the two above at every update (see <see cref="PhysicalSky.AutoAmbient"/>).</summary>
+    internal bool AmbientFromSky => Sun is { AtmosphericLighting: true } && Skybox?.ActivePhysical is { AutoAmbient: true };
+
     /// <summary>The sky's light as 9 spherical harmonics (linear), set by the physical sky; null = flat ambient only.</summary>
     internal Vector3[]? SkyHarmonics { get; set; }
     internal float IblDiffuse { get; set; } = 1f;
@@ -431,6 +434,7 @@ public sealed class Scene : IDisposable
         for (int i = 0; i < _sounds.Count; i++) _sounds[i].Update(this, deltaTime);
         foreach (var light in PointLights) if (light.Follow != null) light.FollowObject();
         foreach (var light in SpotLights) if (light.Follow != null) light.FollowObject();
+        SkyHarmonics = null;   // the sky sets it again, if it still lights the scene
         Sun?.Update(this, deltaTime);
         Skybox?.Physical?.Update(deltaTime);
         foreach (var water in _waters) water.Update(deltaTime);
